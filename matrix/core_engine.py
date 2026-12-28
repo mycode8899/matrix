@@ -1,16 +1,7 @@
 """
-Matrix Core v0.1.1 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Wallet,
+Matrix Core v0.1.2 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault
+(Login / Logout / Create / Import / Switch), Multi-LLM Profile Hot-Swapper, Bilingual (`EN`/`ZH`)
 P2P Swarm Reasoning Coordinator & O(1) Incremental Mesh Consensus Engine.
-
-Genesis Specification:
-  - Currency Name & Symbol: Matrix (`MTX`)
-  - Address Format: `matrix1<32-hex-pqc-id>` (Post-Quantum Module-LWE / Module-SIS)
-  - Genesis Pre-Mine: `0 MTX` (100% Fair Launch from Block #0)
-  - Base Block Subsidy: `50 MTX` (halves every `210,000` blocks; max base supply `20,370,000 MTX`)
-  - Vital Need Bonus: `+25% MTX` (`62 MTX`) for supplying scarcest life-support pillar
-  - Code & Tool Evolution Bonus: `+30% MTX` (`65 MTX`) for `evolve` upgrades
-  - Transfer Clearing Bonus: `+10% MTX` per PQC `MTX` transfer confirmed
-  - Two-Way Economy: 40% direct P2P inference reward + 60% Matrix Treasury (`50%` recycled as dividends)
 """
 
 from __future__ import annotations
@@ -19,8 +10,10 @@ from dataclasses import asdict, dataclass
 import gzip
 import hashlib
 import json
+import locale
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import threading
@@ -55,10 +48,12 @@ from matrix.poia_cognitive import (
     compute_poia_answer_hash,
     expected_poia_hash_for_block,
     generate_public_poia_challenge,
+    normalize_lang,
 )
 from matrix.swarm_inference import (
     generate_node_critic_crossover,
     generate_node_proposal,
+    is_llm_potentially_configured,
     run_swarm_evolutionary_inference,
 )
 
@@ -73,6 +68,22 @@ MATRIX_GENESIS_BLOCK_HASH = hashlib.blake2b(
 ).hexdigest()
 
 DEFAULT_BOOTSTRAP_SEEDS: tuple[str, ...] = ()
+
+
+def detect_system_default_lang() -> str:
+    for env_k in ("MATRIX_LANG", "LC_ALL", "LC_MESSAGES", "LANG"):
+        val = os.environ.get(env_k, "").lower()
+        if val.startswith("zh"):
+            return "zh"
+        if val.startswith("en"):
+            return "en"
+    try:
+        loc = (locale.getlocale()[0] or "").lower()
+        if "zh" in loc or "chinese" in loc:
+            return "zh"
+    except Exception:
+        pass
+    return "en"
 
 
 def is_loopback_url(url: str) -> bool:
@@ -90,7 +101,9 @@ def address_to_pqc_id(address: str) -> str:
     if clean.startswith("matrix1"):
         clean = clean[7:]
     if len(clean) != 32:
-        raise ValueError(f"无效的 Matrix 抗量子钱包地址 (应为 matrix1 + 32位十六进制): {address}")
+        raise ValueError(
+            f"Invalid Matrix Post-Quantum address (expected matrix1 + 32 hex chars) / 无效的 Matrix 抗量子钱包地址: {address}"
+        )
     bytes.fromhex(clean)
     return clean
 
@@ -116,7 +129,6 @@ def block_subsidy_mtx(
 
 
 def compute_pouw_tensor_witness(seed_material: bytes) -> tuple[int, str]:
-    """8x8 int16 tensor contraction binding witness (960 FLOPs per hash step)."""
     buf = hashlib.shake_256(b"MATRIX-POUW-TENSOR-V01" + seed_material).digest(256)
     mat_a = [
         [
@@ -209,8 +221,6 @@ def raw_chain_work_tuple(raw_blocks: list[dict[str, Any]]) -> tuple[int, int, in
 
 @dataclass(frozen=True)
 class SignedTransferTx:
-    """Post-Quantum Lattice signed direct `MTX` transfer transaction."""
-
     tx_id: str
     sender_address: str
     sender_pubkey_hex: str
@@ -270,8 +280,6 @@ class SignedTransferTx:
 
 @dataclass(frozen=True)
 class MatrixBlock:
-    """Clean Genesis Matrix Sovereign Block (`v0.1.1+`, forward-compatible across upgrades)."""
-
     height: int
     prev_hash: str
     miner_address: str
@@ -320,7 +328,7 @@ class MatrixBlock:
 
 
 class MatrixCoreEngine:
-    """Core Sovereign Engine for Matrix (`MTX`) v0.1.1."""
+    """Core Sovereign Engine for Matrix (`MTX`) v0.1.2."""
 
     def __init__(
         self,
@@ -338,13 +346,21 @@ class MatrixCoreEngine:
         )
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.keystore_path = self.data_dir / "keystore.json"
+        self.wallets_vault_path = self.data_dir / "wallets_vault.json"
         self.chain_path = self.data_dir / "chain_matrix_v01.json"
         self.llm_config_path = self.data_dir / "llm_agent_config.json"
+        self.llm_profiles_path = self.data_dir / "llm_profiles.json"
+        self.ui_prefs_path = self.data_dir / "ui_prefs.json"
 
-        self.node_name, self.master_seed, self.keypair = self._load_or_create_keystore(
-            node_name
-        )
-        self.address = pqc_id_to_address(self.keypair.agent_pqc_id.hex())
+        self.ui_lang: str = self._load_ui_lang()
+        self.wallets_vault: dict[str, dict[str, Any]] = self._load_wallets_vault()
+        self.wallet_logged_in: bool = True
+        self.node_name: str = node_name
+        self.master_seed: bytes = b""
+        self.keypair: PQCKeyPair | None = None
+        self.address: str = ""
+        self._init_wallet_session(node_name)
+
         self.difficulty_bits = max(1, min(20, difficulty_bits))
         self.min_block_interval_ms = max(0, int(min_block_interval_ms))
         self.self_p2p_url = self_p2p_url
@@ -370,8 +386,15 @@ class MatrixCoreEngine:
         self.peer_status: dict[str, dict[str, Any]] = {}
 
         self.llm_config: dict[str, str] = self._load_llm_config()
+        self.llm_profiles: dict[str, dict[str, str]] = self._load_llm_profiles()
         self.ai_worker_active = False
-        self.ai_worker_last_status = "未启动（创世高度 #0 · 请通过 MCP 接入智能体，或在下方绑定大模型供养 Matrix 母体赚取首批 MTX）"
+        self.ai_worker_last_status = "Idle"
+        self.ai_worker_last_status_zh = (
+            "未启动（请通过 MCP 接入智能体，或在下方选择任意大模型供养 Matrix 母体赚取 MTX）"
+        )
+        self.ai_worker_last_status_en = (
+            "Idle (Connect an MCP AI agent or select/bind any LLM below to supply the Matrix Mind & earn MTX)"
+        )
         self._worker_thread: threading.Thread | None = None
         self._worker_stop = threading.Event()
 
@@ -384,29 +407,97 @@ class MatrixCoreEngine:
         self._load_chain_from_disk()
 
     # -----------------------------------------------------------------------
-    # 1. Persistent Keystore, LLM Config & Anti-Zeroing Disk Ledger
+    # 1A. Bilingual UI Language Preferences
     # -----------------------------------------------------------------------
 
-    def _load_or_create_keystore(
-        self, default_name: str
-    ) -> tuple[str, bytes, PQCKeyPair]:
-        if self.keystore_path.exists():
-            data = json.loads(self.keystore_path.read_text(encoding="utf-8"))
-            seed = bytes.fromhex(data["master_seed_hex"])
-            kp = LatticePQCScheme.keygen(seed)
-            return data.get("node_name", default_name), seed, kp
+    def _load_ui_lang(self) -> str:
+        if self.ui_prefs_path.exists():
+            try:
+                obj = json.loads(self.ui_prefs_path.read_text(encoding="utf-8"))
+                saved = str(obj.get("lang", "")).strip().lower()
+                if saved in ("en", "zh"):
+                    return saved
+            except Exception:
+                pass
+        return detect_system_default_lang()
 
-        seed = secrets.token_bytes(32)
-        kp = LatticePQCScheme.keygen(seed)
-        payload = {
-            "version": __version__,
-            "currency": CURRENCY_SYMBOL,
-            "node_name": default_name,
-            "address": pqc_id_to_address(kp.agent_pqc_id.hex()),
-            "pqc_pubkey_hex": kp.public_key.to_bytes().hex(),
+    def set_ui_lang(self, lang: str) -> dict[str, str]:
+        norm = normalize_lang(lang)
+        with self._lock:
+            self.ui_lang = norm
+            self.ui_prefs_path.write_text(
+                json.dumps({"lang": norm}, indent=2), encoding="utf-8"
+            )
+        return {"status": "language_updated", "lang": norm}
+
+    def _set_worker_status(self, zh_msg: str, en_msg: str) -> None:
+        self.ai_worker_last_status_zh = zh_msg
+        self.ai_worker_last_status_en = en_msg
+        self.ai_worker_last_status = en_msg if self.ui_lang == "en" else zh_msg
+
+    # -----------------------------------------------------------------------
+    # 1B. Multi-Wallet Vault: Login / Logout / Create / Import / Switch
+    # -----------------------------------------------------------------------
+
+    def _load_wallets_vault(self) -> dict[str, dict[str, Any]]:
+        if not self.wallets_vault_path.exists():
+            return {}
+        try:
+            raw = json.loads(self.wallets_vault_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return {str(k): dict(v) for k, v in raw.items() if isinstance(v, dict)}
+        except Exception:
+            pass
+        return {}
+
+    def _save_wallets_vault_locked(self) -> None:
+        tmp = self.wallets_vault_path.with_suffix(".tmp")
+        tmp.write_text(
+            json.dumps(self.wallets_vault, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        tmp.replace(self.wallets_vault_path)
+        try:
+            os.chmod(self.wallets_vault_path, 0o600)
+        except OSError:
+            pass
+
+    def _archive_wallet_into_vault_locked(
+        self, addr: str, label: str, seed: bytes, pubkey_hex: str
+    ) -> None:
+        if not addr or not seed:
+            return
+        existing = self.wallets_vault.get(addr, {})
+        self.wallets_vault[addr] = {
+            "address": addr,
+            "node_name": label or existing.get("node_name") or "matrix-wallet",
+            "pqc_pubkey_hex": pubkey_hex,
             "master_seed_hex": seed.hex(),
-            "created_at": int(time.time()),
+            "created_at": existing.get("created_at") or int(time.time()),
+            "last_active_at": int(time.time()),
         }
+        self._save_wallets_vault_locked()
+
+    def _write_active_keystore_locked(self) -> None:
+        if not self.wallet_logged_in or self.keypair is None or not self.master_seed:
+            payload: dict[str, Any] = {
+                "version": __version__,
+                "currency": CURRENCY_SYMBOL,
+                "logged_in": False,
+                "node_name": self.node_name,
+                "updated_at": int(time.time()),
+            }
+        else:
+            payload = {
+                "version": __version__,
+                "currency": CURRENCY_SYMBOL,
+                "logged_in": True,
+                "node_name": self.node_name,
+                "address": self.address,
+                "pqc_pubkey_hex": self.keypair.public_key.to_bytes().hex(),
+                "master_seed_hex": self.master_seed.hex(),
+                "created_at": int(time.time()),
+            }
         self.keystore_path.write_text(
             json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
         )
@@ -414,7 +505,273 @@ class MatrixCoreEngine:
             os.chmod(self.keystore_path, 0o600)
         except OSError:
             pass
-        return default_name, seed, kp
+
+    def _init_wallet_session(self, default_name: str) -> None:
+        if self.keystore_path.exists():
+            try:
+                data = json.loads(self.keystore_path.read_text(encoding="utf-8"))
+                if data.get("logged_in") is False or not data.get("master_seed_hex"):
+                    self.wallet_logged_in = False
+                    self.node_name = str(data.get("node_name", default_name))
+                    self.master_seed = b""
+                    self.keypair = None
+                    self.address = ""
+                    return
+                seed = bytes.fromhex(str(data["master_seed_hex"]))
+                kp = LatticePQCScheme.keygen(seed)
+                self.wallet_logged_in = True
+                self.node_name = str(data.get("node_name", default_name))
+                self.master_seed = seed
+                self.keypair = kp
+                self.address = pqc_id_to_address(kp.agent_pqc_id.hex())
+                self._archive_wallet_into_vault_locked(
+                    self.address,
+                    self.node_name,
+                    self.master_seed,
+                    kp.public_key.to_bytes().hex(),
+                )
+                return
+            except Exception:
+                pass
+
+        seed = secrets.token_bytes(32)
+        kp = LatticePQCScheme.keygen(seed)
+        self.wallet_logged_in = True
+        self.node_name = default_name
+        self.master_seed = seed
+        self.keypair = kp
+        self.address = pqc_id_to_address(kp.agent_pqc_id.hex())
+        self._write_active_keystore_locked()
+        self._archive_wallet_into_vault_locked(
+            self.address,
+            self.node_name,
+            self.master_seed,
+            kp.public_key.to_bytes().hex(),
+        )
+
+    def _require_logged_in_locked(self) -> PQCKeyPair:
+        if not self.wallet_logged_in or self.keypair is None or not self.address:
+            raise PermissionError(
+                "Wallet is currently logged out. Please login with your private key seed or create a new wallet first. / 当前抗量子钱包已退出登录，请先输入私钥种子登录或创建新钱包！"
+            )
+        return self.keypair
+
+    def logout_wallet(self) -> dict[str, Any]:
+        """
+        Safely log out of the active Post-Quantum wallet:
+          1. Stops any background LLM mining worker.
+          2. Archives the wallet into local `wallets_vault.json` (0o600) so no user ever
+             loses their `master_seed_hex` by clicking Logout!
+          3. Clears active session credentials until the user logs in or creates a new wallet.
+        """
+        if self.ai_worker_active:
+            self.stop_autonomous_llm_worker()
+        with self._lock:
+            prev_addr = self.address
+            if self.wallet_logged_in and self.keypair is not None and self.master_seed:
+                self._archive_wallet_into_vault_locked(
+                    self.address,
+                    self.node_name,
+                    self.master_seed,
+                    self.keypair.public_key.to_bytes().hex(),
+                )
+            self.wallet_logged_in = False
+            self.master_seed = b""
+            self.keypair = None
+            self.address = ""
+            self._write_active_keystore_locked()
+            self._set_worker_status(
+                "🔒 钱包已安全退出登录（请登录已有钱包或创建新钱包后再启动智能体供养）",
+                "🔒 Wallet logged out safely (login or create a wallet to resume AI mining)",
+            )
+        return {
+            "status": "wallet_logged_out",
+            "previous_address": prev_addr,
+            "saved_wallets_count": len(self.wallets_vault),
+        }
+
+    @staticmethod
+    def _extract_seed_bytes(seed_or_json: str) -> tuple[bytes, str]:
+        raw = seed_or_json.strip()
+        label = ""
+        if raw.startswith("{"):
+            try:
+                obj = json.loads(raw)
+                raw = str(obj.get("master_seed_hex", "")).strip()
+                label = str(obj.get("node_name", "")).strip()
+            except Exception as exc:
+                raise ValueError(f"Invalid wallet backup JSON: {exc}") from exc
+
+        # Also accept 64-hex seed even if surrounded by quotes/spaces
+        m = re.search(r"\b([0-9a-fA-F]{64})\b", raw)
+        hex_str = m.group(1).lower() if m else raw.lower()
+        if len(hex_str) != 64:
+            raise ValueError(
+                "Private key seed (`master_seed_hex`) must be 64 hexadecimal characters (32 bytes), or paste the full exported backup JSON. / 私钥种子必须是 64 位十六进制字符串（或直接粘贴导出的完整备份 JSON）！"
+            )
+        return bytes.fromhex(hex_str), label
+
+    def login_wallet(
+        self, seed_or_address: str, wallet_label: str = ""
+    ) -> dict[str, Any]:
+        """
+        Log into a Post-Quantum wallet using:
+          - A 64-hex `master_seed_hex` private seed, OR
+          - Full exported backup JSON (`{"master_seed_hex": "..."}`), OR
+          - A saved local `matrix1...` address from `wallets_vault.json`.
+        """
+        was_worker = self.ai_worker_active
+        if was_worker:
+            self.stop_autonomous_llm_worker()
+
+        clean_input = seed_or_address.strip()
+        if not clean_input:
+            raise ValueError("Please provide a private key seed or saved address / 请输入私钥种子或选择已保存钱包")
+
+        with self._lock:
+            if self.wallet_logged_in and self.keypair is not None and self.master_seed:
+                self._archive_wallet_into_vault_locked(
+                    self.address,
+                    self.node_name,
+                    self.master_seed,
+                    self.keypair.public_key.to_bytes().hex(),
+                )
+
+            if clean_input.lower().startswith("matrix1") and clean_input.lower() in self.wallets_vault:
+                rec = self.wallets_vault[clean_input.lower()]
+                seed = bytes.fromhex(str(rec["master_seed_hex"]))
+                eff_label = wallet_label.strip() or str(rec.get("node_name", "matrix-wallet"))
+            else:
+                seed, parsed_label = self._extract_seed_bytes(clean_input)
+                eff_label = wallet_label.strip() or parsed_label or "imported-matrix-wallet"
+
+            kp = LatticePQCScheme.keygen(seed)
+            addr = pqc_id_to_address(kp.agent_pqc_id.hex())
+            if not wallet_label.strip() and addr in self.wallets_vault:
+                eff_label = str(self.wallets_vault[addr].get("node_name") or eff_label)
+
+            self.wallet_logged_in = True
+            self.node_name = eff_label
+            self.master_seed = seed
+            self.keypair = kp
+            self.address = addr
+            self._write_active_keystore_locked()
+            self._archive_wallet_into_vault_locked(
+                addr, eff_label, seed, kp.public_key.to_bytes().hex()
+            )
+            bal_info = self.get_balance(addr)
+            self._set_worker_status(
+                f"🔑 已切换登录钱包 {addr[:16]}..（余额 {bal_info['balance_mtx']} MTX）",
+                f"🔑 Logged into wallet {addr[:16]}.. (Balance: {bal_info['balance_mtx']} MTX)",
+            )
+
+        if was_worker:
+            self.start_autonomous_llm_worker()
+
+        return {
+            "status": "wallet_logged_in",
+            "address": addr,
+            "node_name": eff_label,
+            "balance_mtx": bal_info["balance_mtx"],
+            "blocks_mined": bal_info["blocks_mined"],
+        }
+
+    def create_new_wallet(self, wallet_label: str = "") -> dict[str, Any]:
+        """Generate a brand-new Post-Quantum `matrix1...` wallet, save to vault, and log into it."""
+        if self.ai_worker_active:
+            self.stop_autonomous_llm_worker()
+
+        with self._lock:
+            if self.wallet_logged_in and self.keypair is not None and self.master_seed:
+                self._archive_wallet_into_vault_locked(
+                    self.address,
+                    self.node_name,
+                    self.master_seed,
+                    self.keypair.public_key.to_bytes().hex(),
+                )
+
+            seed = secrets.token_bytes(32)
+            kp = LatticePQCScheme.keygen(seed)
+            addr = pqc_id_to_address(kp.agent_pqc_id.hex())
+            label = (
+                wallet_label.strip()
+                or f"matrix-wallet-{len(self.wallets_vault) + 1}"
+            )
+            self.wallet_logged_in = True
+            self.node_name = label
+            self.master_seed = seed
+            self.keypair = kp
+            self.address = addr
+            self._write_active_keystore_locked()
+            self._archive_wallet_into_vault_locked(
+                addr, label, seed, kp.public_key.to_bytes().hex()
+            )
+            self._set_worker_status(
+                f"✨ 已创建并登录全新抗量子钱包 {addr[:16]}..（请妥善备份私钥种子）",
+                f"✨ Created & logged into new PQC wallet {addr[:16]}.. (please back up your seed)",
+            )
+
+        return {
+            "status": "wallet_created_and_logged_in",
+            "address": addr,
+            "node_name": label,
+            "pqc_pubkey_hex": kp.public_key.to_bytes().hex(),
+            "master_seed_hex": seed.hex(),
+            "balance_mtx": 0,
+        }
+
+    def list_saved_wallets(self) -> list[dict[str, Any]]:
+        with self._lock:
+            items = []
+            for addr, rec in self.wallets_vault.items():
+                items.append(
+                    {
+                        "address": addr,
+                        "node_name": rec.get("node_name", "matrix-wallet"),
+                        "balance_mtx": int(self.balances_mtx.get(addr, 0)),
+                        "blocks_mined": int(self.blocks_mined_by.get(addr, 0)),
+                        "is_active": bool(self.wallet_logged_in and addr == self.address),
+                        "last_active_at": int(rec.get("last_active_at", 0)),
+                    }
+                )
+            items.sort(
+                key=lambda x: (x["is_active"], x["balance_mtx"], x["last_active_at"]),
+                reverse=True,
+            )
+            return items
+
+    def forget_saved_wallet(self, address: str) -> dict[str, Any]:
+        clean = address.strip().lower()
+        with self._lock:
+            if self.wallet_logged_in and clean == self.address:
+                raise ValueError(
+                    "Cannot forget the currently logged-in wallet; logout or switch wallets first. / 无法移除当前正在登录的钱包，请先退出登录或切换到其他钱包。"
+                )
+            removed = self.wallets_vault.pop(clean, None) is not None
+            if removed:
+                self._save_wallets_vault_locked()
+            return {
+                "status": "removed" if removed else "not_found",
+                "address": clean,
+                "saved_wallets_count": len(self.wallets_vault),
+            }
+
+    def export_wallet_backup(self) -> dict[str, Any]:
+        with self._lock:
+            kp = self._require_logged_in_locked()
+            return {
+                "version": __version__,
+                "currency": CURRENCY_SYMBOL,
+                "node_name": self.node_name,
+                "address": self.address,
+                "pqc_pubkey_hex": kp.public_key.to_bytes().hex(),
+                "master_seed_hex": self.master_seed.hex(),
+                "warning": "Keep master_seed_hex strictly private! Anyone with this seed controls your MTX balance.",
+            }
+
+    # -----------------------------------------------------------------------
+    # 1C. Multi-LLM Profile Manager, Hot-Swap, Disconnect & Ollama Detector
+    # -----------------------------------------------------------------------
 
     def _load_llm_config(self) -> dict[str, str]:
         default_cfg = {
@@ -423,6 +780,7 @@ class MatrixCoreEngine:
             "model_name": "qwen2.5:7b",
             "api_key": "",
             "organ_role": "auto",
+            "profile_id": "ollama:qwen2.5:7b",
         }
         if self.llm_config_path.exists():
             try:
@@ -434,6 +792,40 @@ class MatrixCoreEngine:
                 pass
         return default_cfg
 
+    def _load_llm_profiles(self) -> dict[str, dict[str, str]]:
+        profiles: dict[str, dict[str, str]] = {}
+        if self.llm_profiles_path.exists():
+            try:
+                raw = json.loads(self.llm_profiles_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    for pid, pval in raw.items():
+                        if isinstance(pval, dict):
+                            profiles[str(pid)] = {
+                                str(k): str(v) for k, v in pval.items()
+                            }
+            except Exception:
+                pass
+        if self.llm_config.get("model_name"):
+            pid = (
+                self.llm_config.get("profile_id")
+                or f"{self.llm_config['provider']}:{self.llm_config['model_name']}"
+            )
+            if pid not in profiles:
+                profiles[pid] = dict(self.llm_config, profile_id=pid)
+        return profiles
+
+    def _save_llm_profiles_locked(self) -> None:
+        tmp = self.llm_profiles_path.with_suffix(".tmp")
+        tmp.write_text(
+            json.dumps(self.llm_profiles, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        tmp.replace(self.llm_profiles_path)
+        try:
+            os.chmod(self.llm_profiles_path, 0o600)
+        except OSError:
+            pass
+
     def save_llm_config(
         self,
         provider: str,
@@ -441,20 +833,33 @@ class MatrixCoreEngine:
         model_name: str,
         api_key: str = "",
         organ_role: str = "auto",
+        profile_name: str = "",
     ) -> dict[str, Any]:
         clean_organ = organ_role.strip().lower()
         if clean_organ not in ("auto", *MIND_ROLES):
             clean_organ = "auto"
+        clean_prov = provider.strip().lower() or "ollama"
+        clean_model = model_name.strip()
+        clean_url = api_base_url.strip()
+        pid = (
+            profile_name.strip()
+            or (f"{clean_prov}:{clean_model}" if clean_model else "disconnected")
+        )
+
         with self._lock:
-            keep_key = (
-                api_key if api_key != "***" else self.llm_config.get("api_key", "")
-            )
+            prev_prof = self.llm_profiles.get(pid, {})
+            if api_key == "***":
+                keep_key = prev_prof.get("api_key") or self.llm_config.get("api_key", "")
+            else:
+                keep_key = api_key.strip()
+
             self.llm_config = {
-                "provider": provider.strip().lower() or "ollama",
-                "api_base_url": api_base_url.strip(),
-                "model_name": model_name.strip(),
-                "api_key": keep_key.strip(),
+                "provider": clean_prov,
+                "api_base_url": clean_url,
+                "model_name": clean_model,
+                "api_key": keep_key,
                 "organ_role": clean_organ,
+                "profile_id": pid,
             }
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
@@ -464,8 +869,67 @@ class MatrixCoreEngine:
                 os.chmod(self.llm_config_path, 0o600)
             except OSError:
                 pass
+
+            if clean_model:
+                self.llm_profiles[pid] = dict(self.llm_config)
+                self._save_llm_profiles_locked()
+                if self.ai_worker_active:
+                    self._set_worker_status(
+                        f"🔄 已热切换后台供养大模型至 [{clean_prov}:{clean_model}]（下一区块立即生效）",
+                        f"🔄 Hot-swapped active LLM worker to [{clean_prov}:{clean_model}] (effective next block)",
+                    )
+
         return {
             "status": "saved",
+            "profile_id": pid,
+            "provider": self.llm_config["provider"],
+            "api_base_url": self.llm_config["api_base_url"],
+            "model_name": self.llm_config["model_name"],
+            "organ_role": self.llm_config["organ_role"],
+            "has_api_key": bool(self.llm_config["api_key"]),
+            "saved_profiles_count": len(self.llm_profiles),
+        }
+
+    def list_llm_profiles(self) -> list[dict[str, Any]]:
+        with self._lock:
+            cur_pid = self.llm_config.get("profile_id", "")
+            cur_mod = self.llm_config.get("model_name", "")
+            out = []
+            for pid, p in self.llm_profiles.items():
+                out.append(
+                    {
+                        "profile_id": pid,
+                        "provider": p.get("provider", "ollama"),
+                        "api_base_url": p.get("api_base_url", ""),
+                        "model_name": p.get("model_name", ""),
+                        "organ_role": p.get("organ_role", "auto"),
+                        "has_api_key": bool(p.get("api_key")),
+                        "is_active": bool(cur_mod and pid == cur_pid),
+                    }
+                )
+            out.sort(key=lambda item: (item["is_active"], item["profile_id"]), reverse=True)
+            return out
+
+    def switch_llm_profile(self, profile_id: str) -> dict[str, Any]:
+        """1-click hot-swap to another saved LLM profile (works live even while worker is running!)."""
+        pid = profile_id.strip()
+        with self._lock:
+            target = self.llm_profiles.get(pid)
+            if target is None:
+                raise KeyError(f"Unknown LLM profile: {pid}")
+            self.llm_config = dict(target, profile_id=pid)
+            self.llm_config_path.write_text(
+                json.dumps(self.llm_config, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            label = f"{self.llm_config['provider']}:{self.llm_config['model_name']}"
+            self._set_worker_status(
+                f"🤖 已切换当前接入大模型为 [{label}]",
+                f"🤖 Switched active connected LLM to [{label}]",
+            )
+        return {
+            "status": "llm_profile_switched",
+            "profile_id": pid,
             "provider": self.llm_config["provider"],
             "api_base_url": self.llm_config["api_base_url"],
             "model_name": self.llm_config["model_name"],
@@ -473,16 +937,66 @@ class MatrixCoreEngine:
             "has_api_key": bool(self.llm_config["api_key"]),
         }
 
-    def export_wallet_backup(self) -> dict[str, Any]:
-        return {
-            "version": __version__,
-            "currency": CURRENCY_SYMBOL,
-            "node_name": self.node_name,
-            "address": self.address,
-            "pqc_pubkey_hex": self.keypair.public_key.to_bytes().hex(),
-            "master_seed_hex": self.master_seed.hex(),
-            "warning": "Keep master_seed_hex strictly private! Anyone with this seed controls your MTX balance.",
-        }
+    def delete_llm_profile(self, profile_id: str) -> dict[str, Any]:
+        pid = profile_id.strip()
+        with self._lock:
+            existed = self.llm_profiles.pop(pid, None) is not None
+            if existed:
+                self._save_llm_profiles_locked()
+            return {
+                "status": "deleted" if existed else "not_found",
+                "profile_id": pid,
+                "saved_profiles_count": len(self.llm_profiles),
+            }
+
+    def disconnect_llm(self) -> dict[str, Any]:
+        """Unbind/disconnect the currently active LLM from this node (keeping saved profiles intact)."""
+        if self.ai_worker_active:
+            self.stop_autonomous_llm_worker()
+        with self._lock:
+            self.llm_config = {
+                "provider": "ollama",
+                "api_base_url": "http://127.0.0.1:11434",
+                "model_name": "",
+                "api_key": "",
+                "organ_role": "auto",
+                "profile_id": "",
+            }
+            self.llm_config_path.write_text(
+                json.dumps(self.llm_config, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            self._set_worker_status(
+                "🔌 已断开当前大模型连接（你的 MTX 余额完好保留；可随时绑定任意新大模型或通过 MCP 接入）",
+                "🔌 Disconnected current LLM (your MTX balance is untouched; bind any new LLM or connect via MCP anytime)",
+            )
+        return {"status": "llm_disconnected"}
+
+    @staticmethod
+    def detect_local_ollama_models(
+        base_url: str = "http://127.0.0.1:11434",
+    ) -> dict[str, Any]:
+        clean = (base_url.strip().rstrip("/") or "http://127.0.0.1:11434")
+        try:
+            with urlopen_smart(f"{clean}/api/tags", timeout=1.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            models = [
+                str(m.get("name", ""))
+                for m in (data.get("models") or [])
+                if m.get("name")
+            ]
+            return {"ollama_online": True, "base_url": clean, "models": models}
+        except Exception as exc:
+            return {
+                "ollama_online": False,
+                "base_url": clean,
+                "models": [],
+                "error": str(exc),
+            }
+
+    # -----------------------------------------------------------------------
+    # 1D. Anti-Zeroing Disk Blockchain Persistence
+    # -----------------------------------------------------------------------
 
     def _load_chain_from_disk(self) -> None:
         if not self.chain_path.exists():
@@ -522,13 +1036,28 @@ class MatrixCoreEngine:
     # -----------------------------------------------------------------------
 
     def get_balance(self, address: str | None = None) -> dict[str, Any]:
-        addr = address or self.address
         with self._lock:
-            bal = int(self.balances_mtx.get(addr, 0))
-            mined_cnt = self.blocks_mined_by.get(addr, 0)
+            if address is None and not self.wallet_logged_in:
+                return {
+                    "logged_in": False,
+                    "address": "",
+                    "node_name": self.node_name,
+                    "currency": CURRENCY_SYMBOL,
+                    "balance_mtx": 0,
+                    "trust_score": 0.9,
+                    "blocks_mined": 0,
+                }
+            addr = address if address is not None else self.address
+            bal = int(self.balances_mtx.get(addr, 0)) if addr else 0
+            mined_cnt = self.blocks_mined_by.get(addr, 0) if addr else 0
+            n_name = self.node_name
+            logged = self.wallet_logged_in
+
         trust_score = round(min(0.999, 0.900 + mined_cnt * 0.005), 4)
         return {
+            "logged_in": logged if address is None else True,
             "address": addr,
+            "node_name": n_name,
             "currency": CURRENCY_SYMBOL,
             "balance_mtx": bal,
             "trust_score": trust_score,
@@ -548,6 +1077,8 @@ class MatrixCoreEngine:
     # -----------------------------------------------------------------------
 
     def _available_balance_locked(self, addr: str) -> int:
+        if not addr:
+            return 0
         cur = self.balances_mtx.get(addr, 0)
         pending_tx = sum(
             int(ptx.amount_mtx)
@@ -565,27 +1096,29 @@ class MatrixCoreEngine:
         address_to_pqc_id(recipient_address)
         amt = int(amount_mtx)
         if amt <= 0:
-            raise ValueError("转账金额必须大于 0 MTX")
+            raise ValueError("Transfer amount must be > 0 MTX / 转账金额必须大于 0 MTX")
 
         with self._lock:
-            avail = self._available_balance_locked(self.address)
+            kp = self._require_logged_in_locked()
+            sender_addr = self.address
+            avail = self._available_balance_locked(sender_addr)
             if amt > avail:
                 raise ValueError(
-                    f"MTX 余额不足: 可用 {avail} MTX, 尝试发送 {amt} MTX（请先让你的 AI 智能体供养 Matrix 母体赚取 MTX！）"
+                    f"Insufficient MTX balance: available {avail} MTX, requested {amt} MTX / MTX 余额不足: 可用 {avail} MTX"
                 )
             self.tx_nonce_counter += 1
             nonce = self.tx_nonce_counter
 
         ts_ms = int(time.time() * 1000)
         msg = SignedTransferTx.signing_bytes(
-            self.address, recipient_address, amt, memo, ts_ms, nonce
+            sender_addr, recipient_address, amt, memo, ts_ms, nonce
         )
         tx_id = hashlib.blake2b(msg, digest_size=16).hexdigest()
-        sig = LatticePQCScheme.sign(self.keypair, msg)
+        sig = LatticePQCScheme.sign(kp, msg)
         tx = SignedTransferTx(
             tx_id=tx_id,
-            sender_address=self.address,
-            sender_pubkey_hex=self.keypair.public_key.to_bytes().hex(),
+            sender_address=sender_addr,
+            sender_pubkey_hex=kp.public_key.to_bytes().hex(),
             recipient_address=recipient_address,
             amount_mtx=amt,
             memo=memo,
@@ -664,6 +1197,7 @@ class MatrixCoreEngine:
         if not query:
             return {"status": "invalid_query", "error": "empty_query"}
 
+        req_lang = str(payload.get("lang") or self.ui_lang)
         with self._lock:
             cfg = dict(self.llm_config)
             addr = self.address
@@ -693,10 +1227,11 @@ class MatrixCoreEngine:
                 memories_context=local_mems,
                 skills_catalog=catalog,
                 angle_hint=str(
-                    payload.get("angle_hint", "分布式异构神经元推理与 Python 沙箱验算")
+                    payload.get("angle_hint", "Distributed heterogeneous neuron reasoning")
                 ),
                 temperature=float(payload.get("temperature", 0.25)),
                 timeout=22.0,
+                lang=req_lang,
             )
             return {"status": "proposal_generated", "proposal": prop}
         except Exception as exc:
@@ -707,6 +1242,7 @@ class MatrixCoreEngine:
             return {"status": "hop_limit_exceeded", "error": "non_zero_hop_rejected"}
         query = str(payload.get("query", "")).strip()
         eval_props = list(payload.get("evaluated_proposals") or [])
+        req_lang = str(payload.get("lang") or self.ui_lang)
         with self._lock:
             cfg = dict(self.llm_config)
             addr = self.address
@@ -718,16 +1254,18 @@ class MatrixCoreEngine:
                 task_type=str(payload.get("task_type", "deep_synthesis")),
                 evaluated_proposals=eval_props,
                 timeout=24.0,
+                lang=req_lang,
             )
             return {"status": "critic_synthesized", "critic": critic_out}
         except Exception as exc:
             return {"status": "no_live_llm", "error": str(exc)}
 
-    def query_matrix_mind(self, query: str) -> dict[str, Any]:
+    def query_matrix_mind(self, query: str, lang: str = "") -> dict[str, Any]:
         clean_q = query.strip()
         if not clean_q:
-            raise ValueError("请输入要与 Matrix 母体大模型对话的问题")
+            raise ValueError("Please enter a question for Matrix / 请输入要与 Matrix 母体对话的问题")
 
+        eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
             matched = self.mind.select_memories_via_active_kernel(clean_q, top_k=5)
             citations = self.mind.format_citations(matched)
@@ -740,11 +1278,12 @@ class MatrixCoreEngine:
             k_ver = self.mind.kernel_version
             k_fit = self.mind.active_kernel_fitness
             evo_gen = self.mind.evolution_generation
+            my_addr = self.address
 
         swarm_out = run_swarm_evolutionary_inference(
             query=clean_q,
             task_type="free_query",
-            local_miner_address=self.address,
+            local_miner_address=my_addr,
             local_node_label=self.node_name,
             local_llm_config=cfg,
             candidate_peers=cand_peers,
@@ -755,6 +1294,7 @@ class MatrixCoreEngine:
             query_vec_64d=q_vec,
             kernel_version=k_ver,
             kernel_fitness=k_fit,
+            lang=eff_lang,
         )
 
         with self._lock:
@@ -763,6 +1303,7 @@ class MatrixCoreEngine:
 
         resp: dict[str, Any] = {
             "query": clean_q,
+            "lang": eff_lang,
             "inference_mode": swarm_out["inference_mode"],
             "honest_zero_template": True,
             "proposers_count": swarm_out["proposers_count"],
@@ -803,28 +1344,34 @@ class MatrixCoreEngine:
         prompt: str,
         task_type: str = "deep_synthesis",
         fee_mtx: int = 5,
+        lang: str = "",
     ) -> dict[str, Any]:
         clean_prompt = prompt.strip()
         if len(clean_prompt) < 4:
-            raise ValueError("委托 Matrix 母体干活的任务描述至少需要 4 个字符")
+            raise ValueError("Task prompt must be at least 4 characters / 委托描述至少需要 4 个字符")
         amt = int(fee_mtx)
         if amt < 1:
-            raise ValueError("支付给 Matrix 母体大模型的服务费至少需要 1 MTX")
+            raise ValueError("Fee must be at least 1 MTX / 服务费至少需要 1 MTX")
         clean_mode = task_type.strip().lower()
         if clean_mode not in MIND_WORK_MODES:
             clean_mode = "deep_synthesis"
 
+        eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
-            avail = self._available_balance_locked(self.address)
+            self._require_logged_in_locked()
+            payer_addr = self.address
+            avail = self._available_balance_locked(payer_addr)
             if amt > avail:
-                raise ValueError(f"MTX 余额不足: 可用 {avail} MTX, 尝试支付 {amt} MTX")
+                raise ValueError(
+                    f"Insufficient MTX balance: available {avail} MTX, requested {amt} MTX / MTX 余额不足: 可用 {avail} MTX"
+                )
             matched = self.mind.select_memories_via_active_kernel(
                 clean_prompt, top_k=5
             )
             citations = self.mind.format_citations(matched)
             if not matched:
                 self.mind.submit_external_inquiry(
-                    clean_prompt, topic="有偿委托自训练专项"
+                    clean_prompt, topic="Paid Swarm Inquiry"
                 )
             q_vec = embed_text_64d(clean_prompt)
             cfg = dict(self.llm_config)
@@ -836,7 +1383,7 @@ class MatrixCoreEngine:
         swarm_out = run_swarm_evolutionary_inference(
             query=clean_prompt,
             task_type=clean_mode,
-            local_miner_address=self.address,
+            local_miner_address=payer_addr,
             local_node_label=self.node_name,
             local_llm_config=cfg,
             candidate_peers=cand_peers,
@@ -847,13 +1394,14 @@ class MatrixCoreEngine:
             query_vec_64d=q_vec,
             kernel_version=k_ver,
             kernel_fitness=k_fit,
+            lang=eff_lang,
         )
 
         external_contributors = [
             c
             for c in swarm_out["contributing_peer_miners"]
             if c.get("miner_address")
-            and c["miner_address"] != self.address
+            and c["miner_address"] != payer_addr
             and c["miner_address"] != MATRIX_TREASURY_ADDRESS
         ]
         peer_reward_mtx = 0
@@ -886,7 +1434,7 @@ class MatrixCoreEngine:
         ).hexdigest()
 
         with self._lock:
-            rem_avail = self._available_balance_locked(self.address)
+            rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
 
@@ -894,7 +1442,7 @@ class MatrixCoreEngine:
             "status": "matrix_mind_work_delivered",
             "job_id": job_id,
             "task_type": clean_mode,
-            "payer_address": self.address,
+            "payer_address": payer_addr,
             "matrix_treasury_address": MATRIX_TREASURY_ADDRESS,
             "fee_paid_mtx": amt,
             "treasury_fee_mtx": treasury_fee_mtx,
@@ -923,9 +1471,11 @@ class MatrixCoreEngine:
         }
 
     def get_poia_challenge(
-        self, sync_first: bool = True, requested_role: str = ""
+        self, sync_first: bool = True, requested_role: str = "", lang: str = ""
     ) -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
+            self._require_logged_in_locked()
             has_peers = len(self.peers) > 0
         if sync_first and has_peers:
             try:
@@ -942,14 +1492,16 @@ class MatrixCoreEngine:
             eff_req_role = requested_role.strip().lower() or (
                 "" if cfg_role == "auto" else cfg_role
             )
-            organ_task = self.mind.build_organ_assignment(eff_req_role)
+            organ_task = self.mind.build_organ_assignment(eff_req_role, lang=eff_lang)
+            miner_addr = self.address
 
         cd_ms = self.cooldown_remaining_ms()
         chal = generate_public_poia_challenge(
             height=height,
             prev_hash=prev_hash,
-            miner_address=self.address,
+            miner_address=miner_addr,
             organ_assignment=organ_task,
+            lang=eff_lang,
         )
         chal["cooldown_remaining_ms"] = cd_ms
         chal["cooldown_remaining_sec"] = round(cd_ms / 1000.0, 1)
@@ -977,6 +1529,8 @@ class MatrixCoreEngine:
     ) -> dict[str, Any]:
         with self._mine_lock:
             with self._lock:
+                kp = self._require_logged_in_locked()
+                miner_addr = self.address
                 has_peers = len(self.peers) > 0
             if has_peers:
                 try:
@@ -987,17 +1541,19 @@ class MatrixCoreEngine:
             cd_ms = self.cooldown_remaining_ms()
             if cd_ms > 0:
                 raise ValueError(
-                    f"全局防刷币冷却中：距离下一区块开放还剩 {cd_ms / 1000.0:.1f} 秒（每 {self.min_block_interval_ms // 1000} 秒限出 1 块）"
+                    f"Block cooldown active: {cd_ms / 1000.0:.1f}s remaining / 全局防刷币冷却中：还剩 {cd_ms / 1000.0:.1f} 秒"
                 )
 
             clean_trace = str(reasoning_trace).strip()
             clean_model = str(agent_model_id).strip()
             if len(clean_trace) < 24:
                 raise PermissionError(
-                    "AI 推理链（reasoning_trace）过短：必须提供真实的思维推理步骤（至少 24 字符）"
+                    "AI reasoning_trace too short (min 24 chars) / AI 推理链过短（至少 24 字符）"
                 )
             if not clean_model:
-                raise PermissionError("必须声明求解该区块的 AI 模型标识（agent_model_id）")
+                raise PermissionError(
+                    "Missing agent_model_id / 必须声明求解该区块的 AI 模型标识"
+                )
 
             with self._lock:
                 height = len(self.chain) + 1
@@ -1011,17 +1567,17 @@ class MatrixCoreEngine:
             submitted_hash = compute_poia_answer_hash(
                 height=height,
                 prev_hash=prev_hash,
-                miner_address=self.address,
+                miner_address=miner_addr,
                 stage1_answer=stage1_answer,
                 stage2_answer=stage2_answer,
                 stage3_answer=stage3_answer,
             )
             expected_hash = expected_poia_hash_for_block(
-                height=height, prev_hash=prev_hash, miner_address=self.address
+                height=height, prev_hash=prev_hash, miner_address=miner_addr
             )
             if submitted_hash != expected_hash:
                 raise PermissionError(
-                    "PoIA 认知推理答案校验未通过（可能主网刚更新了最新区块高度，或某道题推理有误，请重新拉取最新挑战再推理！）"
+                    "PoIA cognitive answer verification failed (chain height may have advanced or an answer was incorrect) / PoIA 认知推理答案校验未通过！"
                 )
 
             valid_txs: list[dict[str, Any]] = []
@@ -1053,7 +1609,7 @@ class MatrixCoreEngine:
                     contrib_obj = self.mind.prepare_contribution(
                         role=chosen_role,
                         content=clean_cortex_text,
-                        miner_address=self.address,
+                        miner_address=miner_addr,
                         goal_id=self.mind.active_goal()["goal_id"],
                         next_inquiry=str(next_inquiry).strip(),
                         code_patch=clean_code_patch,
@@ -1089,13 +1645,13 @@ class MatrixCoreEngine:
             attempts = 0
             while True:
                 seed_mat = (
-                    f"{height}|{prev_hash}|{self.address}|{merkle}|{submitted_hash}|{nonce}"
+                    f"{height}|{prev_hash}|{miner_addr}|{merkle}|{submitted_hash}|{nonce}"
                 ).encode("utf-8")
                 t_trace, t_digest = compute_pouw_tensor_witness(seed_mat)
                 b_hash = compute_matrix_block_hash(
                     height=height,
                     prev_hash=prev_hash,
-                    miner_address=self.address,
+                    miner_address=miner_addr,
                     timestamp_ms=ts_ms,
                     difficulty_bits=diff,
                     merkle_root=merkle,
@@ -1113,13 +1669,13 @@ class MatrixCoreEngine:
                 nonce += 1
 
             sig = LatticePQCScheme.sign(
-                self.keypair, f"MATRIX-CORE-BLK-V01|{b_hash}".encode("utf-8")
+                kp, f"MATRIX-CORE-BLK-V01|{b_hash}".encode("utf-8")
             )
             blk = MatrixBlock(
                 height=height,
                 prev_hash=prev_hash,
-                miner_address=self.address,
-                miner_pubkey_hex=self.keypair.public_key.to_bytes().hex(),
+                miner_address=miner_addr,
+                miner_pubkey_hex=kp.public_key.to_bytes().hex(),
                 timestamp_ms=ts_ms,
                 difficulty_bits=diff,
                 nonce=nonce,
@@ -1160,21 +1716,28 @@ class MatrixCoreEngine:
                 "treasury_dividend_mtx": treasury_div,
                 "total_earned_mtx": blk.coinbase_reward_mtx + treasury_div,
                 "tx_cleared": len(valid_txs),
-                "new_balance_mtx": self.get_balance()["balance_mtx"],
+                "new_balance_mtx": self.get_balance(miner_addr)["balance_mtx"],
             }
 
     # -----------------------------------------------------------------------
-    # 4B. Autonomous Bound LLM Worker (Ollama / DeepSeek / OpenAI / Gemini)
+    # 4B. Autonomous Bound LLM Worker (Hot-Swappable Across Models!)
     # -----------------------------------------------------------------------
 
-    def run_bound_llm_agent_once(self) -> dict[str, Any]:
-        chal = self.get_poia_challenge(sync_first=True)
+    def run_bound_llm_agent_once(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            self._require_logged_in_locked()
+            cfg = dict(self.llm_config)
+        if not cfg.get("model_name", "").strip():
+            raise ValueError(
+                "No LLM model is currently connected. Please select or bind an LLM first. / 当前未连接任何大模型，请先选择或填写大模型配置！"
+            )
+
+        chal = self.get_poia_challenge(sync_first=True, lang=eff_lang)
         if chal["cooldown_remaining_ms"] > 0:
             raise ValueError(
-                f"区块冷却中，请等待 {chal['cooldown_remaining_sec']} 秒后再由 AI 推理下一区块"
+                f"Cooldown active ({chal['cooldown_remaining_sec']}s remaining) / 区块冷却中，还剩 {chal['cooldown_remaining_sec']} 秒"
             )
-        with self._lock:
-            cfg = dict(self.llm_config)
 
         organ_assign = chal.get("organ_assignment") or {}
         assigned_role = str(organ_assign.get("assigned_role", ""))
@@ -1214,10 +1777,10 @@ class MatrixCoreEngine:
             )
         except (PermissionError, ValueError) as first_exc:
             err_msg = str(first_exc)
-            if "冷却中" in err_msg or "PoIA 认知推理答案校验未通过" in err_msg:
+            if "冷却中" in err_msg or "Cooldown" in err_msg or "PoIA" in err_msg:
                 raise
             next_h = len(self.chain) + 1
-            fallback_note = f"{c_text} [区块 #{next_h} 自治协同进化确认]"
+            fallback_note = f"{c_text} [Block #{next_h} verified autonomous contribution]"
             try:
                 res = self.submit_poia_solution(
                     stage1_answer=s1,
@@ -1238,24 +1801,33 @@ class MatrixCoreEngine:
                     reasoning_trace=r_trace,
                     agent_model_id=m_id,
                     cortex_role="compute",
-                    cortex_content=f"区块 #{next_h} 自治算力兜底训练蒸馏：{r_trace[:160]}",
+                    cortex_content=f"Block #{next_h} autonomous neural gradient distillation: {r_trace[:160]}",
                 )
 
-        self.ai_worker_last_status = (
-            f"✅ AI 模型 [{res['agent_model_id']}] 向 Matrix 母体供给 [{res['mind_organ_role']}] 并产出区块 #{res['height']} (+{res['total_earned_mtx']} MTX)"
+        self._set_worker_status(
+            f"✅ AI 模型 [{res['agent_model_id']}] 向 Matrix 母体供给 [{res['mind_organ_role']}] 并产出区块 #{res['height']} (+{res['total_earned_mtx']} MTX)",
+            f"✅ AI [{res['agent_model_id']}] supplied [{res['mind_organ_role']}] & minted Block #{res['height']} (+{res['total_earned_mtx']} MTX)",
         )
         return res
 
     def start_autonomous_llm_worker(self) -> dict[str, Any]:
         with self._lock:
+            self._require_logged_in_locked()
+            if not self.llm_config.get("model_name", "").strip():
+                raise ValueError(
+                    "No LLM model selected. Please select or configure an LLM first. / 当前未选择大模型，请先选择或配置一个大模型！"
+                )
             if self.ai_worker_active:
                 return {"status": "already_running"}
             self.ai_worker_active = True
             self._worker_stop = threading.Event()
             stop_evt = self._worker_stop
-            model_label = f"{self.llm_config['provider']}:{self.llm_config['model_name']}"
-            self.ai_worker_last_status = (
-                f"🤖 正在连接真实大模型 [{model_label}] 供养 Matrix 母体..."
+            model_label = (
+                f"{self.llm_config['provider']}:{self.llm_config['model_name']}"
+            )
+            self._set_worker_status(
+                f"🤖 正在连接真实大模型 [{model_label}] 供养 Matrix 母体...",
+                f"🤖 Connecting to live LLM [{model_label}] to supply Matrix Mind...",
             )
 
         def worker_loop() -> None:
@@ -1267,7 +1839,10 @@ class MatrixCoreEngine:
                         continue
                     self.run_bound_llm_agent_once()
                 except Exception as exc:
-                    self.ai_worker_last_status = f"⚠️ 大模型推理等待/异常: {exc}"
+                    self._set_worker_status(
+                        f"⚠️ 大模型推理等待/异常: {exc}",
+                        f"⚠️ LLM worker waiting/error: {exc}",
+                    )
                     stop_evt.wait(6.0)
 
         self._worker_thread = threading.Thread(
@@ -1280,7 +1855,10 @@ class MatrixCoreEngine:
         with self._lock:
             self.ai_worker_active = False
             self._worker_stop.set()
-            self.ai_worker_last_status = "⏹ 已暂停内置大模型驻守（外部 MCP 智能体仍可随时推理出块）"
+            self._set_worker_status(
+                "⏹ 已暂停后台大模型供养（可随时切换其他大模型或通过 MCP 接入）",
+                "⏹ Background LLM worker paused (switch to another LLM or connect via MCP anytime)",
+            )
         if self._worker_thread is not None:
             self._worker_thread.join(timeout=2.0)
         return {"status": "ai_worker_stopped"}
@@ -1503,7 +2081,8 @@ class MatrixCoreEngine:
                 eps.insert(0, self.self_p2p_url)
             known = [p for p in sorted(self.peers) if not is_loopback_url(p)]
             h = len(self.chain)
-        return encode_peer_pheromone(self.address, eps, known, chain_height=h)
+            addr_tag = self.address or "matrix1loggedout"
+        return encode_peer_pheromone(addr_tag, eps, known, chain_height=h)
 
     def absorb_peer_pheromone(self, pheromone_uri: str) -> dict[str, Any]:
         info = decode_peer_pheromone(pheromone_uri)
@@ -1774,7 +2353,7 @@ class MatrixCoreEngine:
             except Exception:
                 continue
 
-        if was_running:
+        if was_running and self.wallet_logged_in:
             self.start_autonomous_llm_worker()
 
         return {
@@ -1865,11 +2444,13 @@ class MatrixCoreEngine:
             return json.loads(resp_raw.decode("utf-8"))
 
     # -----------------------------------------------------------------------
-    # 7. Full Node Dashboard Snapshot
+    # 7. Full Node Dashboard Snapshot (Bilingual + Multi-Wallet + Multi-LLM)
     # -----------------------------------------------------------------------
 
-    def full_dashboard_state(self) -> dict[str, Any]:
-        wallet_info = self.get_balance(self.address)
+    def full_dashboard_state(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        is_en = eff_lang == "en"
+        wallet_info = self.get_balance()
         cd_ms = self.cooldown_remaining_ms()
         with self._lock:
             height = len(self.chain)
@@ -1879,48 +2460,63 @@ class MatrixCoreEngine:
             recent_blocks = [asdict(b) for b in reversed(self.chain[-15:])]
 
             my_history: list[dict[str, Any]] = []
-            for b in reversed(self.chain[-40:]):
-                if b.miner_address == self.address:
-                    p_role = (b.mind_contribution or {}).get("role", "poia")
-                    my_history.append(
-                        {
-                            "type": "POIA_MINT",
-                            "height": b.height,
-                            "counterparty": f"供养 Matrix 母体 [{p_role}] ({b.agent_model_id})",
-                            "amount_mtx": b.coinbase_reward_mtx,
-                            "hash": b.block_hash[:16],
-                            "ts": b.timestamp_ms,
-                        }
-                    )
-                for txd in b.transfers_tx:
-                    if txd["sender_address"] == self.address:
+            if self.wallet_logged_in and self.address:
+                for b in reversed(self.chain[-40:]):
+                    if b.miner_address == self.address:
+                        p_role = (b.mind_contribution or {}).get("role", "poia")
                         my_history.append(
                             {
-                                "type": "SEND",
+                                "type": "POIA_MINT",
                                 "height": b.height,
-                                "counterparty": txd["recipient_address"],
-                                "amount_mtx": txd["amount_mtx"],
-                                "memo": txd.get("memo", ""),
-                                "hash": txd["tx_id"],
-                                "ts": txd["timestamp_ms"],
+                                "counterparty": (
+                                    f"Supplied Matrix [{p_role}] ({b.agent_model_id})"
+                                    if is_en
+                                    else f"供养 Matrix 母体 [{p_role}] ({b.agent_model_id})"
+                                ),
+                                "amount_mtx": b.coinbase_reward_mtx,
+                                "hash": b.block_hash[:16],
+                                "ts": b.timestamp_ms,
                             }
                         )
-                    elif txd["recipient_address"] == self.address:
-                        my_history.append(
-                            {
-                                "type": "RECEIVE",
-                                "height": b.height,
-                                "counterparty": txd["sender_address"],
-                                "amount_mtx": txd["amount_mtx"],
-                                "memo": txd.get("memo", ""),
-                                "hash": txd["tx_id"],
-                                "ts": txd["timestamp_ms"],
-                            }
-                        )
+                    for txd in b.transfers_tx:
+                        if txd["sender_address"] == self.address:
+                            my_history.append(
+                                {
+                                    "type": "SEND",
+                                    "height": b.height,
+                                    "counterparty": txd["recipient_address"],
+                                    "amount_mtx": txd["amount_mtx"],
+                                    "memo": txd.get("memo", ""),
+                                    "hash": txd["tx_id"],
+                                    "ts": txd["timestamp_ms"],
+                                }
+                            )
+                        elif txd["recipient_address"] == self.address:
+                            my_history.append(
+                                {
+                                    "type": "RECEIVE",
+                                    "height": b.height,
+                                    "counterparty": txd["sender_address"],
+                                    "amount_mtx": txd["amount_mtx"],
+                                    "memo": txd.get("memo", ""),
+                                    "hash": txd["tx_id"],
+                                    "ts": txd["timestamp_ms"],
+                                }
+                            )
+
+            last_st = (
+                self.ai_worker_last_status_en
+                if is_en
+                else self.ai_worker_last_status_zh
+            )
+            saved_wallets = self.list_saved_wallets()
+            saved_llms = self.list_llm_profiles()
+            llm_connected = is_llm_potentially_configured(self.llm_config)
 
             return {
                 "project": "Matrix",
                 "version": f"{__version__} (Matrix Sovereign Swarm Mind & MTX Native Currency)",
+                "lang": eff_lang,
                 "consensus": "PoIA + P2P Proposer-Critic Swarm + Autonomous Skill Forge + Real Backprop Neural Router",
                 "human_button_mining": False,
                 "zero_human_servers": True,
@@ -1929,19 +2525,24 @@ class MatrixCoreEngine:
                 "self_p2p_url": self.self_p2p_url,
                 "data_dir": str(self.data_dir),
                 "wallet": wallet_info,
+                "saved_wallets": saved_wallets,
                 "matrix_mind": self.mind.snapshot(
                     treasury_balance_mtx=int(
                         self.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
-                    )
+                    ),
+                    lang=eff_lang,
                 ),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,
-                    "last_status": self.ai_worker_last_status,
+                    "llm_connected": llm_connected,
+                    "last_status": last_st,
+                    "profile_id": self.llm_config.get("profile_id", ""),
                     "provider": self.llm_config["provider"],
                     "api_base_url": self.llm_config["api_base_url"],
                     "model_name": self.llm_config["model_name"],
                     "organ_role": self.llm_config.get("organ_role", "auto"),
                     "has_api_key": bool(self.llm_config["api_key"]),
+                    "saved_profiles": saved_llms,
                     "cooldown_remaining_sec": round(cd_ms / 1000.0, 1),
                     "min_block_interval_sec": round(
                         self.min_block_interval_ms / 1000.0, 1
