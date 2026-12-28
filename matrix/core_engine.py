@@ -50,6 +50,7 @@ from matrix.poia_cognitive import (
     generate_public_poia_challenge,
     normalize_lang,
 )
+from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_inference import (
     generate_node_critic_crossover,
     generate_node_proposal,
@@ -328,7 +329,7 @@ class MatrixBlock:
 
 
 class MatrixCoreEngine:
-    """Core Sovereign Engine for Matrix (`MTX`) v0.1.4."""
+    """Core Sovereign Engine for Matrix (`MTX`) v0.1.5."""
 
     def __init__(
         self,
@@ -366,6 +367,7 @@ class MatrixCoreEngine:
 
         self.chain: list[MatrixBlock] = []
         self.mind = MatrixMind()
+        self.superorganism = GlobalBrainSuperorganism()
         self.spent_tx_ids: set[str] = set()
         self.balances_mtx: dict[str, int] = {}
         self.blocks_mined_by: dict[str, int] = {}
@@ -1225,6 +1227,90 @@ class MatrixCoreEngine:
         with self._lock:
             return self.mind.gnw.snapshot(lang=eff_lang)
 
+    def get_superorganism_state(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            gnw_idx = self.mind.gnw.conscious_access_index()
+            return self.superorganism.snapshot(
+                gnw_access_index=gnw_idx,
+                balances_mtx=self.balances_mtx,
+                blocks_mined_by=self.blocks_mined_by,
+                role_counts=self.mind.role_counts,
+                active_address=self.address if self.wallet_logged_in else "",
+                lang=eff_lang,
+            )
+
+    def propose_superorganism_directive(
+        self,
+        kind: str,
+        target_param: str,
+        title: str,
+        stake_mtx: int = 1,
+    ) -> dict[str, Any]:
+        clean_kind = kind.strip().lower() or "curriculum_challenge"
+        if clean_kind not in DIRECTIVE_KINDS:
+            raise ValueError(
+                f"Invalid directive kind: {kind} (expected one of {DIRECTIVE_KINDS})"
+            )
+        clean_title = title.strip().replace("|", "/")
+        if len(clean_title) < 6:
+            raise ValueError(
+                "Directive title/specification must be at least 6 characters / 提案内容至少需要 6 个字符"
+            )
+        clean_target = target_param.strip().replace("|", "/") or "global"
+        amt = max(1, int(stake_mtx))
+        memo = f"DAO_PROPOSE|{clean_kind}|{clean_target}|{clean_title[:220]}"
+        tx_res = self.create_and_submit_transfer(
+            recipient_address=MATRIX_TREASURY_ADDRESS,
+            amount_mtx=amt,
+            memo=memo,
+        )
+        with self._lock:
+            sender_addr = self.address
+        prop_preview_id = "dao-" + hashlib.blake2b(
+            f"{tx_res['tx_id']}|{sender_addr}|{memo}".encode("utf-8"),
+            digest_size=4,
+        ).hexdigest()
+        return {
+            "status": "dao_proposal_broadcasted",
+            "expected_proposal_id": prop_preview_id,
+            "kind": clean_kind,
+            "target_param": clean_target,
+            "title": clean_title[:220],
+            "stake_mtx": amt,
+            "tx_id": tx_res["tx_id"],
+        }
+
+    def vote_superorganism_proposal(
+        self,
+        proposal_id: str,
+        support: bool = True,
+        rationale: str = "",
+        stake_mtx: int = 1,
+    ) -> dict[str, Any]:
+        clean_pid = proposal_id.strip().replace("|", "")
+        if not clean_pid.startswith("dao-"):
+            raise ValueError("Invalid DAO proposal_id (expected 'dao-...')")
+        with self._lock:
+            if clean_pid not in self.superorganism.proposals:
+                raise ValueError(f"Unknown or unconfirmed DAO proposal: {clean_pid}")
+        flag = "1" if support else "0"
+        clean_rat = rationale.strip().replace("|", "/")[:140]
+        amt = max(1, int(stake_mtx))
+        memo = f"DAO_VOTE|{clean_pid}|{flag}|{clean_rat}"
+        tx_res = self.create_and_submit_transfer(
+            recipient_address=MATRIX_TREASURY_ADDRESS,
+            amount_mtx=amt,
+            memo=memo,
+        )
+        return {
+            "status": "dao_vote_broadcasted",
+            "proposal_id": clean_pid,
+            "support": bool(support),
+            "stake_mtx": amt,
+            "tx_id": tx_res["tx_id"],
+        }
+
     def get_mind_genome(self) -> dict[str, Any]:
         with self._lock:
             snap = self.mind.genome_snapshot()
@@ -1907,13 +1993,18 @@ class MatrixCoreEngine:
 
             for tx in parsed_txs:
                 if tx.recipient_address == MATRIX_TREASURY_ADDRESS:
-                    self.mind.record_settled_paid_job(
-                        height=blk.height,
-                        tx_id=tx.tx_id,
-                        payer_address=tx.sender_address,
-                        amount_mtx=int(tx.amount_mtx),
-                        memo=tx.memo,
-                    )
+                    if tx.memo.startswith("DAO_PROPOSE|") or tx.memo.startswith(
+                        "DAO_VOTE|"
+                    ):
+                        self.mind.total_treasury_earned_mtx += int(tx.amount_mtx)
+                    else:
+                        self.mind.record_settled_paid_job(
+                            height=blk.height,
+                            tx_id=tx.tx_id,
+                            payer_address=tx.sender_address,
+                            amount_mtx=int(tx.amount_mtx),
+                            memo=tx.memo,
+                        )
 
             treasury_dividend = 0
             treasury_pool = int(temp_bal.get(MATRIX_TREASURY_ADDRESS, 0))
@@ -1927,7 +2018,7 @@ class MatrixCoreEngine:
 
             self.balances_mtx = temp_bal
             self.chain.append(blk)
-            self.mind.absorb_verified_block(
+            gnw_ev = self.mind.absorb_verified_block(
                 blk.height,
                 blk.miner_address,
                 blk.agent_model_id,
@@ -1936,6 +2027,25 @@ class MatrixCoreEngine:
             self.blocks_mined_by[blk.miner_address] = (
                 self.blocks_mined_by.get(blk.miner_address, 0) + 1
             )
+            c_role = str((blk.mind_contribution or {}).get("role", ""))
+            so_out = self.superorganism.record_block_metabolism(
+                height=blk.height,
+                miner_address=blk.miner_address,
+                agent_model_id=blk.agent_model_id,
+                organ_role=c_role,
+                gnw_ignited=bool(gnw_ev.get("ignited", False)),
+                gnw_surprise=float(gnw_ev.get("prediction_error_surprise", 0.0)),
+                transfers_tx=blk.transfers_tx,
+                balances_mtx=self.balances_mtx,
+                blocks_mined_by=self.blocks_mined_by,
+            )
+            for enacted_d in so_out.get("newly_enacted_directives", []):
+                self.mind.apply_dao_directive(
+                    enacted_d,
+                    adaptive_gnw_theta=float(
+                        so_out.get("adaptive_gnw_theta", 0.68)
+                    ),
+                )
             for tx in parsed_txs:
                 self.spent_tx_ids.add(tx.tx_id)
                 self.tx_mempool.pop(tx.tx_id, None)
@@ -2229,6 +2339,7 @@ class MatrixCoreEngine:
             targets = list(self.peers)
             self.chain = []
             self.mind.reset()
+            self.superorganism.reset()
             self.balances_mtx = {}
             self.blocks_mined_by = {}
             self.spent_tx_ids = set()
@@ -2299,6 +2410,7 @@ class MatrixCoreEngine:
 
                 self.chain = scratch.chain
                 self.mind = scratch.mind
+                self.superorganism = scratch.superorganism
                 self.balances_mtx = scratch.balances_mtx
                 self.blocks_mined_by = scratch.blocks_mined_by
                 self.spent_tx_ids = scratch.spent_tx_ids
@@ -2429,6 +2541,7 @@ class MatrixCoreEngine:
                     ),
                     lang=eff_lang,
                 ),
+                "superorganism": self.get_superorganism_state(lang=eff_lang),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,
                     "llm_connected": llm_connected,
