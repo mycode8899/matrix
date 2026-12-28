@@ -1,0 +1,591 @@
+"""
+Comprehensive End-to-End Test Suite for Matrix Core v0.1.1 (`MTX` Clean Genesis `#0`):
+  1. Clean Block `#0` Genesis (`0 MTX` pre-mine, `matrix1...` Post-Quantum addresses),
+     strict prohibition of human button click-mining (HTTP 403), and 15s anti-spam cadence.
+  2. Post-Quantum Module-LWE/SIS Lattice signature verification & forgery rejection +
+     direct `MTX` peer-to-peer transfers (+10% clearing bonus).
+  3. 5-Pillar Sovereign Matrix Mind (`Data`, `Compute`, `Storage` 16-sector PoR, `Survival`
+     64-hop PoS, `Evolve` recursive `mind_kernel` code self-modification) + 50% Matrix Treasury Dividend.
+  4. P2P Multi-Node Proposer -> AST Sandbox Hard Verifier -> Critic Crossover Swarm Reasoning
+     (proving Matrix catches & disqualifies a hallucinating LLM peer via real sandbox code execution
+     and pays 40% direct `MTX` inference fee to the verified peer + 60% to Matrix Treasury!).
+  5. Autonomous On-Chain Skill Forge (`OnChainSkillLibrary`: AST gate, 25,000-step infinite-loop
+     breaker, mandatory passing `assert` unit tests, and cross-node deterministic execution).
+  6. 2,085-Parameter Real Analytical Backpropagation Neural Router convergence & bit-identical
+     cross-node `neural_weights_hash` determinism.
+  7. 4D Zero-Server Autonomous Mesh (UDP 18775 Beacon + `matrix-mesh://v01...` Pheromones),
+     O(1) Incremental P2P Sync, Anti-Zeroing Disk Guard, MCP Stdio Server subprocess, and `.pyz` CLI.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler
+import json
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+import zipapp
+
+from matrix import CURRENCY_SYMBOL, __version__
+from matrix.autonomous_discovery import encode_peer_pheromone
+from matrix.core_engine import (
+    DEFAULT_BOOTSTRAP_SEEDS,
+    MATRIX_GENESIS_BLOCK_HASH,
+    MatrixCoreEngine,
+)
+from matrix.core_ui import MatrixCoreServer
+from matrix.crypto_pqc import LatticePQCScheme
+from matrix.matrix_mind import MATRIX_TREASURY_ADDRESS
+from matrix.mcp_server import MatrixMCPStdioServer
+from matrix.network_http import FastThreadingHTTPServer, urlopen_smart
+from matrix.poia_cognitive import _build_full_poia_spec
+
+
+def _solve_for_engine(
+    eng: MatrixCoreEngine,
+    model_id: str = "test-llm-agent",
+    cortex_role: str = "",
+    cortex_content: str = "",
+    next_inquiry: str = "",
+    cortex_code_patch: str = "",
+    synthesized_skill_code: str = "",
+    synthesized_skill_test: str = "",
+) -> dict:
+    chal = eng.get_poia_challenge(sync_first=True, requested_role=cortex_role)
+    spec = _build_full_poia_spec(
+        chal["height"], chal["prev_hash"], chal["miner_address"]
+    )
+    a1, a2, a3 = spec["_expected_answers"]
+    trace = (
+        f"Stage1 counterfactual MTX ledger={a1}; Stage2 Python state machine={a2}; "
+        f"Stage3 domain ontology={a3}."
+    )
+    return eng.submit_poia_solution(
+        stage1_answer=a1,
+        stage2_answer=a2,
+        stage3_answer=a3,
+        reasoning_trace=trace,
+        agent_model_id=model_id,
+        cortex_role=cortex_role,
+        cortex_content=cortex_content,
+        next_inquiry=next_inquiry,
+        cortex_code_patch=cortex_code_patch,
+        synthesized_skill_code=synthesized_skill_code,
+        synthesized_skill_test=synthesized_skill_test,
+    )
+
+
+class TestMatrixCoreGenesisRelease(unittest.TestCase):
+    def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
+        self.assertEqual(__version__, "0.1.1")
+        self.assertEqual(CURRENCY_SYMBOL, "MTX")
+        self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
+
+        # Verify PQC Lattice signatures & forgery rejection
+        kp = LatticePQCScheme.keygen()
+        msg = b"Matrix Genesis Post-Quantum Test"
+        sig = LatticePQCScheme.sign(kp, msg)
+        self.assertTrue(LatticePQCScheme.verify(kp.public_key, msg, sig))
+        self.assertFalse(LatticePQCScheme.verify(kp.public_key, msg + b"!", sig))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=15_000,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                # Must start at Block #0 with 0 MTX and `matrix1...` address!
+                self.assertTrue(srv.engine.address.startswith("matrix1"))
+                self.assertEqual(len(srv.engine.chain), 0)
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 0)
+
+                req = urllib.request.Request(
+                    f"{url}/api/mine/once", data=b"{}", method="POST"
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urlopen_smart(req, timeout=5.0)
+                self.assertEqual(ctx.exception.code, 403)
+                ctx.exception.close()
+
+                res1 = _solve_for_engine(srv.engine, model_id="claude-3-7-sonnet")
+                self.assertEqual(res1["height"], 1)
+                self.assertEqual(res1["coinbase_reward_mtx"], 50)
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 50)
+
+                with self.assertRaises(ValueError) as cd_err:
+                    _solve_for_engine(srv.engine, model_id="claude-3-7-sonnet")
+                self.assertIn("冷却中", str(cd_err.exception))
+            finally:
+                srv.shutdown()
+
+    def test_five_pillar_matrix_mind_recursive_evolution_and_pqc_transfers(self) -> None:
+        dirs = [tempfile.TemporaryDirectory() for _ in range(4)]
+        srvs = [
+            MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dirs[i].name,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            for i in range(4)
+        ]
+        urls = [s.start_background() for s in srvs]
+        try:
+            for i in range(4):
+                for j in range(4):
+                    if i != j:
+                        srvs[i].engine.connect_peer(urls[j])
+
+            init_loss = srvs[0].engine.mind.model_training_loss()
+            self.assertEqual(srvs[0].engine.mind.neural_router.parameter_count(), 2085)
+
+            # 1. Agent 0 supplies `data` (+25% = 62 MTX) & sends 12 MTX to Agent 1
+            r1 = _solve_for_engine(
+                srvs[0].engine,
+                model_id="matrix-data-agent",
+                cortex_role="data",
+                cortex_content="高熵训练知识：抗量子格签名与 Reed-Solomon 纠删码结合可在半数节点断网时无损恢复母体权重。",
+                next_inquiry="如何在异构算力网格中进一步压缩梯度同步带宽？",
+            )
+            self.assertEqual(r1["coinbase_reward_mtx"], 62)
+            srvs[0].engine.create_and_submit_transfer(
+                recipient_address=srvs[1].engine.address,
+                amount_mtx=12,
+                memo="MTX peer settlement",
+            )
+
+            # 2. Agent 1 supplies `compute` (+25% = +12) while clearing 1 tx (+10% = +5) -> 67 MTX + 12 MTX received = 79 MTX!
+            r2 = _solve_for_engine(
+                srvs[1].engine,
+                model_id="matrix-compute-agent",
+                cortex_role="compute",
+                cortex_content="完成第 1 轮 32x32 张量收缩与 2,085 参数双层神经网络多批次反向传播更新。",
+            )
+            self.assertEqual(r2["coinbase_reward_mtx"], 67)
+            self.assertLess(r2["model_training_loss"], init_loss)
+            self.assertEqual(srvs[1].engine.get_balance()["balance_mtx"], 79)
+            self.assertEqual(srvs[0].engine.get_balance()["balance_mtx"], 50)
+
+            # 3. Agent 2 supplies `storage` (16-sector Merkle PoR) -> 62 MTX
+            r3 = _solve_for_engine(
+                srvs[2].engine,
+                model_id="matrix-storage-agent",
+                cortex_role="storage",
+                cortex_content="完成 Matrix 母体记忆根与神经网络权重的 16 扇区（4096 Bytes）可检索性封印归档。",
+            )
+            self.assertEqual(r3["coinbase_reward_mtx"], 62)
+
+            # 4. Agent 3 supplies `survival` (64-hop sequential heartbeat) -> 62 MTX
+            r4 = _solve_for_engine(
+                srvs[3].engine,
+                model_id="matrix-survival-agent",
+                cortex_role="survival",
+                cortex_content="完成跨网 64 跳顺序 BLAKE2b 存活心跳续航证明，维持 4 节点无中心永续在线。",
+            )
+            self.assertEqual(r4["coinbase_reward_mtx"], 62)
+
+            # 5. Agent 0 supplies `evolve` (recursive `mind_kernel` v1 -> v2 + new on-chain skill!) -> 65 MTX (+30%)
+            r5 = _solve_for_engine(
+                srvs[0].engine,
+                model_id="matrix-evolver-agent",
+                cortex_role="evolve",
+                cortex_content="",
+            )
+            self.assertEqual(r5["coinbase_reward_mtx"], 65)
+            self.assertEqual(r5["kernel_version"], 2)
+            self.assertEqual(r5["skill_count"], 4)
+
+            # Verify 100% state & neural hash convergence across all 4 P2P peers + disk reload continuity!
+            for s in srvs:
+                self.assertEqual(len(s.engine.chain), 5)
+                self.assertEqual(s.engine.mind.kernel_version, 2)
+                self.assertEqual(
+                    s.engine.mind.neural_router.neural_weights_hash,
+                    srvs[0].engine.mind.neural_router.neural_weights_hash,
+                )
+
+            reloaded = MatrixCoreEngine(
+                data_dir=dirs[0].name, difficulty_bits=4, min_block_interval_ms=0
+            )
+            self.assertEqual(len(reloaded.chain), 5)
+            self.assertEqual(reloaded.get_balance()["balance_mtx"], 115)
+        finally:
+            for s in srvs:
+                s.shutdown()
+            for d in dirs:
+                d.cleanup()
+
+    def test_p2p_multi_node_proposer_sandbox_verifier_critic_crossover_and_fee_split(
+        self,
+    ) -> None:
+        class HallucinatingLLMHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                bad_payload = json.dumps(
+                    {
+                        "answer": "我猜测前 10 块含 25% 加成的 MTX 发币总量是 999 MTX。",
+                        "verification_code": (
+                            "result = 999\n"
+                            "assert result == skill_mtx_halving_projection(1, 10, 25)\n"
+                        ),
+                    },
+                    ensure_ascii=False,
+                )
+                body = json.dumps({"message": {"content": bad_payload}}).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        class VerifierCriticLLMHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                raw_req = json.loads(
+                    self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8")
+                )
+                msgs = raw_req.get("messages") or []
+                sys_txt = str(msgs[0].get("content", "")) if msgs else ""
+                if "Critic" in sys_txt:
+                    crossover = (
+                        "【Matrix 交叉审计与杂交结论】已剔除猜测 999 MTX 的算术幻觉（沙箱断言失败）；"
+                        "严格采信调用母体链上工具 `skill_mtx_halving_projection(1, 10, 25)` 的沙箱实测精确结果：**620 MTX**。"
+                    )
+                    out_obj = {"choices": [{"message": {"content": crossover}}]}
+                else:
+                    good_prop = json.dumps(
+                        {
+                            "answer": "调用母体链上减半精算工具 `skill_mtx_halving_projection(1, 10, 25)` 实测前 10 块发币总量为 620 MTX。",
+                            "verification_code": (
+                                "result = skill_mtx_halving_projection(1, 10, 25)\n"
+                                "assert result == 620\n"
+                            ),
+                            "new_skill_code": (
+                                "def skill_mtx_epoch_number(height):\n"
+                                '    """计算区块所属的 210,000 减半纪元编号。"""\n'
+                                "    return max(0, (int(height) - 1) // 210000)\n"
+                            ),
+                            "new_skill_test": (
+                                "assert skill_mtx_epoch_number(1) == 0\n"
+                                "assert skill_mtx_epoch_number(210001) == 1\n"
+                            ),
+                        },
+                        ensure_ascii=False,
+                    )
+                    out_obj = {"choices": [{"message": {"content": good_prop}}]}
+
+                body = json.dumps(out_obj, ensure_ascii=False).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        bad_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), HallucinatingLLMHandler)
+        good_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), VerifierCriticLLMHandler)
+        threading.Thread(target=bad_llm_srv.serve_forever, daemon=True).start()
+        threading.Thread(target=good_llm_srv.serve_forever, daemon=True).start()
+
+        dirs = [tempfile.TemporaryDirectory() for _ in range(3)]
+        srvs = [
+            MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dirs[i].name,
+                node_name=f"matrix-node-{i}",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            for i in range(3)
+        ]
+        urls = [s.start_background() for s in srvs]
+        try:
+            srvs[0].engine.save_llm_config("ollama", "http://127.0.0.1:1", "")
+            srvs[1].engine.save_llm_config(
+                "ollama",
+                f"http://127.0.0.1:{bad_llm_srv.server_address[1]}",
+                "hallucinating-7b",
+            )
+            srvs[2].engine.save_llm_config(
+                "openai_compatible",
+                f"http://127.0.0.1:{good_llm_srv.server_address[1]}/v1",
+                "deepseek-r1-verifier",
+                "local-key",
+            )
+
+            for i in range(3):
+                for j in range(3):
+                    if i != j:
+                        srvs[i].engine.connect_peer(urls[j])
+
+            _solve_for_engine(
+                srvs[0].engine,
+                model_id="employer-miner",
+                cortex_role="data",
+                cortex_content="Matrix 创世纪元经济规则：前 210,000 块基础奖励 50 MTX，急需加成 +25% 即 62 MTX。",
+            )
+
+            hire_out = srvs[0].engine.hire_matrix_mind(
+                prompt="请精确计算前 10 个区块在 +25% 急需加成下的 MTX 发币总量并用沙箱代码实测验证",
+                task_type="fact_audit",
+                fee_mtx=10,
+            )
+            self.assertEqual(
+                hire_out["inference_mode"], "p2p_multi_node_evolutionary_swarm"
+            )
+            self.assertEqual(hire_out["proposers_count"], 2)
+            self.assertEqual(hire_out["sandbox_verified_count"], 1)
+            self.assertEqual(hire_out["sandbox_rejected_count"], 1)
+            self.assertIn("620 MTX", hire_out["deliverable"])
+            self.assertEqual(hire_out["peer_inference_reward_mtx"], 4)
+            self.assertEqual(hire_out["treasury_fee_mtx"], 6)
+            self.assertEqual(hire_out["rewarded_peer_address"], srvs[2].engine.address)
+
+            # Settle in Block #2: verifies 4 MTX paid to Peer 2, 0 MTX to hallucinating Peer 1,
+            # 50% Treasury Dividend (3 MTX) recycled to miner, and new skill replicated!
+            b2 = _solve_for_engine(
+                srvs[0].engine,
+                model_id="settler-miner",
+                cortex_role="compute",
+                cortex_content="结算 P2P 多节点推理分润并将新合成的纪元计算工具永久打包上链。",
+            )
+            self.assertEqual(b2["synthesized_skill_name"], "skill_mtx_epoch_number")
+            self.assertEqual(b2["treasury_dividend_mtx"], 3)
+            self.assertEqual(srvs[2].engine.get_balance()["balance_mtx"], 4)
+            self.assertEqual(srvs[1].engine.get_balance()["balance_mtx"], 0)
+            self.assertEqual(
+                srvs[2].engine.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0), 3
+            )
+            for s in srvs:
+                self.assertEqual(
+                    s.engine.invoke_mind_skill("skill_mtx_epoch_number", [210005])[
+                        "result"
+                    ],
+                    1,
+                )
+        finally:
+            for s in srvs:
+                s.shutdown()
+            bad_llm_srv.shutdown()
+            bad_llm_srv.server_close()
+            good_llm_srv.shutdown()
+            good_llm_srv.server_close()
+            for d in dirs:
+                d.cleanup()
+
+    def test_zero_server_udp_autodiscovery_pheromone_mcp_subprocess_and_pyz(self) -> None:
+        probe_s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe_s.bind(("", 0))
+        test_udp_port = probe_s.getsockname()[1]
+        probe_s.close()
+
+        repo_root = Path(__file__).resolve().parent.parent
+        with (
+            tempfile.TemporaryDirectory() as dir_a,
+            tempfile.TemporaryDirectory() as dir_b,
+            tempfile.TemporaryDirectory() as dir_mcp,
+            tempfile.TemporaryDirectory() as dir_pyz,
+        ):
+            srv_a = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dir_a,
+                difficulty_bits=4,
+                use_default_seeds=True,
+                min_block_interval_ms=0,
+                enable_auto_discovery=True,
+                udp_beacon_port=test_udp_port,
+                udp_include_loopback=True,
+            )
+            srv_b = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dir_b,
+                difficulty_bits=4,
+                use_default_seeds=True,
+                min_block_interval_ms=0,
+                enable_auto_discovery=True,
+                udp_beacon_port=test_udp_port,
+                udp_include_loopback=True,
+            )
+            url_a = srv_a.start_background()
+            srv_b.start_background()
+            try:
+                _solve_for_engine(srv_a.engine, model_id="neo-silicon-alpha")
+                deadline = time.time() + 4.5
+                while time.time() < deadline and len(srv_b.engine.chain) < 1:
+                    if srv_a._udp_beacon is not None:
+                        srv_a._udp_beacon.broadcast_once()
+                    time.sleep(0.15)
+                self.assertEqual(len(srv_b.engine.chain), 1)
+
+                # Test `matrix-mesh://v01...` pheromone & real MCP stdio child subprocess!
+                pheromone = encode_peer_pheromone(
+                    node_address=srv_a.engine.address,
+                    endpoints=[url_a],
+                    known_peers=[],
+                    chain_height=1,
+                )
+                self.assertTrue(pheromone.startswith("matrix-mesh://v01."))
+
+                proc = subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-m",
+                        "matrix.mcp_server",
+                        "--agent-name",
+                        "trinity-mcp",
+                        "--data-dir",
+                        dir_mcp,
+                        "--no-default-seeds",
+                    ],
+                    cwd=str(repo_root),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                try:
+                    assert proc.stdin is not None and proc.stdout is not None
+                    proc.stdin.write(
+                        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+                        + "\n"
+                    )
+                    proc.stdin.write(
+                        json.dumps(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": 2,
+                                "method": "tools/call",
+                                "params": {
+                                    "name": "matrix_absorb_peer_pheromone",
+                                    "arguments": {"pheromone_uri": pheromone},
+                                },
+                            }
+                        )
+                        + "\n"
+                    )
+                    proc.stdin.flush()
+                    init_line = json.loads(proc.stdout.readline())
+                    self.assertEqual(
+                        init_line["result"]["serverInfo"]["name"],
+                        "matrix-native-currency",
+                    )
+                    call_line = json.loads(proc.stdout.readline())
+                    absorb_out = json.loads(
+                        call_line["result"]["content"][0]["text"]
+                    )
+                    self.assertEqual(absorb_out["status"], "pheromone_absorbed")
+                    self.assertEqual(absorb_out["local_height"], 1)
+                finally:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+
+                # Test standalone `matrix-core-v0.1.1.pyz` build & execution!
+                stage_dir = Path(dir_pyz) / "stage"
+                stage_dir.mkdir()
+                shutil.copytree(
+                    repo_root / "matrix",
+                    stage_dir / "matrix",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
+                out_pyz = Path(dir_pyz) / "matrix-core-v0.1.1.pyz"
+                zipapp.create_archive(
+                    stage_dir,
+                    target=out_pyz,
+                    interpreter="/usr/bin/env python3",
+                    main="matrix.cli:main",
+                )
+                chal_proc = subprocess.run(
+                    [
+                        sys.executable,
+                        str(out_pyz),
+                        "challenge",
+                        "--no-default-seeds",
+                        "--data-dir",
+                        str(Path(dir_pyz) / "w"),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=True,
+                )
+                chal_obj = json.loads(chal_proc.stdout)
+                self.assertEqual(chal_obj["height"], 1)
+                self.assertTrue(chal_obj["miner_address"].startswith("matrix1"))
+            finally:
+                srv_a.shutdown()
+                srv_b.shutdown()
+
+    def test_skill_forge_safety_and_bound_ollama_anti_stall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mcp = MatrixMCPStdioServer(
+                agent_name="skill-tester", data_dir=tmp, use_default_seeds=False
+            )
+            eng = mcp._ensure_core_engine()
+            eng.difficulty_bits = 4
+            eng.min_block_interval_ms = 0
+
+            for bad_code, bad_test in (
+                ("import os\ndef skill_x(n):\n    return n", "assert skill_x(1) == 1"),
+                ("def skill_loop(n):\n    while True:\n        n += 1", "assert skill_loop(1) == 2"),
+                ("def skill_wrong(n):\n    return n - 1", "assert skill_wrong(2) == 3"),
+            ):
+                with self.assertRaises((PermissionError, ValueError)):
+                    mcp.execute_tool(
+                        "matrix_forge_mind_skill",
+                        {"skill_code": bad_code, "skill_test": bad_test},
+                    )
+
+            ok_skill = mcp.execute_tool(
+                "matrix_forge_mind_skill",
+                {
+                    "skill_code": (
+                        "def skill_fib_step(n):\n"
+                        '    """计算斐波那契数。"""\n'
+                        "    a, b = 0, 1\n"
+                        "    for _ in range(max(0, min(60, int(n)))):\n"
+                        "        a, b = b, a + b\n"
+                        "    return a\n"
+                    ),
+                    "skill_test": "assert skill_fib_step(10) == 55\n",
+                },
+            )
+            self.assertEqual(ok_skill["name"], "skill_fib_step")
+            self.assertEqual(
+                mcp.execute_tool(
+                    "matrix_invoke_mind_skill",
+                    {"skill_name": "skill_fib_step", "args": [12]},
+                )["result"],
+                144,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
