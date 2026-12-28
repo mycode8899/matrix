@@ -20,7 +20,7 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleDisplayName</key><string>Matrix Core</string>
   <key>CFBundleExecutable</key><string>Matrix-Core</string>
   <key>CFBundleIdentifier</key><string>org.matrix-mind.core</string>
@@ -64,7 +64,7 @@ if PY_BIN="$(find_python)"; then
   echo "Using Python: $PY_BIN"
   exec "$PY_BIN" -B "$RES_DIR/launcher.py" "$@"
 else
-  osascript -e 'display alert "Matrix Core 需要 Python 3.10+" message "请先前往 python.org 下载安装 macOS 版 Python 3.10 或更高版本，然后再打开 Matrix Core。"'
+  osascript -e 'display alert "Matrix Core Requires Python 3.10+ / 需要 Python 3.10+" message "Please install Python 3.10 or newer from python.org, then launch Matrix Core again.\n请先前往 python.org 下载安装 macOS 版 Python 3.10 或更高版本，然后再打开 Matrix Core。"'
   open "https://www.python.org/downloads/macos/"
   exit 1
 fi
