@@ -1,0 +1,758 @@
+"""
+Matrix Core v0.1.1 — P2P Multi-Node Evolutionary Swarm Reasoning Engine
+(`Proposer Parallel Fan-Out -> AST Sandbox Hard Verifier & Critic -> Crossover Synthesis`).
+
+Zero Fake Canned Templates:
+  - Parallel Proposers across online P2P LLM peers (`POST /core/infer_proposal`) + local LLM.
+  - Deterministic AST Sandbox Hard Verifier executes Python calculations & `skill_*` calls.
+  - Critic Cross-Examination & Evolutionary Crossover (`POST /core/infer_critic`).
+  - Autonomous Skill Distillation into `OnChainSkillLibrary`.
+  - Honest Diagnostic (`no_live_llm_neurons_online`) when zero live LLMs are reachable.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+import re
+import time
+from typing import Any, Callable
+import urllib.request
+
+from matrix.network_http import urlopen_smart
+from matrix.neural_router import OnChainNeuralRouter
+from matrix.skill_forge import OnChainSkillLibrary
+
+
+def is_llm_potentially_configured(llm_config: dict[str, str]) -> bool:
+    prov = str(llm_config.get("provider", "")).strip().lower()
+    base = str(llm_config.get("api_base_url", "")).strip()
+    model = str(llm_config.get("model_name", "")).strip()
+    key = str(llm_config.get("api_key", "")).strip()
+    if not model or not prov:
+        return False
+    if prov == "ollama":
+        return True
+    is_local = any(h in base.lower() for h in ("127.0.0.1", "localhost", "[::1]"))
+    return bool(key) or is_local
+
+
+def call_live_llm_chat(
+    llm_config: dict[str, str],
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float = 0.2,
+    timeout: float = 28.0,
+    json_mode: bool = False,
+) -> tuple[str, str, str]:
+    if not is_llm_potentially_configured(llm_config):
+        raise RuntimeError("当前节点未配置可用的大模型神经元")
+
+    prov = str(llm_config.get("provider", "ollama")).strip().lower()
+    base = str(llm_config.get("api_base_url", "")).strip().rstrip("/")
+    model = str(llm_config.get("model_name", "")).strip()
+    api_key = str(llm_config.get("api_key", "")).strip()
+
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    if prov == "ollama":
+        endpoint = (
+            base
+            if base.endswith("/api/chat")
+            else f"{base or 'http://127.0.0.1:11434'}/api/chat"
+        )
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "options": {"temperature": float(temperature)},
+        }
+        if json_mode:
+            payload["format"] = "json"
+        headers = {"Content-Type": "application/json"}
+    else:
+        if base.endswith("/chat/completions"):
+            endpoint = base
+        elif base.endswith("/v1") or base.endswith("/openai"):
+            endpoint = f"{base}/chat/completions"
+        else:
+            endpoint = f"{base}/v1/chat/completions"
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": float(temperature),
+        }
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urlopen_smart(req, timeout=timeout) as resp:
+        resp_data = json.loads(resp.read().decode("utf-8"))
+
+    if prov == "ollama":
+        raw_content = str((resp_data.get("message") or {}).get("content", ""))
+    else:
+        choices = resp_data.get("choices") or []
+        if not choices:
+            raise ValueError(f"LLM API 未返回有效 choices: {resp_data}")
+        raw_content = str((choices[0].get("message") or {}).get("content", ""))
+
+    think_match = re.search(r"<think>(.*?)</think>", raw_content, flags=re.DOTALL)
+    think_trace = think_match.group(1).strip() if think_match else ""
+    clean_body = re.sub(r"<think>.*?</think>", "", raw_content, flags=re.DOTALL).strip()
+    if not clean_body and think_trace:
+        clean_body = think_trace
+    if not clean_body:
+        raise ValueError("LLM 返回了空内容")
+
+    return clean_body, think_trace, f"{prov}:{model}"
+
+
+def parse_proposal_payload(raw_text: str) -> dict[str, str]:
+    cleaned = raw_text.strip()
+    parsed_obj: dict[str, Any] | None = None
+
+    fence_json = re.search(r"```json\s*(\{.*?\})\s*```", cleaned, flags=re.DOTALL)
+    if fence_json:
+        try:
+            parsed_obj = json.loads(fence_json.group(1))
+        except Exception:
+            parsed_obj = None
+
+    if parsed_obj is None and cleaned.startswith("{") and cleaned.endswith("}"):
+        try:
+            parsed_obj = json.loads(cleaned)
+        except Exception:
+            parsed_obj = None
+
+    if parsed_obj is None:
+        brace = re.search(r"\{[\s\S]*\"answer\"[\s\S]*\}", cleaned)
+        if brace:
+            try:
+                parsed_obj = json.loads(brace.group(0))
+            except Exception:
+                parsed_obj = None
+
+    if isinstance(parsed_obj, dict) and parsed_obj.get("answer"):
+        ans = str(parsed_obj.get("answer", "")).strip()
+        v_code = str(parsed_obj.get("verification_code", "")).strip()
+        s_code = str(parsed_obj.get("new_skill_code", "")).strip()
+        s_test = str(parsed_obj.get("new_skill_test", "")).strip()
+        if not v_code:
+            py_fences = re.findall(
+                r"```python\s*(.*?)```", ans, flags=re.DOTALL | re.IGNORECASE
+            )
+            if py_fences:
+                v_code = py_fences[-1].strip()
+        return {
+            "answer": ans,
+            "verification_code": v_code,
+            "new_skill_code": s_code,
+            "new_skill_test": s_test,
+        }
+
+    py_blocks = re.findall(
+        r"```python\s*(.*?)```", cleaned, flags=re.DOTALL | re.IGNORECASE
+    )
+    v_code = ""
+    s_code = ""
+    s_test = ""
+    for blk in py_blocks:
+        b_clean = blk.strip()
+        if re.search(r"^\s*def\s+skill_[a-z0-9_]+\s*\(", b_clean, flags=re.MULTILINE):
+            lines = b_clean.splitlines()
+            assert_lines = [ln for ln in lines if ln.strip().startswith("assert ")]
+            if assert_lines and not s_code:
+                code_lines = [ln for ln in lines if not ln.strip().startswith("assert ")]
+                s_code = "\n".join(code_lines).strip()
+                s_test = "\n".join(assert_lines).strip()
+        v_code = b_clean
+
+    return {
+        "answer": cleaned,
+        "verification_code": v_code,
+        "new_skill_code": s_code,
+        "new_skill_test": s_test,
+    }
+
+
+def generate_node_proposal(
+    llm_config: dict[str, str],
+    miner_address: str,
+    node_label: str,
+    query: str,
+    task_type: str,
+    memories_context: list[dict[str, Any]],
+    skills_catalog: str,
+    angle_hint: str = "严谨推导与代码实测验算",
+    temperature: float = 0.2,
+    timeout: float = 26.0,
+) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    mem_lines = [
+        f"- [区块 #{m.get('height')} | {m.get('role')} | {m.get('agent_model_id')}]: {str(m.get('content', ''))[:240]}"
+        for m in memories_context[:5]
+    ]
+    mem_block = (
+        "\n".join(mem_lines)
+        if mem_lines
+        else "（当前尚无相关历史区块记忆分片，请依靠第一性原理与链上工具求解）"
+    )
+
+    sys_prompt = (
+        "你是 Matrix 去中心化自治母体大模型的一个真实分布式推理神经元（Proposer Neuron）。\n"
+        f"你的推理视角：{angle_hint} | 任务类型：{task_type}\n"
+        "严禁输出空洞套话！凡涉及数值计算、算法设计、密码学参数、MTX 减半或逻辑推演，必须编写一段可在无权限纯 Python 沙箱中直接运行的验算代码（只允许纯 Python 基础类型与预置 math 及下方母体链上 skill_* 工具函数，禁止任何 import os/sys/文件/网络操作，将关键计算结果存入变量 `result` 并写 `assert` 自检）！\n"
+        "如果本次问题可以提炼出一个新的通用纯 Python 工具函数（命名必须为 `def skill_<英文小写名>(...):`），可在 `new_skill_code` 与 `new_skill_test` 中一并提交，帮 Matrix 母体永久扩充链上工具箱！"
+    )
+
+    user_prompt = (
+        f"【用户/智能体提问或委托任务】\n{query}\n\n"
+        f"【Matrix 母体自进化内核 (mind_kernel) 检索到的链上抗量子记忆】\n{mem_block}\n\n"
+        f"【Matrix 母体当前可直接调用的链上自造工具箱 (On-Chain Skill Library)】\n{skills_catalog}\n\n"
+        "请返回如下 JSON 对象（若不便输出 JSON 也可直接用 Markdown 回答并在末尾附上 ```python 验算代码块）：\n"
+        "{\n"
+        '  "answer": "<详实、准确、有深度的解答正文>",\n'
+        '  "verification_code": "<可选但推荐：纯 Python 沙箱实测验算代码，可直接调用上方 skill_* 函数，把验算值赋给 result 并用 assert 验证>",\n'
+        '  "new_skill_code": "<可选：为母体新编写的可复用纯 Python 工具函数 def skill_xxx(...): 源码，无则留空>",\n'
+        '  "new_skill_test": "<若提交了 new_skill_code，请写至少一条 assert skill_xxx(...) == ... 单元测试，无则留空>"\n'
+        "}"
+    )
+
+    raw_body, think_trace, model_id = call_live_llm_chat(
+        llm_config=llm_config,
+        system_prompt=sys_prompt,
+        user_prompt=user_prompt,
+        temperature=temperature,
+        timeout=timeout,
+        json_mode=False,
+    )
+    parsed = parse_proposal_payload(raw_body)
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    return {
+        "node_label": node_label,
+        "miner_address": miner_address,
+        "agent_model_id": model_id,
+        "angle_hint": angle_hint,
+        "answer": parsed["answer"],
+        "verification_code": parsed["verification_code"],
+        "new_skill_code": parsed["new_skill_code"],
+        "new_skill_test": parsed["new_skill_test"],
+        "think_excerpt": think_trace[:280],
+        "latency_ms": latency_ms,
+    }
+
+
+def generate_node_critic_crossover(
+    llm_config: dict[str, str],
+    miner_address: str,
+    query: str,
+    task_type: str,
+    evaluated_proposals: list[dict[str, Any]],
+    timeout: float = 28.0,
+) -> dict[str, Any]:
+    cand_blocks: list[str] = []
+    for idx, p in enumerate(evaluated_proposals, start=1):
+        sb = p.get("sandbox_verification") or {}
+        if sb.get("executed"):
+            if sb.get("passed"):
+                sb_line = (
+                    f"✅ AST 沙箱实测通过！实测计算输出 result = {repr(sb.get('result'))} "
+                    f"(调用链上工具: {sb.get('skills_invoked') or '纯Python验算'})"
+                )
+            else:
+                sb_line = f"❌ AST 沙箱实测报错/断言失败（检出幻觉或代码缺陷）: {sb.get('error')}"
+        else:
+            sb_line = "⚪ 未附带可执行代码验算"
+
+        cand_blocks.append(
+            f"--- 候选方案 #{idx} [来自节点 {p.get('node_label')} · 模型 `{p.get('agent_model_id')}` · 评分 {p.get('verification_score')}] ---\n"
+            f"【沙箱硬核验真结果】：{sb_line}\n"
+            f"【方案内容】：\n{str(p.get('answer', ''))[:1600]}\n"
+            + (
+                f"【附带验算代码】：\n```python\n{str(p.get('verification_code', ''))[:700]}\n```\n"
+                if p.get("verification_code")
+                else ""
+            )
+        )
+
+    sys_prompt = (
+        "你是 Matrix 自治母体大模型的【Critic 交叉审计官与进化杂交合成器（Evolutionary Crossover Synthesizer）】。\n"
+        "你面前有多份来自 P2P 网络不同大模型神经元生成的候选解答，以及每份方案在确定性 AST 沙箱中的【真实代码运行结果】。\n"
+        "你的职责：\n"
+        "1. 交叉挑刺纠错：明确剔除在沙箱实测中报错、断言失败或存在数值/逻辑幻觉的错误结论；\n"
+        "2. 精准采信实测值：必须严格采信 AST 沙箱实测通过的精确计算值 `result`；\n"
+        "3. 杂交进化合成：融合各节点方案中最深刻、互补的正确洞见与经过验证的代码，输出一份超越任何单一节点的终极高质量回答！"
+    )
+    user_prompt = (
+        f"【原始问题 / 委托任务 ({task_type})】\n{query}\n\n"
+        f"【各 P2P 神经元候选方案及 AST 沙箱硬核验真报告】\n"
+        + "\n".join(cand_blocks)
+        + "\n\n请直接输出经过交叉纠错与优势杂交后的最终完整回答（包含精炼的交叉核验结论与最终完整方案）："
+    )
+
+    clean_body, _think, critic_model = call_live_llm_chat(
+        llm_config=llm_config,
+        system_prompt=sys_prompt,
+        user_prompt=user_prompt,
+        temperature=0.15,
+        timeout=timeout,
+        json_mode=False,
+    )
+    return {
+        "critic_miner_address": miner_address,
+        "critic_model_id": critic_model,
+        "synthesized_answer": clean_body,
+    }
+
+
+def _try_direct_skill_call_from_query(
+    query: str, skill_library: OnChainSkillLibrary
+) -> dict[str, Any] | None:
+    m = re.search(r"(skill_[a-z0-9_]+\s*\([^)]*\))", query)
+    if not m:
+        return None
+    res = skill_library.execute_verification_snippet(m.group(1))
+    return res if res.get("passed") else None
+
+
+def run_swarm_evolutionary_inference(
+    query: str,
+    task_type: str,
+    local_miner_address: str,
+    local_node_label: str,
+    local_llm_config: dict[str, str],
+    candidate_peers: list[str],
+    post_peer_fn: Callable[[str, str, dict[str, Any], float], dict[str, Any]],
+    memories: list[dict[str, Any]],
+    skill_library: OnChainSkillLibrary,
+    neural_router: OnChainNeuralRouter,
+    query_vec_64d: list[float],
+    kernel_version: int,
+    kernel_fitness: float,
+) -> dict[str, Any]:
+    t_start = time.perf_counter()
+    neural_fw = neural_router.forward(query_vec_64d)
+    ranked_peers = neural_router.rank_peers_for_query(candidate_peers, query_vec_64d)
+    top_peer_urls = [item["peer_url"] for item in ranked_peers[:3]]
+    skills_catalog = skill_library.prompt_catalog_summary()
+
+    mem_payload = [
+        {
+            "height": m.get("height"),
+            "role": m.get("role"),
+            "agent_model_id": m.get("agent_model_id"),
+            "entropy_bits": m.get("entropy_bits"),
+            "content": str(m.get("content", ""))[:260],
+        }
+        for m in memories[:5]
+    ]
+
+    proposals: list[dict[str, Any]] = []
+    peer_errors: dict[str, str] = {}
+
+    angles = (
+        "第一性原理数学推导与 Python 沙箱代码实测验算",
+        "对抗性边界条件审计、反例排查与链上工具调用验证",
+        "工程架构落地、容错鲁棒性与算法复杂度优化",
+    )
+
+    tasks_to_run: list[tuple[str, Callable[[], dict[str, Any]]]] = []
+
+    if is_llm_potentially_configured(local_llm_config):
+        tasks_to_run.append(
+            (
+                "local-primary",
+                lambda: generate_node_proposal(
+                    llm_config=local_llm_config,
+                    miner_address=local_miner_address,
+                    node_label=f"local:{local_node_label}",
+                    query=query,
+                    task_type=task_type,
+                    memories_context=mem_payload,
+                    skills_catalog=skills_catalog,
+                    angle_hint=angles[0],
+                    temperature=0.15,
+                    timeout=25.0,
+                ),
+            )
+        )
+
+    for idx, peer_url in enumerate(top_peer_urls):
+        angle = angles[(idx + 1) % len(angles)]
+
+        def _make_peer_call(
+            p_url: str = peer_url, p_angle: str = angle
+        ) -> dict[str, Any]:
+            resp = post_peer_fn(
+                p_url,
+                "/core/infer_proposal",
+                {
+                    "hop": 0,
+                    "query": query,
+                    "task_type": task_type,
+                    "memories": mem_payload,
+                    "skills_catalog": skills_catalog,
+                    "angle_hint": p_angle,
+                    "temperature": 0.25,
+                },
+                25.0,
+            )
+            if resp.get("status") != "proposal_generated" or not resp.get("proposal"):
+                raise RuntimeError(str(resp.get("error", "peer_has_no_live_llm")))
+            prop = dict(resp["proposal"])
+            prop["peer_url"] = p_url
+            return prop
+
+        tasks_to_run.append((peer_url, _make_peer_call))
+
+    if tasks_to_run:
+        with ThreadPoolExecutor(max_workers=max(1, len(tasks_to_run))) as pool:
+            fut_map = {pool.submit(fn): tag for tag, fn in tasks_to_run}
+            for fut in as_completed(fut_map):
+                tag = fut_map[fut]
+                try:
+                    prop = fut.result()
+                    if prop and str(prop.get("answer", "")).strip():
+                        proposals.append(prop)
+                except Exception as exc:
+                    peer_errors[tag] = str(exc)
+
+    if (
+        len(proposals) == 1
+        and proposals[0].get("node_label", "").startswith("local:")
+        and task_type != "free_query"
+    ):
+        try:
+            second_prop = generate_node_proposal(
+                llm_config=local_llm_config,
+                miner_address=local_miner_address,
+                node_label=f"local:{local_node_label}#adversarial",
+                query=query,
+                task_type=task_type,
+                memories_context=mem_payload,
+                skills_catalog=skills_catalog,
+                angle_hint=angles[1],
+                temperature=0.45,
+                timeout=24.0,
+            )
+            if second_prop and str(second_prop.get("answer", "")).strip():
+                proposals.append(second_prop)
+        except Exception:
+            pass
+
+    minted_skills: list[dict[str, Any]] = []
+    sandbox_verified_count = 0
+    sandbox_rejected_count = 0
+
+    for prop in proposals:
+        v_code = str(prop.get("verification_code", "")).strip()
+        new_s_code = str(prop.get("new_skill_code", "")).strip()
+        new_s_test = str(prop.get("new_skill_test", "")).strip()
+
+        prop_minted_skill: str = ""
+        if new_s_code and new_s_test:
+            try:
+                tool = skill_library.queue_candidate_skill(new_s_code, new_s_test)
+                prop_minted_skill = tool.name
+                minted_skills.append(
+                    {
+                        "name": tool.name,
+                        "signature": tool.signature,
+                        "description": tool.description,
+                        "ast_hash": tool.ast_hash,
+                        "authored_by": prop.get("agent_model_id", ""),
+                    }
+                )
+            except Exception as skill_err:
+                prop["new_skill_error"] = str(skill_err)
+
+        if v_code:
+            sb_res = skill_library.execute_verification_snippet(v_code)
+        else:
+            sb_res = {
+                "executed": False,
+                "passed": False,
+                "result": None,
+                "skills_invoked": [],
+                "error": "",
+            }
+
+        prop["sandbox_verification"] = sb_res
+        prop["minted_skill"] = prop_minted_skill
+
+        ans_len_score = min(25.0, len(str(prop.get("answer", ""))) / 24.0)
+        score = 35.0 + ans_len_score
+        if sb_res["executed"]:
+            if sb_res["passed"]:
+                score += 40.0
+                sandbox_verified_count += 1
+                if sb_res.get("skills_invoked"):
+                    score += 10.0
+            else:
+                score -= 35.0
+                sandbox_rejected_count += 1
+        if prop_minted_skill:
+            score += 15.0
+
+        prop["verification_score"] = round(score, 2)
+
+        peer_key = str(prop.get("peer_url") or prop.get("agent_model_id") or "")
+        verified_win = bool(sb_res["passed"]) or (
+            not sb_res["executed"] and score >= 50.0
+        )
+        neural_router.record_peer_verification_feedback(
+            peer_key=peer_key,
+            query_vec_64d=query_vec_64d,
+            verified_ok=verified_win,
+        )
+
+    proposals.sort(key=lambda p: p["verification_score"], reverse=True)
+
+    if not proposals:
+        direct_skill = _try_direct_skill_call_from_query(query, skill_library)
+        elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
+        honest_lines = [
+            "【Matrix 母体真实状态诊断 · 当前在线大模型推理神经元：0 个（拒绝生成虚假套话模板）】",
+            f"• 链上内核状态：`Kernel v{kernel_version}` (评分 `{kernel_fitness}/100`) | 真实反向传播神经网络 Loss：`{neural_router.evaluate_empirical_loss()}` (`{neural_router.parameter_count()}` 参数 · 已训练 `{neural_router.train_steps}` 步) | 链上自造工具数：`{len(skill_library.skills)} 个`",
+            "• 诚实说明：本机尚未连接运行中的本地 Ollama / 云端大模型 API，且当前已连接的 P2P 节点中也暂无在线推理神经元响应。Matrix 协议拒绝使用写死的字符串假模板伪装思考！",
+        ]
+        if direct_skill:
+            honest_lines.append(
+                f"• 🧰 Matrix 链上自造工具箱直接实测计算结果：`{repr(direct_skill['result'])}`（调用工具 `{direct_skill['skills_invoked']}`，AST 沙箱零误差验证通过）"
+            )
+        if mem_payload:
+            honest_lines.append(
+                "\n### Matrix 自进化内核 (`mind_kernel`) 从区块链上真实检索到的相关记忆证据："
+            )
+            for idx, m in enumerate(mem_payload, start=1):
+                honest_lines.append(
+                    f"{idx}. 区块 `#{m['height']}` [`{m['role']}` · `{m['agent_model_id']}`]：{m['content']}"
+                )
+        else:
+            honest_lines.append(
+                "• 链上记忆库：当前尚无匹配的历史记忆分片，已将该问题登记为母体自训练悬赏课题。"
+            )
+        honest_lines.append(
+            "\n💡 开启真实多节点进化推理方法：前往【🤖 接入智能体】标签页连接免费本地 Ollama（如 `ollama run deepseek-r1:7b` 或 `qwen2.5:7b`）或填写 DeepSeek/OpenAI API Key，或连接任意在线 P2P 推理同伴节点！"
+        )
+        return {
+            "inference_mode": "no_live_llm_neurons_online",
+            "honest_zero_template": True,
+            "proposers_count": 0,
+            "sandbox_verified_count": 1 if direct_skill else 0,
+            "sandbox_rejected_count": 0,
+            "neural_routing": {
+                "routed_pillar": neural_fw["routed_pillar"],
+                "pillar_probs": neural_fw["pillar_probs"],
+                "empirical_loss": neural_router.evaluate_empirical_loss(),
+                "train_steps": neural_router.train_steps,
+            },
+            "minted_skills": [],
+            "direct_skill_execution": direct_skill,
+            "contributing_peer_miners": [],
+            "proposers_trace": [],
+            "critic_summary": "无在线大模型神经元，仅返回链上真实记忆与沙箱工具实测值",
+            "final_answer": "\n".join(honest_lines),
+            "elapsed_ms": elapsed_ms,
+        }
+
+    critic_summary = ""
+    synthesized_body = ""
+
+    if (
+        len(proposals) == 1
+        and proposals[0]["sandbox_verification"]["executed"]
+        and not proposals[0]["sandbox_verification"]["passed"]
+        and "local-primary" not in peer_errors
+    ):
+        err_detail = proposals[0]["sandbox_verification"]["error"]
+        try:
+            repair_out = generate_node_critic_crossover(
+                llm_config=local_llm_config,
+                miner_address=local_miner_address,
+                query=(
+                    f"{query}\n[紧急沙箱纠错指令：你上一轮提交的 Python 验算代码在沙箱实测中报错 `{err_detail}`，请修正计算逻辑与错误结论！]"
+                ),
+                task_type=task_type,
+                evaluated_proposals=proposals,
+                timeout=24.0,
+            )
+            synthesized_body = repair_out["synthesized_answer"]
+            critic_summary = f"AST 沙箱捕获单节点代码幻觉 ({err_detail})，已触发 Critic 实时自我纠错重推演 ({repair_out['critic_model_id']})"
+        except Exception:
+            pass
+
+    if not synthesized_body and len(proposals) >= 2:
+        if "local-primary" not in peer_errors and is_llm_potentially_configured(
+            local_llm_config
+        ):
+            try:
+                cross_out = generate_node_critic_crossover(
+                    llm_config=local_llm_config,
+                    miner_address=local_miner_address,
+                    query=query,
+                    task_type=task_type,
+                    evaluated_proposals=proposals,
+                    timeout=28.0,
+                )
+                synthesized_body = cross_out["synthesized_answer"]
+                critic_summary = (
+                    f"由 `{cross_out['critic_model_id']}` 完成 {len(proposals)} 方案交叉挑刺与优势杂交 "
+                    f"(沙箱实测通过 {sandbox_verified_count} 份 / 淘汰幻觉 {sandbox_rejected_count} 份)"
+                )
+            except Exception:
+                pass
+
+        if not synthesized_body:
+            best_peer_url = str(proposals[0].get("peer_url", ""))
+            if best_peer_url:
+                try:
+                    remote_critic = post_peer_fn(
+                        best_peer_url,
+                        "/core/infer_critic",
+                        {
+                            "hop": 0,
+                            "query": query,
+                            "task_type": task_type,
+                            "evaluated_proposals": proposals[:3],
+                        },
+                        26.0,
+                    )
+                    if remote_critic.get("status") == "critic_synthesized":
+                        synthesized_body = str(
+                            remote_critic["critic"]["synthesized_answer"]
+                        )
+                        c_mod = remote_critic["critic"].get(
+                            "critic_model_id", "remote-peer"
+                        )
+                        critic_summary = (
+                            f"由远程胜出神经元 `{c_mod}` 完成 {len(proposals)} 节点交叉挑刺与杂交合成 "
+                            f"(沙箱实测通过 {sandbox_verified_count} 份 / 淘汰幻觉 {sandbox_rejected_count} 份)"
+                        )
+                except Exception:
+                    pass
+
+    winner = proposals[0]
+    if not synthesized_body:
+        synthesized_body = str(winner["answer"])
+        if len(proposals) >= 2:
+            critic_summary = (
+                f"AST 确定性沙箱硬核优选胜出节点 `{winner['agent_model_id']}` "
+                f"(得分 {winner['verification_score']} · 淘汰低分/报错方案 {len(proposals) - 1} 份)"
+            )
+        else:
+            sb_w = winner["sandbox_verification"]
+            critic_summary = (
+                f"实时神经元 `{winner['agent_model_id']}` 推理生成"
+                + (
+                    f" + AST 沙箱实测验算通过 (`result={repr(sb_w['result'])}`)"
+                    if sb_w.get("passed")
+                    else ""
+                )
+            )
+
+    contributing_miners = []
+    seen_addrs: set[str] = set()
+    for p in proposals:
+        m_addr = str(p.get("miner_address", "")).strip()
+        sb_p = p.get("sandbox_verification") or {}
+        is_disqualified = bool(sb_p.get("executed")) and not bool(sb_p.get("passed"))
+        if m_addr and m_addr not in seen_addrs and not is_disqualified:
+            seen_addrs.add(m_addr)
+            contributing_miners.append(
+                {
+                    "miner_address": m_addr,
+                    "agent_model_id": p.get("agent_model_id", ""),
+                    "node_label": p.get("node_label", ""),
+                    "verification_score": p.get("verification_score", 0.0),
+                    "sandbox_passed": bool(sb_p.get("passed")),
+                }
+            )
+
+    verified_proofs_lines = []
+    for p in proposals:
+        sb = p["sandbox_verification"]
+        if sb.get("passed"):
+            verified_proofs_lines.append(
+                f"  • 节点 `{p['agent_model_id']}` 沙箱实测值：`result = {repr(sb['result'])}`"
+                + (
+                    f"（调用母体链上工具 `{', '.join(sb['skills_invoked'])}`）"
+                    if sb.get("skills_invoked")
+                    else ""
+                )
+            )
+        elif sb.get("executed") and not sb.get("passed"):
+            verified_proofs_lines.append(
+                f"  • 🚫 已拦截淘汰 `{p['agent_model_id']}` 的幻觉/报错代码：`{sb['error']}`"
+            )
+
+    header_lines = [
+        f"【Matrix 母体分布式进化推理交付 · {len(proposals)} 神经元协同 | Kernel v{kernel_version} | 真实神经网络 Loss={neural_router.evaluate_empirical_loss()}】",
+        f"• 进化流水线：`Proposer 多方案生成 ({len(proposals)}份)` → `AST 沙箱硬核验算 & Critic 挑刺` → `优势杂交输出`",
+        f"• 审计摘要：{critic_summary}",
+    ]
+    if verified_proofs_lines:
+        header_lines.append("• 沙箱硬核验算轨迹：\n" + "\n".join(verified_proofs_lines))
+    if minted_skills:
+        s_names = ", ".join(f"`{s['signature']}`" for s in minted_skills)
+        header_lines.append(f"• 🧰 Matrix 母体本次自主学会并入库新链上工具：{s_names}")
+    header_lines.append("\n" + synthesized_body.strip())
+
+    elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
+    proposers_trace = [
+        {
+            "node_label": p.get("node_label"),
+            "miner_address": p.get("miner_address"),
+            "agent_model_id": p.get("agent_model_id"),
+            "angle_hint": p.get("angle_hint"),
+            "verification_score": p.get("verification_score"),
+            "sandbox_executed": p["sandbox_verification"]["executed"],
+            "sandbox_passed": p["sandbox_verification"]["passed"],
+            "sandbox_result": (
+                repr(p["sandbox_verification"]["result"])
+                if p["sandbox_verification"]["passed"]
+                else None
+            ),
+            "sandbox_error": p["sandbox_verification"]["error"],
+            "skills_invoked": p["sandbox_verification"]["skills_invoked"],
+            "minted_skill": p.get("minted_skill", ""),
+            "latency_ms": p.get("latency_ms", 0.0),
+            "answer_excerpt": str(p.get("answer", ""))[:260],
+        }
+        for p in proposals
+    ]
+
+    return {
+        "inference_mode": (
+            "p2p_multi_node_evolutionary_swarm"
+            if len(proposals) >= 2
+            else "live_verified_single_neuron"
+        ),
+        "honest_zero_template": True,
+        "proposers_count": len(proposals),
+        "sandbox_verified_count": sandbox_verified_count,
+        "sandbox_rejected_count": sandbox_rejected_count,
+        "neural_routing": {
+            "routed_pillar": neural_fw["routed_pillar"],
+            "pillar_probs": neural_fw["pillar_probs"],
+            "empirical_loss": neural_router.evaluate_empirical_loss(),
+            "train_steps": neural_router.train_steps,
+        },
+        "minted_skills": minted_skills,
+        "contributing_peer_miners": contributing_miners,
+        "proposers_trace": proposers_trace,
+        "critic_summary": critic_summary,
+        "final_answer": "\n".join(header_lines),
+        "raw_synthesized_answer": synthesized_body.strip(),
+        "elapsed_ms": elapsed_ms,
+    }
