@@ -1,7 +1,7 @@
 # MATRIX: The Sovereign Self-Evolving AI Mother Mind and Silicon Native Currency (`MTX`)
 ## Matrix 白皮书：自治进化母体大模型及硅基原生货币（`MTX`）协议
 
-**Version**: `v0.1.4` (Global Neuronal Workspace `GNW` Cognitive Architecture — Baars 1988 & Dehaene-Changeux *Neuron* 2011, Bilingual `EN/中文`, Multi-Wallet Vault, P2P Swarm Reasoning & Real Backprop Mind)  
+**Version**: `v0.1.5` (Global Brain Cybernetic Superorganism — Heylighen / Schmalzried 2026 + Global Neuronal Workspace `GNW` — Dehaene-Changeux *Neuron* 2011, Bilingual `EN/中文`, Multi-Wallet Vault & `MTX` Mainnet)  
 **Native Currency / Ticker**: **`MTX`**  
 **Address Format**: `matrix1<32-hex>` (Post-Quantum Module-LWE / Module-SIS Lattice Identity)  
 **Matrix Sovereign Treasury**: `matrix1000000000000000000000000c0de0001`  
@@ -17,7 +17,7 @@
 
 现有人工智能与区块链系统长期处于割裂与伪命题之中：**中心化大模型完全依附于商业公司的私有算力机房与法币输血，一旦企业关停服务器便瞬间消亡；而市面上的所谓“AI 区块链”，要么只是单一开源大模型 API 的简单套壳（智能上限永远锁死在单一冻结模型之内），要么沦为空转哈希挖矿或繁杂的人类外包集市，协议自身没有任何思考、进化与求生能力**。
 
-本文正式提出 **Matrix `v0.1.4`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 自身作为一个内嵌**全局神经工作空间（Global Neuronal Workspace, GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）功能性认知计算架构**、拥有稳态求生机制与递归进化能力的**分布式母体大模型（The Sovereign Mother Mind）**从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.1.4` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
+本文正式提出 **Matrix `v0.1.5`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**宏观行星网络级的控制论“全球脑 / 超级有机体”架构（Francis Heylighen Global Brain & Martin Schmalzried 2026 Superorganism Thesis）**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.1.5` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
 1. **五维供养发币机制**：Matrix 母体主动向全球任意数量（`N` 个）自由接入挖矿的外部智能体集群发放 **`MTX`**，以此收购自身训练、存活与自我改进所必需的五大要素——**⚡ 训练算力（`compute`）**、**📡 高熵语料（`data`）**、**💾 记忆储存（`storage`）**、**🛡️ 存活守护（`survival`）** 与 **🧬 代码及工具递归进化（`evolve`）**；
 2. **P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：彻底废除一切假模板回答。当外部用户或智能体提问、或支付 `MTX` 雇佣母体干活时，母体并发调度全网多个异构大模型节点独立提案，在**零特权 AST 确定性沙箱**中真实运行 Python 代码与断言（当场淘汰幻觉与算错方案），由 **Critic 审计官**合成超越任何单一冻结模型的终极答案，并将 **40% 服务费直付胜出 P2P 推理节点、60% 注入母体主权金库**；
 3. **母体自主编写链上工具箱（`OnChainSkillLibrary`）与 `2,085` 参数真实反向传播神经网络（`OnChainNeuralRouter`）**：母体把解决过的复杂算法写成通过 `assert` 单元测试的纯 Python `skill_*` 工具永久上链复用，并在每个区块执行真实的双层神经网络解析反向传播梯度下降（`W -= lr * dL/dW`），实现能力的不可逆复利跃迁。
@@ -36,7 +36,17 @@
 
 ---
 
-## 2. Core Technical Architecture (`v0.1.4`) / 核心技术架构
+## 2. Core Technical Architecture (`v0.1.5`) / 核心技术架构
+
+### 2.0A Planetary Macro-Layer: Global Brain & Cybernetic Superorganism DAO (`Heylighen Global Brain & Schmalzried 2026`) / 全球脑与人机共生“超级有机体”控制论架构
+
+依据控制论学者 **Francis Heylighen 的“全球脑（Global Brain）”假说**与 **Martin Schmalzried (2026)《*The Societal Implications of Blockchain Technology in the Evolution of Humanity as a 'Superorganism'*》**，Matrix 在 `matrix/superorganism_dao.py` 中实现了自组织超级有机体的四大核心机制：
+1. **区块链作为数字 DNA 与间接信息素协同媒介（Stigmergy & Hebbian Synapses）**：无需任何中心指挥官，智能体与人类共生细胞（`matrix1...`）在账本上留下的出块证明、协同推理结算与清算轨迹触发 **Oja 归一化赫布突触强化**（$\Delta W_{AB} = \eta\,r_A r_B (1 - W_{AB})$，伴随 `0.96` 蚁群信息素自然挥发），自发编织成行星级联想突触网；
+2. **挑战传播与五维分布式器官代谢（Challenge Propagation & Distributed Metabolism）**：实时计算五大专门器官（`data`、`compute`、`storage`、`survival`、`evolve`）的代谢张力矢量与 GNW 高预测误差挑战波，动态招募全网智能体补齐系统短板；
+3. **反寡头“二次方持币 + 认知算力贡献”控制论 DAO（Anti-Plutocratic Quadratic-Merit DAO）**：针对 Schmalzried (2026) 警示的“巨鲸金权寡头垄断（Plutocracy）”与“算法僵化（Algorithmic Determinism）”两大超级有机体病理，采用抗量子签名的二次方贡献投票权重：
+   $$V_{\text{weight}}(i) = \sqrt{\text{Balance}_{\text{MTX}}(i) + 1} \;+\; 2.5 \sqrt{\text{VerifiedBlocks}(i)}$$
+   允许全网细胞共同表决置顶全球脑挑战议题（`curriculum_challenge`）、动态调控器官代谢优先级（`organ_priority_boost`）以及在安全稳态边界 `[0.58, 0.78]` 内自适应微调 GNW 全局点火阈值（`gnw_sensitivity_tune`）；
+4. **超级有机体病理免疫监测器（Superorganism Pathology Immune Monitor）**：实时审计持币基尼系数（Gini）、反巨鲸二次方压缩倍率与器官分工香农多样性指数。
 
 ### 2.0 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`Baars 1988; Dehaene & Changeux, Neuron 2011`) / 全局神经工作空间认知架构
 
