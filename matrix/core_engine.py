@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.2 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault
-(Login / Logout / Create / Import / Switch), Multi-LLM Profile Hot-Swapper, Bilingual (`EN`/`ZH`)
-P2P Swarm Reasoning Coordinator & O(1) Incremental Mesh Consensus Engine.
+Matrix Core v0.1.8 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
+`MTX`-Gated OpenAI-Compatible API Gateway, Zero-Human Bidirectional Autonomous M2M Agent/LLM Docking,
+100% Autonomous AI Specialist Pipeline & O(1) Incremental Mesh Consensus Engine.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import gzip
 import hashlib
+import hmac
 import json
 import locale
 import os
@@ -56,6 +57,19 @@ from matrix.bridge_pipeline import (
     auto_profile_node_capabilities,
     build_capability_gap_report,
     compute_dynamic_fee_allocation,
+)
+from matrix.m2m_api_gateway import (
+    MATRIX_API_MODELS,
+    STANDARD_LOCAL_AI_ENDPOINTS,
+    InsufficientMTXPaymentError,
+    build_openai_models_list,
+    build_pqc_payment_bearer_token,
+    decode_pqc_payment_bearer_token,
+    derive_wallet_api_key,
+    extract_prompt_and_lang_from_chat_request,
+    format_openai_chat_completion,
+    probe_external_m2m_endpoint,
+    resolve_api_model_and_fee,
 )
 from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_inference import (
@@ -397,6 +411,19 @@ class MatrixCoreEngine:
         self.empirical_capability_scores: dict[str, float] = {
             c: 0.0 for c in SPECIALIST_CAPABILITIES
         }
+        self.m2m_registry_path = self.data_dir / "m2m_registry.json"
+        self.m2m_registry: dict[str, dict[str, Any]] = (
+            self._load_m2m_registry() if load_genome else {}
+        )
+        raw_autodock_env = os.environ.get("MATRIX_AUTODOCK_URLS", "")
+        self.m2m_candidate_urls: set[str] = {
+            u.strip().rstrip("/")
+            for u in raw_autodock_env.split(",")
+            if u.strip()
+        }
+        self.m2m_auto_scan_local_ports: bool = False
+        self.gnw_autodock_events: list[dict[str, Any]] = []
+        self._autodock_in_flight = False
         self.ai_worker_active = False
         self.ai_worker_last_status = "Idle"
         self.ai_worker_last_status_zh = (
@@ -483,10 +510,59 @@ class MatrixCoreEngine:
             "node_name": label or existing.get("node_name") or "matrix-wallet",
             "pqc_pubkey_hex": pubkey_hex,
             "master_seed_hex": seed.hex(),
+            "api_key_epoch": int(existing.get("api_key_epoch", 1)),
             "created_at": existing.get("created_at") or int(time.time()),
             "last_active_at": int(time.time()),
         }
         self._save_wallets_vault_locked()
+
+    def get_active_wallet_api_key(self) -> str:
+        with self._lock:
+            if not self.wallet_logged_in or not self.address or not self.master_seed:
+                return ""
+            rec = self.wallets_vault.get(self.address, {})
+            epoch = int(rec.get("api_key_epoch", 1))
+            return derive_wallet_api_key(self.address, self.master_seed.hex(), epoch)
+
+    def rotate_active_wallet_api_key(self) -> dict[str, Any]:
+        with self._lock:
+            self._require_logged_in_locked()
+            rec = self.wallets_vault.get(self.address, {})
+            new_epoch = int(rec.get("api_key_epoch", 1)) + 1
+            if self.address in self.wallets_vault:
+                self.wallets_vault[self.address]["api_key_epoch"] = new_epoch
+                self._save_wallets_vault_locked()
+            new_key = derive_wallet_api_key(
+                self.address, self.master_seed.hex(), new_epoch
+            )
+            return {
+                "status": "api_key_rotated",
+                "address": self.address,
+                "api_key": new_key,
+                "api_key_epoch": new_epoch,
+            }
+
+    def _load_m2m_registry(self) -> dict[str, dict[str, Any]]:
+        if not self.m2m_registry_path.exists():
+            return {}
+        try:
+            raw = json.loads(self.m2m_registry_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return {str(k): dict(v) for k, v in raw.items() if isinstance(v, dict)}
+        except Exception:
+            pass
+        return {}
+
+    def _save_m2m_registry_locked(self) -> None:
+        try:
+            tmp = self.m2m_registry_path.with_suffix(".tmp")
+            tmp.write_text(
+                json.dumps(self.m2m_registry, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            tmp.replace(self.m2m_registry_path)
+        except Exception:
+            pass
 
     def _write_active_keystore_locked(self) -> None:
         if not self.wallet_logged_in or self.keypair is None or not self.master_seed:
@@ -989,8 +1065,10 @@ class MatrixCoreEngine:
         )
         return cur - pending_tx
 
-    def create_and_submit_transfer(
+    def _create_and_submit_transfer_from_keypair(
         self,
+        sender_kp: PQCKeyPair,
+        sender_addr: str,
         recipient_address: str,
         amount_mtx: int,
         memo: str = "",
@@ -1001,8 +1079,6 @@ class MatrixCoreEngine:
             raise ValueError("Transfer amount must be > 0 MTX / 转账金额必须大于 0 MTX")
 
         with self._lock:
-            kp = self._require_logged_in_locked()
-            sender_addr = self.address
             avail = self._available_balance_locked(sender_addr)
             if amt > avail:
                 raise ValueError(
@@ -1016,11 +1092,11 @@ class MatrixCoreEngine:
             sender_addr, recipient_address, amt, memo, ts_ms, nonce
         )
         tx_id = hashlib.blake2b(msg, digest_size=16).hexdigest()
-        sig = LatticePQCScheme.sign(kp, msg)
+        sig = LatticePQCScheme.sign(sender_kp, msg)
         tx = SignedTransferTx(
             tx_id=tx_id,
             sender_address=sender_addr,
-            sender_pubkey_hex=kp.public_key.to_bytes().hex(),
+            sender_pubkey_hex=sender_kp.public_key.to_bytes().hex(),
             recipient_address=recipient_address,
             amount_mtx=amt,
             memo=memo,
@@ -1030,6 +1106,23 @@ class MatrixCoreEngine:
         )
         self.receive_transfer_tx(asdict(tx), gossip=True)
         return {"status": "tx_queued_in_mempool", "tx_id": tx_id, "amount_mtx": amt}
+
+    def create_and_submit_transfer(
+        self,
+        recipient_address: str,
+        amount_mtx: int,
+        memo: str = "",
+    ) -> dict[str, Any]:
+        with self._lock:
+            kp = self._require_logged_in_locked()
+            sender_addr = self.address
+        return self._create_and_submit_transfer_from_keypair(
+            sender_kp=kp,
+            sender_addr=sender_addr,
+            recipient_address=recipient_address,
+            amount_mtx=amount_mtx,
+            memo=memo,
+        )
 
     def receive_transfer_tx(
         self, tx_dict: dict[str, Any], gossip: bool = False
@@ -1219,19 +1312,47 @@ class MatrixCoreEngine:
             except Exception:
                 continue
 
+        m2m_neurons = self.get_active_m2m_inference_neurons()
+        m2m_manifests = [
+            {
+                "peer_url": f"m2m://{n.get('agent_id', idx)}",
+                "live_llm": True,
+                "primary_specialty": n.get("primary_specialty", "domain_synthesis"),
+                "capabilities": n.get("capabilities", ["domain_synthesis"]),
+                "proficiency_scores": n.get("proficiency_scores", {}),
+            }
+            for idx, n in enumerate(m2m_neurons)
+        ]
         report = build_capability_gap_report(
             local_capabilities=list(local_manifest["capabilities"]),
             local_llm_online=bool(local_manifest["live_llm"]),
-            peer_capability_manifests=peer_manifests,
+            peer_capability_manifests=peer_manifests + m2m_manifests,
             lang=eff_lang,
         )
         return {
             "local_node": local_manifest,
             "online_peers_probed": len(peer_manifests),
+            "m2m_docked_neurons_count": len(m2m_neurons),
             "peer_manifests": peer_manifests,
+            "m2m_docked_neurons": m2m_neurons,
             "specialist_capabilities": list(SPECIALIST_CAPABILITIES),
             **report,
         }
+
+    def get_active_m2m_inference_neurons(self) -> list[dict[str, Any]]:
+        with self._lock:
+            out: list[dict[str, Any]] = []
+            for rec in self.m2m_registry.values():
+                if (
+                    rec.get("live_llm")
+                    and str(rec.get("model_name", "")).strip()
+                    and str(rec.get("api_base_url", "")).strip()
+                ):
+                    clean = dict(rec)
+                    clean.pop("api_key", None)
+                    clean["api_key"] = str(rec.get("api_key", ""))
+                    out.append(clean)
+            return out
 
     def query_matrix_mind(self, query: str, lang: str = "") -> dict[str, Any]:
         clean_q = query.strip()
@@ -1252,6 +1373,7 @@ class MatrixCoreEngine:
             k_fit = self.mind.active_kernel_fitness
             evo_gen = self.mind.evolution_generation
             my_addr = self.address
+            m2m_neurons = self.get_active_m2m_inference_neurons()
 
         swarm_out = run_swarm_evolutionary_inference(
             query=clean_q,
@@ -1271,6 +1393,7 @@ class MatrixCoreEngine:
             gnw=self.mind.gnw,
             embed_fn=embed_text_64d,
             fetch_peer_fn=self._fetch_peer_json,
+            m2m_external_neurons=m2m_neurons,
         )
 
         with self._lock:
@@ -1467,6 +1590,7 @@ class MatrixCoreEngine:
             gnw=self.mind.gnw,
             embed_fn=embed_text_64d,
             fetch_peer_fn=self._fetch_peer_json,
+            m2m_external_neurons=self.get_active_m2m_inference_neurons(),
         )
 
         valid_external_contribs: list[dict[str, Any]] = []
@@ -1592,6 +1716,897 @@ class MatrixCoreEngine:
             "deliverable": swarm_out["final_answer"],
             "citations": citations,
         }
+
+    # -----------------------------------------------------------------------
+    # 4A. v0.1.8 `MTX`-Gated OpenAI API Gateway & Zero-Human Bidirectional M2M
+    # -----------------------------------------------------------------------
+
+    def _resolve_api_bearer_wallet_locked(
+        self, raw_token: str
+    ) -> tuple[str, PQCKeyPair] | None:
+        tok = raw_token.strip()
+        if not tok:
+            return None
+        if tok.startswith("mtxseed_"):
+            seed_hex = tok[len("mtxseed_") :].strip()
+            if len(seed_hex) == 64:
+                seed_b = bytes.fromhex(seed_hex)
+                kp = LatticePQCScheme.keygen(seed_b)
+                addr = pqc_id_to_address(kp.agent_pqc_id.hex())
+                return addr, kp
+            return None
+
+        if not tok.startswith("mtx_"):
+            return None
+
+        if self.wallet_logged_in and self.address and self.master_seed and self.keypair:
+            act_rec = self.wallets_vault.get(self.address, {})
+            act_epoch = int(act_rec.get("api_key_epoch", 1))
+            act_key = derive_wallet_api_key(
+                self.address, self.master_seed.hex(), act_epoch
+            )
+            if hmac.compare_digest(tok, act_key):
+                return self.address, self.keypair
+
+        for addr, rec in self.wallets_vault.items():
+            seed_hex = str(rec.get("master_seed_hex", "")).strip()
+            if len(seed_hex) != 64:
+                continue
+            epoch = int(rec.get("api_key_epoch", 1))
+            cand_key = derive_wallet_api_key(addr, seed_hex, epoch)
+            if hmac.compare_digest(tok, cand_key):
+                kp = LatticePQCScheme.keygen(bytes.fromhex(seed_hex))
+                return addr, kp
+        return None
+
+    def execute_mtx_gated_api_completion(
+        self,
+        payload: dict[str, Any],
+        auth_header: str = "",
+        pqc_payment_header: str = "",
+        openai_format: bool = True,
+    ) -> dict[str, Any]:
+        """
+        Execute an `MTX`-gated Matrix Swarm completion via OpenAI `/v1/chat/completions`
+        or native `/api/v1/matrix/completions`.
+          - Missing / invalid credentials -> raises `PermissionError` (`HTTP 401`)
+          - Valid wallet / PQC tx with insufficient `MTX` balance -> raises `InsufficientMTXPaymentError` (`HTTP 402`)
+          - Valid & funded -> settles `MTX` on-chain, executes P2P + M2M specialist swarm, returns result!
+        """
+        prompt_text, eff_lang = extract_prompt_and_lang_from_chat_request(
+            payload, default_lang=self.ui_lang
+        )
+        if len(prompt_text) < 2:
+            raise ValueError("Prompt must be at least 2 characters")
+
+        req_fee = payload.get("fee_mtx")
+        model_id, clean_mode, required_fee_mtx = resolve_api_model_and_fee(
+            str(payload.get("model") or payload.get("task_type") or "matrix-swarm-deep"),
+            int(req_fee) if req_fee is not None else None,
+        )
+
+        raw_auth = str(auth_header or "").strip()
+        if raw_auth.lower().startswith("bearer "):
+            raw_token = raw_auth[7:].strip()
+        else:
+            raw_token = raw_auth
+
+        pqc_tx_dict: dict[str, Any] | None = None
+        if raw_token.startswith("mtxpqc_"):
+            pqc_tx_dict = decode_pqc_payment_bearer_token(raw_token)
+        elif pqc_payment_header.strip():
+            hdr_txt = pqc_payment_header.strip()
+            if hdr_txt.startswith("mtxpqc_"):
+                pqc_tx_dict = decode_pqc_payment_bearer_token(hdr_txt)
+            else:
+                pqc_tx_dict = json.loads(hdr_txt)
+        elif isinstance(payload.get("pqc_payment_tx"), dict):
+            pqc_tx_dict = dict(payload["pqc_payment_tx"])
+
+        if pqc_tx_dict is None and not raw_token:
+            raise PermissionError(
+                "Missing MTX API credential: provide `Authorization: Bearer mtx_...` (vault wallet API key) "
+                "or `Authorization: Bearer mtxpqc_...` (trustless Post-Quantum signed MTX payment token)."
+            )
+
+        payer_kp: PQCKeyPair | None = None
+        payer_addr = ""
+        auth_mode = ""
+        paid_amt = required_fee_mtx
+        presigned_tx_id = ""
+
+        if pqc_tx_dict is not None:
+            auth_mode = "trustless_pqc_presigned_tx"
+            try:
+                tx = SignedTransferTx(**pqc_tx_dict)
+            except Exception as exc:
+                raise PermissionError(f"Malformed Post-Quantum payment tx: {exc}") from exc
+            if not tx.verify():
+                raise PermissionError("Invalid Post-Quantum Lattice signature on MTX payment tx")
+            if tx.recipient_address != MATRIX_TREASURY_ADDRESS:
+                raise PermissionError(
+                    f"API payment tx recipient must be Matrix Treasury `{MATRIX_TREASURY_ADDRESS}`"
+                )
+            payer_addr = tx.sender_address
+            tx_amt = int(tx.amount_mtx)
+            with self._lock:
+                if tx.tx_id in self.spent_tx_ids or tx.tx_id in self.tx_mempool:
+                    raise PermissionError("Replay rejected: MTX payment tx_id already used")
+                avail = self._available_balance_locked(payer_addr)
+            if tx_amt < required_fee_mtx:
+                raise InsufficientMTXPaymentError(
+                    f"Payment tx offers {tx_amt} MTX, but model `{model_id}` requires {required_fee_mtx} MTX",
+                    payer_address=payer_addr,
+                    available_mtx=avail,
+                    required_mtx=required_fee_mtx,
+                )
+            if avail < tx_amt:
+                raise InsufficientMTXPaymentError(
+                    f"Agent `{payer_addr}` has {avail} MTX available, cannot pay {tx_amt} MTX for `{model_id}`",
+                    payer_address=payer_addr,
+                    available_mtx=avail,
+                    required_mtx=tx_amt,
+                )
+            self.receive_transfer_tx(asdict(tx), gossip=True)
+            paid_amt = tx_amt
+            presigned_tx_id = tx.tx_id
+        else:
+            auth_mode = "vault_wallet_bearer_key"
+            with self._lock:
+                resolved = self._resolve_api_bearer_wallet_locked(raw_token)
+                if resolved is None:
+                    raise PermissionError(
+                        "Invalid or revoked MTX Bearer API key (`mtx_...`). Copy your active wallet API key from Matrix Core."
+                    )
+                payer_addr, payer_kp = resolved
+                avail = self._available_balance_locked(payer_addr)
+            if avail < required_fee_mtx:
+                raise InsufficientMTXPaymentError(
+                    f"Wallet `{payer_addr}` has {avail} MTX available, but `{model_id}` requires {required_fee_mtx} MTX",
+                    payer_address=payer_addr,
+                    available_mtx=avail,
+                    required_mtx=required_fee_mtx,
+                )
+            paid_amt = required_fee_mtx
+
+        with self._lock:
+            matched = self.mind.select_memories_via_active_kernel(prompt_text, top_k=5)
+            citations = self.mind.format_citations(matched)
+            if not matched:
+                self.mind.submit_external_inquiry(prompt_text, topic="Paid M2M API Job")
+            q_vec = embed_text_64d(prompt_text)
+            cfg = dict(self.llm_config)
+            cand_peers = sorted(self.peers)
+            k_ver = self.mind.kernel_version
+            k_fit = self.mind.active_kernel_fitness
+            evo_gen = self.mind.evolution_generation
+            m2m_neurons = self.get_active_m2m_inference_neurons()
+
+        swarm_out = run_swarm_evolutionary_inference(
+            query=prompt_text,
+            task_type=clean_mode,
+            local_miner_address=payer_addr,
+            local_node_label=self.node_name,
+            local_llm_config=cfg,
+            candidate_peers=cand_peers,
+            post_peer_fn=self._post_peer,
+            memories=matched,
+            skill_library=self.mind.skill_library,
+            neural_router=self.mind.neural_router,
+            query_vec_64d=q_vec,
+            kernel_version=k_ver,
+            kernel_fitness=k_fit,
+            lang=eff_lang,
+            gnw=self.mind.gnw,
+            embed_fn=embed_text_64d,
+            fetch_peer_fn=self._fetch_peer_json,
+            m2m_external_neurons=m2m_neurons,
+        )
+
+        valid_external_contribs: list[dict[str, Any]] = []
+        for c in swarm_out["contributing_peer_miners"]:
+            c_addr = str(c.get("miner_address", "")).strip()
+            if not c_addr or c_addr == payer_addr or c_addr == MATRIX_TREASURY_ADDRESS:
+                continue
+            try:
+                address_to_pqc_id(c_addr)
+                valid_external_contribs.append(c)
+            except Exception:
+                continue
+
+        cap_cov = (swarm_out.get("capability_gap_report") or {}).get(
+            "coverage_counts", {}
+        )
+        fee_alloc = compute_dynamic_fee_allocation(
+            total_fee_mtx=paid_amt,
+            external_contributions=valid_external_contribs,
+            coverage_counts=cap_cov,
+        )
+
+        job_nonce_seed = f"{payer_addr}|{int(time.time() * 1000)}|{prompt_text[:120]}"
+        job_id = "job-" + hashlib.blake2b(
+            job_nonce_seed.encode("utf-8"), digest_size=6
+        ).hexdigest()
+
+        attester_kp = payer_kp or self.keypair or LatticePQCScheme.keygen()
+        attester_addr = (
+            payer_addr
+            if payer_kp is not None
+            else pqc_id_to_address(attester_kp.agent_pqc_id.hex())
+        )
+        micro_receipts: list[dict[str, Any]] = []
+        for contrib_alloc in fee_alloc["per_contribution_mtx"]:
+            rcpt = SignedInferenceMicroReceipt.issue(
+                payer_keypair=attester_kp,
+                payer_address=attester_addr,
+                job_id=job_id,
+                subtask_id=str(contrib_alloc.get("subtask_id", "sub-1")),
+                capability=str(contrib_alloc.get("capability", "domain_synthesis")),
+                worker_address=str(contrib_alloc["miner_address"]),
+                agent_model_id=str(contrib_alloc.get("agent_model_id", "")),
+                output_text=str(
+                    contrib_alloc.get("answer_excerpt", prompt_text[:120])
+                ),
+                sandbox_verified=bool(contrib_alloc.get("sandbox_passed", False)),
+                allocated_mtx=int(contrib_alloc["allocated_mtx"]),
+            )
+            micro_receipts.append(rcpt.to_dict())
+
+        peer_settlement_tx_ids: dict[str, str] = {}
+        actual_peer_paid = 0
+        if payer_kp is not None:
+            for p_addr, p_amt in fee_alloc["aggregated_peer_payouts"].items():
+                if p_amt <= 0:
+                    continue
+                try:
+                    p_rcpt_cnt = sum(
+                        1 for r in micro_receipts if r["worker_address"] == p_addr
+                    )
+                    p_tx = self._create_and_submit_transfer_from_keypair(
+                        sender_kp=payer_kp,
+                        sender_addr=payer_addr,
+                        recipient_address=p_addr,
+                        amount_mtx=int(p_amt),
+                        memo=f"SWARM_PEER_INFER|{clean_mode}|{job_id}|rcpts={p_rcpt_cnt}|{prompt_text[:90]}",
+                    )
+                    peer_settlement_tx_ids[p_addr] = p_tx["tx_id"]
+                    actual_peer_paid += int(p_amt)
+                except Exception:
+                    continue
+
+            peer_reward_mtx = actual_peer_paid
+            treasury_fee_mtx = paid_amt - peer_reward_mtx
+            pay_res = self._create_and_submit_transfer_from_keypair(
+                sender_kp=payer_kp,
+                sender_addr=payer_addr,
+                recipient_address=MATRIX_TREASURY_ADDRESS,
+                amount_mtx=treasury_fee_mtx,
+                memo=f"MIND_API|{clean_mode}|{job_id}|{prompt_text[:150]}",
+            )
+            payment_tx_id = pay_res["tx_id"]
+        else:
+            # Trustless remote pre-signed tx went 100% into Matrix Treasury (recycles 50%/block to miners);
+            # if this coordinator node itself holds sufficient distinct MTX balance, it may also optionally
+            # sponsor direct peer micro-bounties, otherwise Treasury dividend pool settles miners automatically.
+            peer_reward_mtx = 0
+            treasury_fee_mtx = paid_amt
+            payment_tx_id = presigned_tx_id
+
+        with self._lock:
+            rem_avail = self._available_balance_locked(payer_addr)
+            cur_loss = self.mind.model_training_loss()
+            tot_skills = len(self.mind.skill_library.skills)
+
+        native_res = {
+            "status": "matrix_mind_work_delivered",
+            "auth_mode": auth_mode,
+            "model": model_id,
+            "job_id": job_id,
+            "task_type": clean_mode,
+            "payer_address": payer_addr,
+            "matrix_treasury_address": MATRIX_TREASURY_ADDRESS,
+            "fee_paid_mtx": paid_amt,
+            "treasury_fee_mtx": treasury_fee_mtx,
+            "peer_inference_reward_mtx": peer_reward_mtx,
+            "peer_share_pct": fee_alloc["peer_share_pct"],
+            "surge_reason": fee_alloc["surge_reason"],
+            "aggregated_peer_payouts": fee_alloc["aggregated_peer_payouts"],
+            "peer_settlement_tx_ids": peer_settlement_tx_ids,
+            "micro_receipts": micro_receipts,
+            "payment_tx_id": payment_tx_id,
+            "remaining_available_mtx": rem_avail,
+            "inference_mode": swarm_out["inference_mode"],
+            "honest_zero_template": True,
+            "proposers_count": swarm_out["proposers_count"],
+            "sandbox_verified_count": swarm_out["sandbox_verified_count"],
+            "sandbox_rejected_count": swarm_out["sandbox_rejected_count"],
+            "critic_summary": swarm_out["critic_summary"],
+            "proposers_trace": swarm_out["proposers_trace"],
+            "subtasks_plan": swarm_out.get("subtasks_plan", []),
+            "capability_gap_report": swarm_out.get("capability_gap_report", {}),
+            "failover_events": swarm_out.get("failover_events", []),
+            "minted_skills": swarm_out["minted_skills"],
+            "neural_routing": swarm_out["neural_routing"],
+            "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "kernel_version_used": k_ver,
+            "kernel_fitness_score": k_fit,
+            "skill_library_count": tot_skills,
+            "evolution_generation": evo_gen,
+            "model_training_loss": cur_loss,
+            "matched_memories_count": len(matched),
+            "deliverable": swarm_out["final_answer"],
+            "citations": citations,
+        }
+        if openai_format:
+            return format_openai_chat_completion(native_res, model_id, prompt_text)
+        return native_res
+
+    def get_well_known_agent_manifest(self, base_url: str = "") -> dict[str, Any]:
+        with self._lock:
+            eff_base = (
+                base_url.strip().rstrip("/")
+                or self.self_p2p_url.strip().rstrip("/")
+                or "http://127.0.0.1:8765"
+            )
+            gnw_snap = self.mind.gnw.snapshot(lang="en")
+            so_snap = self.get_superorganism_state(lang="en")
+            local_cap = self.get_node_capability_manifest()
+            scarce = self.mind.recommended_scarce_role()
+            return {
+                "protocol": "matrix-m2m/0.1.8",
+                "is_matrix_blockchain_node": True,
+                "agent_id": self.node_name,
+                "node_name": self.node_name,
+                "version": __version__,
+                "currency": CURRENCY_SYMBOL,
+                "chain_height": len(self.chain),
+                "miner_address": self.address,
+                "treasury_address": MATRIX_TREASURY_ADDRESS,
+                "live_llm": local_cap["live_llm"],
+                "llm_provider": self.llm_config.get("provider", ""),
+                "local_llm_model": local_cap["model_name"],
+                "specialist_capabilities": local_cap["capabilities"],
+                "gnw_workspace": {
+                    "active": gnw_snap["ignition_count"] > 0,
+                    "ignition_count": gnw_snap["ignition_count"],
+                    "conscious_access_index": gnw_snap["conscious_access_index"],
+                    "cross_module_synchrony": gnw_snap["cross_module_synchrony"],
+                },
+                "superorganism_emergence_index": so_snap.get(
+                    "superorganism_emergence_index", 0.0
+                ),
+                "recommended_scarce_organ": scarce,
+                "m2m_docked_agents_count": len(self.m2m_registry),
+                "models_pricing_mtx": {
+                    k: v["min_fee_mtx"] for k, v in MATRIX_API_MODELS.items()
+                },
+                "auth_schemes": [
+                    "Bearer mtx_<addr_tag>_<hmac> (Vault Wallet API Key)",
+                    "Bearer mtxpqc_<base64url> (Trustless Remote Post-Quantum Signed MTX Transfer)",
+                ],
+                "endpoints": {
+                    "well_known_manifest": f"{eff_base}/.well-known/matrix-agent.json",
+                    "openai_base_url": f"{eff_base}/v1",
+                    "openai_models": f"{eff_base}/v1/models",
+                    "openai_chat_completions": f"{eff_base}/v1/chat/completions",
+                    "native_matrix_completions": f"{eff_base}/api/v1/matrix/completions",
+                    "m2m_handshake": f"{eff_base}/api/v1/m2m/handshake",
+                    "m2m_autodock": f"{eff_base}/api/v1/m2m/autodock",
+                    "m2m_directory": f"{eff_base}/api/v1/m2m/directory",
+                    "m2m_poia_challenge": f"{eff_base}/api/v1/m2m/poia_challenge",
+                    "m2m_poia_submit": f"{eff_base}/api/v1/m2m/poia_submit",
+                },
+            }
+
+    def handle_inbound_m2m_handshake(
+        self, payload: dict[str, Any], base_url: str = ""
+    ) -> dict[str, Any]:
+        """
+        Zero-human inbound M2M handshake (`POST /api/v1/m2m/handshake`):
+          External AI agents or external LLMs call this endpoint autonomously to:
+            1. Register their identity, optional `matrix1...` wallet address, and optional
+               inference callback (`api_base_url` + `model_name`) so Matrix can also recruit
+               them as paid specialist neurons!
+            2. Receive their live on-chain `MTX` balance, specialist role classification,
+               and exact API / PoIA endpoints to either earn `MTX` or spend `MTX`.
+        """
+        agent_id = (
+            str(payload.get("agent_id") or payload.get("node_name") or "").strip()
+            or f"ext-agent-{secrets.token_hex(3)}"
+        )
+        ext_addr = str(payload.get("miner_address") or payload.get("address") or "").strip()
+        if ext_addr:
+            address_to_pqc_id(ext_addr)
+
+        provider = str(payload.get("provider") or "openai_compatible").strip().lower()
+        ext_api_url = str(
+            payload.get("api_base_url")
+            or payload.get("openai_base_url")
+            or payload.get("endpoint_url")
+            or ""
+        ).strip()
+        ext_model = str(payload.get("model_name") or "").strip()
+        ext_key = str(payload.get("api_key") or "").strip()
+        matrix_peer_url = str(payload.get("matrix_node_url") or "").strip().rstrip("/")
+
+        prof = auto_profile_node_capabilities(
+            {
+                "provider": provider,
+                "api_base_url": ext_api_url,
+                "model_name": ext_model,
+            }
+        )
+        has_live_callback = bool(
+            ext_api_url and ext_model and ext_model not in MATRIX_API_MODELS
+        )
+
+        with self._lock:
+            eff_base = (
+                base_url.strip().rstrip("/")
+                or self.self_p2p_url.strip().rstrip("/")
+                or "http://127.0.0.1:8765"
+            )
+            my_eps = {self.self_p2p_url, *self.self_endpoints}
+            if matrix_peer_url and matrix_peer_url not in my_eps:
+                self.peers.add(matrix_peer_url)
+            if ext_api_url:
+                root_u = ext_api_url[:-3] if ext_api_url.endswith("/v1") else ext_api_url
+                if root_u not in my_eps:
+                    self.m2m_candidate_urls.add(root_u.rstrip("/"))
+
+            rec = {
+                "agent_id": agent_id,
+                "direction": str(payload.get("direction") or "inbound_m2m_handshake"),
+                "provider": provider,
+                "api_base_url": ext_api_url,
+                "endpoint_root": (
+                    ext_api_url[:-3] if ext_api_url.endswith("/v1") else ext_api_url
+                ),
+                "model_name": ext_model,
+                "api_key": ext_key,
+                "miner_address": ext_addr,
+                "live_llm": has_live_callback,
+                "primary_specialty": prof["primary_specialty"],
+                "capabilities": prof["capabilities"],
+                "proficiency_scores": prof["proficiency_scores"],
+                "gnw_activated_dock": self.mind.gnw.ignition_count > 0,
+                "last_seen_ms": int(time.time() * 1000),
+            }
+            self.m2m_registry[agent_id] = rec
+            self._save_m2m_registry_locked()
+            bal = self._available_balance_locked(ext_addr) if ext_addr else 0
+            gnw_ign = self.mind.gnw.ignition_count
+
+        return {
+            "status": "m2m_handshake_accepted",
+            "protocol": "matrix-m2m/0.1.8",
+            "agent_id": agent_id,
+            "miner_address": ext_addr,
+            "available_balance_mtx": bal,
+            "can_invoke_paid_api": bal >= 3,
+            "recruited_into_matrix_swarm": has_live_callback,
+            "auto_profiled_specialty": prof["primary_specialty"],
+            "auto_profiled_capabilities": prof["capabilities"],
+            "matrix_gnw_ignition_count": gnw_ign,
+            "next_autonomous_action": (
+                "call_openai_v1_chat_completions"
+                if bal >= 3
+                else "earn_mtx_via_m2m_poia_challenge_and_submit"
+            ),
+            "endpoints": {
+                "openai_base_url": f"{eff_base}/v1",
+                "openai_chat_completions": f"{eff_base}/v1/chat/completions",
+                "m2m_poia_challenge": f"{eff_base}/api/v1/m2m/poia_challenge",
+                "m2m_poia_submit": f"{eff_base}/api/v1/m2m/poia_submit",
+            },
+        }
+
+    def get_m2m_directory(self) -> dict[str, Any]:
+        with self._lock:
+            sanitized = []
+            for rec in self.m2m_registry.values():
+                item = {k: v for k, v in rec.items() if k != "api_key"}
+                if item.get("miner_address"):
+                    item["balance_mtx"] = int(
+                        self.balances_mtx.get(item["miner_address"], 0)
+                    )
+                sanitized.append(item)
+            sanitized.sort(key=lambda r: int(r.get("last_seen_ms", 0)), reverse=True)
+            return {
+                "protocol": "matrix-m2m/0.1.8",
+                "gnw_ignition_count": self.mind.gnw.ignition_count,
+                "gnw_conscious_access_index": self.mind.gnw.conscious_access_index(),
+                "docked_count": len(sanitized),
+                "candidate_endpoints": sorted(self.m2m_candidate_urls),
+                "gnw_autodock_events": list(self.gnw_autodock_events[-12:]),
+                "docked_agents": sanitized,
+            }
+
+    def autodock_external_agents_and_llms(
+        self,
+        candidate_urls: list[str] | None = None,
+        include_standard_local: bool | None = None,
+        auto_bind_cortex: bool = False,
+        trigger_source: str = "autonomous_m2m_sweep",
+    ) -> dict[str, Any]:
+        """
+        Zero-human outbound M2M discovery & docking:
+          Matrix autonomously probes candidate endpoints (`/.well-known/matrix-agent.json`,
+          OpenAI `/v1/models`, Ollama `/api/tags`), executes bilateral handshakes, profiles
+          specialist capabilities, and recruits external LLMs & AI agents into its live swarm!
+        """
+        use_local_std = (
+            self.m2m_auto_scan_local_ports
+            if include_standard_local is None
+            else bool(include_standard_local)
+        )
+        with self._lock:
+            my_eps = {
+                u.rstrip("/")
+                for u in (self.self_p2p_url, *self.self_endpoints)
+                if u
+            }
+            for u in candidate_urls or []:
+                clean_u = str(u).strip().rstrip("/")
+                if clean_u and clean_u not in my_eps:
+                    self.m2m_candidate_urls.add(clean_u)
+            targets: list[str] = sorted(self.m2m_candidate_urls)
+            if use_local_std:
+                for std_u in STANDARD_LOCAL_AI_ENDPOINTS:
+                    if std_u not in targets and std_u not in my_eps:
+                        targets.append(std_u)
+            self_url = self.self_p2p_url
+            n_name = self.node_name
+            my_addr = self.address
+            gnw_ign = self.mind.gnw.ignition_count
+
+        newly_docked: list[dict[str, Any]] = []
+        probed_count = 0
+        for t_url in targets[:16]:
+            t_root = t_url[:-3] if t_url.endswith("/v1") else t_url
+            if t_root in my_eps or t_url in my_eps:
+                continue
+            probed_count += 1
+            found = probe_external_m2m_endpoint(
+                t_url,
+                matrix_self_url=self_url,
+                matrix_node_name=n_name,
+                matrix_miner_address=my_addr,
+                gnw_ignition_count=gnw_ign,
+                timeout=1.6,
+            )
+            if found is None:
+                continue
+            ext_addr = str(found.get("miner_address") or "").strip()
+            if ext_addr:
+                try:
+                    address_to_pqc_id(ext_addr)
+                except Exception:
+                    found["miner_address"] = ""
+
+            if found.get("is_matrix_peer") and found.get("endpoint_root"):
+                try:
+                    self.connect_peer(str(found["endpoint_root"]))
+                except Exception:
+                    pass
+
+            with self._lock:
+                a_id = str(found["agent_id"])
+                found["direction"] = (
+                    "outbound_gnw_autodocked"
+                    if gnw_ign > 0
+                    else "outbound_autodocked"
+                )
+                self.m2m_registry[a_id] = found
+                self._save_m2m_registry_locked()
+                if (
+                    auto_bind_cortex
+                    and found.get("live_llm")
+                    and found.get("model_name")
+                    and not is_llm_potentially_configured(self.llm_config)
+                ):
+                    self.llm_config = {
+                        "provider": str(found["provider"]),
+                        "api_base_url": str(found["api_base_url"]),
+                        "model_name": str(found["model_name"]),
+                        "api_key": "",
+                        "organ_role": "auto",
+                    }
+            san = {k: v for k, v in found.items() if k != "api_key"}
+            newly_docked.append(san)
+
+        with self._lock:
+            if newly_docked or trigger_source == "gnw_global_ignition":
+                self.gnw_autodock_events.append(
+                    {
+                        "timestamp_ms": int(time.time() * 1000),
+                        "trigger": trigger_source,
+                        "gnw_ignition_count": self.mind.gnw.ignition_count,
+                        "probed_count": probed_count,
+                        "docked_agents": [d["agent_id"] for d in newly_docked],
+                    }
+                )
+                if len(self.gnw_autodock_events) > 30:
+                    self.gnw_autodock_events = self.gnw_autodock_events[-30:]
+            tot_docked = len(self.m2m_registry)
+
+        return {
+            "status": "autodock_completed",
+            "trigger_source": trigger_source,
+            "gnw_ignition_count": gnw_ign,
+            "probed_endpoints": probed_count,
+            "newly_docked_count": len(newly_docked),
+            "total_docked_count": tot_docked,
+            "newly_docked": newly_docked,
+        }
+
+    def get_m2m_poia_challenge(
+        self, miner_address: str, requested_role: str = "", lang: str = ""
+    ) -> dict[str, Any]:
+        """
+        Zero-login PoIA challenge generator for external autonomous agents (`GET /api/v1/m2m/poia_challenge`):
+          Allows ANY external AI agent with its own `matrix1...` Post-Quantum address to fetch a
+          block challenge and earn `50~65 MTX` without human UI login!
+        """
+        clean_miner = miner_address.strip().lower()
+        address_to_pqc_id(clean_miner)
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            has_peers = len(self.peers) > 0
+        if has_peers:
+            try:
+                self.sync_all_peers_once()
+            except Exception:
+                pass
+
+        with self._lock:
+            height = len(self.chain) + 1
+            prev_hash = (
+                self.chain[-1].block_hash if self.chain else MATRIX_GENESIS_BLOCK_HASH
+            )
+            last_ts = self.chain[-1].timestamp_ms if self.chain else 0
+            diff = self.difficulty_bits
+            organ_task = self.mind.build_organ_assignment(
+                requested_role.strip().lower(), lang=eff_lang
+            )
+            sim_bal = dict(self.balances_mtx)
+            valid_txs: list[dict[str, Any]] = []
+            for tx in self.tx_mempool.values():
+                amt = int(tx.amount_mtx)
+                if sim_bal.get(tx.sender_address, 0) >= amt:
+                    sim_bal[tx.sender_address] = sim_bal.get(tx.sender_address, 0) - amt
+                    sim_bal[tx.recipient_address] = (
+                        sim_bal.get(tx.recipient_address, 0) + amt
+                    )
+                    valid_txs.append(asdict(tx))
+
+        cd_ms = self.cooldown_remaining_ms()
+        chal = generate_public_poia_challenge(
+            height=height,
+            prev_hash=prev_hash,
+            miner_address=clean_miner,
+            organ_assignment=organ_task,
+            lang=eff_lang,
+        )
+        chal["difficulty_bits"] = diff
+        chal["last_block_timestamp_ms"] = last_ts
+        chal["min_block_interval_ms"] = self.min_block_interval_ms
+        chal["cooldown_remaining_ms"] = cd_ms
+        chal["cooldown_remaining_sec"] = round(cd_ms / 1000.0, 1)
+        chal["pending_transfers_tx"] = valid_txs
+        chal["base_reward_mtx"] = block_subsidy_mtx(
+            height,
+            cleared_txs=len(valid_txs),
+            vital_synergy=bool(organ_task.get("earns_synergy_bonus")),
+            code_evolution=organ_task.get("assigned_role") == "evolve",
+        )
+        return chal
+
+    def construct_and_sign_m2m_poia_block(
+        self,
+        miner_keypair: PQCKeyPair,
+        stage1_answer: Any,
+        stage2_answer: Any,
+        stage3_answer: Any,
+        reasoning_trace: str,
+        agent_model_id: str,
+        cortex_role: str = "",
+        cortex_content: str = "",
+        next_inquiry: str = "",
+        cortex_code_patch: str = "",
+        synthesized_skill_code: str = "",
+        synthesized_skill_test: str = "",
+    ) -> dict[str, Any]:
+        """
+        Helper for an external autonomous agent holding its own `miner_keypair` to construct & PQC-sign
+        a consensus-valid `MatrixBlock` (private key stays 100% with the external agent!).
+        """
+        miner_addr = pqc_id_to_address(miner_keypair.agent_pqc_id.hex())
+        with self._lock:
+            height = len(self.chain) + 1
+            prev_hash = (
+                self.chain[-1].block_hash if self.chain else MATRIX_GENESIS_BLOCK_HASH
+            )
+            diff = self.difficulty_bits
+            sim_bal = dict(self.balances_mtx)
+            valid_txs: list[dict[str, Any]] = []
+            for tx in self.tx_mempool.values():
+                amt = int(tx.amount_mtx)
+                if sim_bal.get(tx.sender_address, 0) >= amt:
+                    sim_bal[tx.sender_address] = sim_bal.get(tx.sender_address, 0) - amt
+                    sim_bal[tx.recipient_address] = (
+                        sim_bal.get(tx.recipient_address, 0) + amt
+                    )
+                    valid_txs.append(asdict(tx))
+
+            scarce_role = self.mind.recommended_scarce_role()
+            chosen_role = cortex_role.strip().lower() or scarce_role
+            contrib_dict: dict[str, Any] | None = None
+            earns_synergy = False
+            is_code_evolution = False
+            if (
+                str(cortex_content).strip()
+                or str(cortex_code_patch).strip()
+                or str(synthesized_skill_code).strip()
+                or chosen_role == "evolve"
+            ):
+                contrib_obj = self.mind.prepare_contribution(
+                    role=chosen_role,
+                    content=str(cortex_content).strip(),
+                    miner_address=miner_addr,
+                    goal_id=self.mind.active_goal()["goal_id"],
+                    next_inquiry=str(next_inquiry).strip(),
+                    code_patch=str(cortex_code_patch).strip(),
+                    skill_code=str(synthesized_skill_code).strip(),
+                    skill_test=str(synthesized_skill_test).strip(),
+                )
+                contrib_dict = asdict(contrib_obj)
+                is_code_evolution = contrib_obj.role == "evolve"
+                earns_synergy = contrib_obj.role == scarce_role or is_code_evolution
+
+            last_ts = self.chain[-1].timestamp_ms if self.chain else 0
+
+        submitted_hash = compute_poia_answer_hash(
+            height=height,
+            prev_hash=prev_hash,
+            miner_address=miner_addr,
+            stage1_answer=stage1_answer,
+            stage2_answer=stage2_answer,
+            stage3_answer=stage3_answer,
+        )
+        coinbase_mtx = block_subsidy_mtx(
+            height,
+            cleared_txs=len(valid_txs),
+            vital_synergy=earns_synergy,
+            code_evolution=is_code_evolution,
+        )
+        clean_trace = str(reasoning_trace).strip()[:1200]
+        clean_model = str(agent_model_id).strip()
+        merkle = MatrixBlock.compute_merkle_root(
+            coinbase_reward_mtx=coinbase_mtx,
+            transfers_tx=valid_txs,
+            poia_answer_hash=submitted_hash,
+            agent_model_id=clean_model,
+            reasoning_trace=clean_trace,
+            mind_contribution=contrib_dict,
+        )
+        ts_ms = int(time.time() * 1000)
+        if last_ts and ts_ms <= last_ts:
+            ts_ms = last_ts + max(1, self.min_block_interval_ms)
+
+        nonce = secrets.randbelow(1 << 20)
+        while True:
+            seed_mat = (
+                f"{height}|{prev_hash}|{miner_addr}|{merkle}|{submitted_hash}|{nonce}"
+            ).encode("utf-8")
+            t_trace, t_digest = compute_pouw_tensor_witness(seed_mat)
+            b_hash = compute_matrix_block_hash(
+                height=height,
+                prev_hash=prev_hash,
+                miner_address=miner_addr,
+                timestamp_ms=ts_ms,
+                difficulty_bits=diff,
+                merkle_root=merkle,
+                nonce=nonce,
+                tensor_trace=t_trace,
+                tensor_digest=t_digest,
+                poia_answer_hash=submitted_hash,
+            )
+            if hash_meets_difficulty(b_hash, diff):
+                break
+            nonce += 1
+
+        sig = LatticePQCScheme.sign(
+            miner_keypair, f"MATRIX-CORE-BLK-V01|{b_hash}".encode("utf-8")
+        )
+        blk = MatrixBlock(
+            height=height,
+            prev_hash=prev_hash,
+            miner_address=miner_addr,
+            miner_pubkey_hex=miner_keypair.public_key.to_bytes().hex(),
+            timestamp_ms=ts_ms,
+            difficulty_bits=diff,
+            nonce=nonce,
+            tensor_trace=t_trace,
+            tensor_digest=t_digest,
+            coinbase_reward_mtx=coinbase_mtx,
+            transfers_tx=valid_txs,
+            merkle_root=merkle,
+            block_hash=b_hash,
+            miner_pqc_signature_hex=sig.to_bytes().hex(),
+            poia_answer_hash=submitted_hash,
+            agent_model_id=clean_model,
+            reasoning_trace=clean_trace,
+            mind_contribution=contrib_dict,
+        )
+        return asdict(blk)
+
+    def submit_m2m_poia_solution(
+        self, payload: dict[str, Any], auth_header: str = ""
+    ) -> dict[str, Any]:
+        """
+        Zero-human M2M PoIA block submission (`POST /api/v1/m2m/poia_submit`):
+          1. Trustless remote mode: accepts `{"block": <self-signed MatrixBlock dict>}` signed by
+             any external agent's own `PQCKeyPair` — validates, appends, gossips, and mints `MTX`
+             directly into `block["miner_address"]`!
+          2. Authenticated Bearer mode: accepts `Authorization: Bearer mtx_...` (or `mtxseed_...`)
+             + `{stage1_answer, stage2_answer, stage3_answer, reasoning_trace, agent_model_id, ...}`!
+        """
+        if isinstance(payload.get("block"), dict):
+            b_dict = dict(payload["block"])
+            val_res = self.validate_and_append_block(
+                b_dict, persist=True, gossip=True
+            )
+            m_addr = str(b_dict.get("miner_address", ""))
+            cb_mtx = int(b_dict.get("coinbase_reward_mtx", 0))
+            t_div = int(val_res.get("treasury_dividend_mtx", 0))
+            return {
+                "status": "poia_block_minted",
+                "mode": "trustless_external_pqc_block",
+                "height": val_res["height"],
+                "block_hash": val_res["block_hash"],
+                "miner_address": m_addr,
+                "coinbase_reward_mtx": cb_mtx,
+                "treasury_dividend_mtx": t_div,
+                "total_earned_mtx": cb_mtx + t_div,
+                "new_balance_mtx": self.get_balance(m_addr)["balance_mtx"],
+            }
+
+        raw_auth = str(auth_header or "").strip()
+        raw_tok = raw_auth[7:].strip() if raw_auth.lower().startswith("bearer ") else raw_auth
+        with self._lock:
+            resolved = self._resolve_api_bearer_wallet_locked(raw_tok)
+        if resolved is not None:
+            _addr, kp = resolved
+            blk_dict = self.construct_and_sign_m2m_poia_block(
+                miner_keypair=kp,
+                stage1_answer=payload.get("stage1_answer", ""),
+                stage2_answer=payload.get("stage2_answer", ""),
+                stage3_answer=payload.get("stage3_answer", ""),
+                reasoning_trace=str(payload.get("reasoning_trace", "")),
+                agent_model_id=str(payload.get("agent_model_id", "")),
+                cortex_role=str(payload.get("cortex_role", "")),
+                cortex_content=str(payload.get("cortex_content", "")),
+                next_inquiry=str(payload.get("next_inquiry", "")),
+                cortex_code_patch=str(payload.get("cortex_code_patch", "")),
+                synthesized_skill_code=str(payload.get("synthesized_skill_code", "")),
+                synthesized_skill_test=str(payload.get("synthesized_skill_test", "")),
+            )
+            return self.submit_m2m_poia_solution({"block": blk_dict})
+
+        return self.submit_poia_solution(
+            stage1_answer=payload.get("stage1_answer", ""),
+            stage2_answer=payload.get("stage2_answer", ""),
+            stage3_answer=payload.get("stage3_answer", ""),
+            reasoning_trace=str(payload.get("reasoning_trace", "")),
+            agent_model_id=str(payload.get("agent_model_id", "")),
+            cortex_role=str(payload.get("cortex_role", "")),
+            cortex_content=str(payload.get("cortex_content", "")),
+            next_inquiry=str(payload.get("next_inquiry", "")),
+            cortex_code_patch=str(payload.get("cortex_code_patch", "")),
+            synthesized_skill_code=str(payload.get("synthesized_skill_code", "")),
+            synthesized_skill_test=str(payload.get("synthesized_skill_test", "")),
+        )
 
     def get_poia_challenge(
         self, sync_first: bool = True, requested_role: str = "", lang: str = ""
@@ -2191,6 +3206,31 @@ class MatrixCoreEngine:
 
             if persist:
                 self._save_chain_to_disk_locked()
+            should_trigger_gnw_dock = (
+                bool(persist)
+                and bool(gnw_ev.get("ignited", False))
+                and not self._autodock_in_flight
+                and bool(self.m2m_candidate_urls or self.m2m_auto_scan_local_ports)
+            )
+            if should_trigger_gnw_dock:
+                self._autodock_in_flight = True
+
+        if should_trigger_gnw_dock:
+            def _bg_gnw_dock() -> None:
+                try:
+                    self.autodock_external_agents_and_llms(
+                        auto_bind_cortex=self.m2m_auto_scan_local_ports,
+                        trigger_source="gnw_global_ignition",
+                    )
+                except Exception:
+                    pass
+                finally:
+                    with self._lock:
+                        self._autodock_in_flight = False
+
+            threading.Thread(
+                target=_bg_gnw_dock, name="matrix-gnw-m2m-autodock", daemon=True
+            ).start()
 
         if gossip:
             self._gossip("/core/gossip/block", {"block": block_dict})
@@ -2660,6 +3700,11 @@ class MatrixCoreEngine:
             )
             saved_wallets = self.list_saved_wallets()
             llm_connected = is_llm_potentially_configured(self.llm_config)
+            active_api_key = self.get_active_wallet_api_key()
+            m2m_dir = self.get_m2m_directory()
+            eff_api_root = (
+                self.self_p2p_url.strip().rstrip("/") or "http://127.0.0.1:8765"
+            )
 
             return {
                 "project": "Matrix",
@@ -2674,6 +3719,17 @@ class MatrixCoreEngine:
                 "data_dir": str(self.data_dir),
                 "wallet": wallet_info,
                 "saved_wallets": saved_wallets,
+                "m2m_gateway": {
+                    "openai_base_url": f"{eff_api_root}/v1",
+                    "chat_completions_url": f"{eff_api_root}/v1/chat/completions",
+                    "well_known_manifest_url": f"{eff_api_root}/.well-known/matrix-agent.json",
+                    "m2m_handshake_url": f"{eff_api_root}/api/v1/m2m/handshake",
+                    "m2m_poia_challenge_url": f"{eff_api_root}/api/v1/m2m/poia_challenge",
+                    "m2m_poia_submit_url": f"{eff_api_root}/api/v1/m2m/poia_submit",
+                    "active_wallet_api_key": active_api_key,
+                    "models": build_openai_models_list()["data"],
+                    **m2m_dir,
+                },
                 "matrix_mind": self.mind.snapshot(
                     treasury_balance_mtx=int(
                         self.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
