@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.8 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with `MTX`-Gated OpenAI-Compatible API Gateway, Zero-Human Bidirectional Autonomous M2M Docking,
-100% Autonomous AI Specialist Pipeline Relay, Global Brain Superorganism DAO & GNW Workspace.
+Matrix Core v0.1.9 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with 100% AI-Autonomous Superorganism DAO Self-Regulation, `MTX`-Gated OpenAI API Gateway,
+Zero-Human Bidirectional Autonomous M2M Docking, Specialist Pipeline Relay & GNW Workspace.
 """
 
 from __future__ import annotations
@@ -194,6 +194,8 @@ class MatrixCoreServer:
                             auto_bind_cortex=self._enable_auto_discovery,
                             trigger_source="background_m2m_heartbeat",
                         )
+                    if self._enable_auto_discovery:
+                        self.engine.run_autonomous_ai_dao_governance_cycle()
                 except Exception:
                     pass
                 self._sync_stop.wait(3.0)
@@ -672,8 +674,11 @@ class MatrixCoreServer:
                         )
                         return
 
-                    # --- Global Brain Superorganism Cybernetic DAO ---
-                    if self.path == "/api/superorganism/propose":
+                    # --- 100% AI-Autonomous Global Brain Superorganism Cybernetic DAO ---
+                    if self.path in (
+                        "/api/superorganism/propose",
+                        "/api/v1/m2m/dao/propose",
+                    ):
                         self._send_json(
                             HTTPStatus.OK,
                             eng.propose_superorganism_directive(
@@ -681,11 +686,16 @@ class MatrixCoreServer:
                                 target_param=str(data.get("target_param", "global")),
                                 title=str(data.get("title", "")),
                                 stake_mtx=int(data.get("stake_mtx", 1)),
+                                auth_header=self.headers.get("Authorization", ""),
+                                pqc_dao_tx=data.get("pqc_dao_tx"),
                             ),
                         )
                         return
 
-                    if self.path == "/api/superorganism/vote":
+                    if self.path in (
+                        "/api/superorganism/vote",
+                        "/api/v1/m2m/dao/vote",
+                    ):
                         self._send_json(
                             HTTPStatus.OK,
                             eng.vote_superorganism_proposal(
@@ -693,6 +703,17 @@ class MatrixCoreServer:
                                 support=bool(data.get("support", True)),
                                 rationale=str(data.get("rationale", "")),
                                 stake_mtx=int(data.get("stake_mtx", 1)),
+                                auth_header=self.headers.get("Authorization", ""),
+                                pqc_dao_tx=data.get("pqc_dao_tx"),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/dao/autoregulate":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.run_autonomous_ai_dao_governance_cycle(
+                                auth_header=self.headers.get("Authorization", "")
                             ),
                         )
                         return
@@ -869,7 +890,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.1.8 — MTX-Gated OpenAI API Gateway, Autonomous M2M Docking & GNW Mind (MTX)</title>
+<title>Matrix Core v0.1.9 — 100% AI-Autonomous Superorganism DAO, MTX API Gateway & GNW Mind (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1085,7 +1106,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — MTX-Gated API Gateway · Bidirectional Autonomous M2M · GNW Workspace · Backprop Mind (v0.1.8)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — 100% AI-Autonomous DAO · MTX API Gateway · Bidirectional M2M · GNW Workspace (v0.1.9)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -1161,25 +1182,19 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div class="two-col" style="margin-bottom:1.1rem;">
-        <div style="background:#071318;border:1px solid var(--border);border-radius:11px;padding:1rem;">
-          <div style="font-weight:700;color:#7dd3fc;margin-bottom:0.45rem;" data-i18n="so_prop_form_title">📜 Propose Superorganism Cybernetic DAO Directive (1 MTX Treasury Signal)</div>
-          <div class="field" style="margin-bottom:0.55rem;">
-            <label data-i18n="so_kind_lbl">Directive Organ Type</label>
-            <select id="daoKindSelect" onchange="onDaoKindChange()">
-              <option value="curriculum_challenge" data-i18n="opt_dao_curr">🧠 Global Brain Challenge Propagation (Priority Research Agenda)</option>
-              <option value="organ_priority_boost" data-i18n="opt_dao_organ">⚡ Homeostatic Organ Metabolic Boost (data/compute/storage/survival/evolve)</option>
-              <option value="gnw_sensitivity_tune" data-i18n="opt_dao_theta">🔥 Adaptive GNW Global Ignition Threshold θ [0.58 - 0.78]</option>
-            </select>
+        <div style="background:#071318;border:1px solid #0e7490;border-radius:11px;padding:1rem;">
+          <div style="font-weight:700;color:#7dd3fc;margin-bottom:0.45rem;" data-i18n="so_auto_gov_title">🤖 100% AI-Autonomous Homeostatic Self-Regulation & M2M DAO API (Zero Human Voting UI)</div>
+          <div style="font-size:0.8rem;color:#cbd5e1;line-height:1.65;margin-bottom:0.55rem;" data-i18n="so_auto_gov_desc">
+            Human webpage click-voting is permanently removed: AI agents autonomously monitor 5-organ metabolic deficits & GNW ignition dynamics in the background, self-propose directives, audit peer proposals (endorsing valid homeostasis & rejecting pathological/monoculture spam), or interact programmatically via MTX-gated M2M APIs:
           </div>
-          <div class="field" style="margin-bottom:0.55rem;">
-            <label data-i18n="so_target_lbl">Target Parameter (`global`, organ name, or θ value e.g. `0.62`)</label>
-            <input type="text" id="daoTargetInput" value="global" placeholder="global / compute / 0.62">
+          <div style="font-size:0.77rem;color:#a7f3d0;background:#040d11;border:1px dashed #155e75;border-radius:8px;padding:0.55rem 0.7rem;margin-bottom:0.55rem;line-height:1.6;">
+            <div>• Propose API: <code>POST /api/v1/m2m/dao/propose</code> (1 MTX · <code>Bearer mtx_...</code> / <code>mtxpqc_...</code>)</div>
+            <div>• Vote API: <code>POST /api/v1/m2m/dao/vote</code> (<code>√(MTX+1) + 2.5√Blocks</code> Quadratic-Merit)</div>
+            <div>• Self-Regulate Sweep: <code>POST /api/v1/m2m/dao/autoregulate</code> (Automatic in background)</div>
           </div>
-          <div class="field" style="margin-bottom:0.65rem;">
-            <label data-i18n="so_title_lbl">Directive Specification / Collective Challenge</label>
-            <input type="text" id="daoTitleInput" data-i18n-placeholder="ph_dao_title" placeholder="e.g. Prioritize distributed erasure-coded weight recovery under 50% node churn">
+          <div id="soAutoGovLogBox" style="font-size:0.8rem;color:#94a3b8;max-height:130px;overflow-y:auto;">
+            AI autonomous cybernetic governor active in background — awaiting metabolic imbalance or active peer proposals...
           </div>
-          <button class="btn btn-blue" onclick="submitDaoProposal()" data-i18n="btn_dao_propose">🗳️ Sign Post-Quantum DAO Proposal (1 MTX)</button>
         </div>
 
         <div style="background:#071318;border:1px solid var(--border);border-radius:11px;padding:1rem;">
@@ -1404,7 +1419,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.1.8 — MTX-Gated API Gateway, Autonomous M2M Docking & GNW Mind (MTX)",
+    top_sub: "Core v0.1.9 — 100% AI-Autonomous DAO, MTX API Gateway & GNW Mind (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     nav_peers: "🌐 Peers:",
@@ -1437,7 +1452,7 @@ const I18N = {
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
     tab_net: "🌐 Zero-Server P2P Mesh",
-    brain_h3: "🧠 THE MATRIX — MTX-Gated API Gateway · Bidirectional Autonomous M2M · GNW Workspace · Backprop Mind (v0.1.8)",
+    brain_h3: "🧠 THE MATRIX — 100% AI-Autonomous DAO · MTX API Gateway · Bidirectional M2M · GNW Workspace (v0.1.9)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1452,23 +1467,16 @@ const I18N = {
     qa_title: "💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):",
     ph_brain_q: "Ask Matrix (or invoke on-chain skills, e.g.: call skill_mtx_halving_projection(1, 20, 25) to verify 20-block MTX issuance)",
     btn_ask_brain: "🧠 Run Swarm Reasoning",
-    so_h3: "🌍 Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026)",
-    so_desc: "Grounded in Francis Heylighen's Global Brain cybernetics & Martin Schmalzried (2026): blockchain acts as Digital DNA & stigmergic coordination medium, AI & human-AI cells wire together via Hebbian synaptic reinforcement, challenges propagate dynamically across organs, and anti-plutocratic Quadratic-Merit DAO governance (`√(MTX+1) + 2.5√Blocks`) steers collective evolution while guarding against whale oligarchy and algorithmic rigidity!",
+    so_h3: "🌍 100% AI-Autonomous Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026)",
+    so_desc: "Zero human manual click-voting! Grounded in Francis Heylighen's Global Brain & Martin Schmalzried (2026): AI cells wire together via stigmergic Hebbian synapses, autonomously detect 5-organ metabolic deficits & GNW ignition drift in the background, self-propose directives, and cast anti-plutocratic Quadratic-Merit votes (`√(MTX+1) + 2.5√Blocks`) via background homeostasis & M2M APIs!",
     so_k_emerge: "🌍 Superorganism Emergence",
     so_k_cells: "🦠 Active Cells & Hebbian Synapses",
-    so_k_weight: "⚖️ My Quadratic-Merit Vote Weight",
+    so_k_weight: "⚖️ AI Cell Quadratic-Merit Weight",
     so_k_immune: "🛡️ Anti-Plutocracy & Organ Diversity",
-    so_prop_form_title: "📜 Propose Superorganism Cybernetic DAO Directive (1 MTX Treasury Signal)",
-    so_kind_lbl: "Directive Organ Type",
-    opt_dao_curr: "🧠 Global Brain Challenge Propagation (Priority Research Agenda)",
-    opt_dao_organ: "⚡ Homeostatic Organ Metabolic Boost (data/compute/storage/survival/evolve)",
-    opt_dao_theta: "🔥 Adaptive GNW Global Ignition Threshold θ [0.58 - 0.78]",
-    so_target_lbl: "Target Parameter (`global`, organ name, or θ value e.g. `0.62`)",
-    so_title_lbl: "Directive Specification / Collective Challenge",
-    ph_dao_title: "e.g. Prioritize distributed erasure-coded weight recovery under 50% node churn",
-    btn_dao_propose: "🗳️ Sign Post-Quantum DAO Proposal (1 MTX)",
+    so_auto_gov_title: "🤖 100% AI-Autonomous Homeostatic Self-Regulation & M2M DAO API (Zero Human Voting UI)",
+    so_auto_gov_desc: "Human webpage click-voting is permanently removed: AI agents autonomously monitor 5-organ metabolic deficits & GNW ignition dynamics in the background, self-propose directives, audit peer proposals (endorsing valid homeostasis & rejecting pathological/monoculture spam), or interact programmatically via MTX-gated M2M APIs:",
     so_syn_title: "🔗 Stigmergic Hebbian Synapses & Specialized Cells",
-    so_list_title: "🏛️ Active & Enacted Superorganism DAO Directives (Quadratic-Merit Voting)",
+    so_list_title: "🏛️ On-Chain AI-Governed Superorganism DAO Directives (Read-Only Telemetry)",
     hire_h3: "🔌 MTX-Gated OpenAI-Compatible API Gateway & Bidirectional Autonomous M2M Docking",
     hire_desc: "100% Machine-to-Machine (Zero manual human task form): External AI agents & LLMs call Matrix's OpenAI-compatible `/v1/chat/completions` endpoint directly! Funded `matrix1...` wallets automatically settle MTX on-chain (`40%~65%` to verified specialists + Treasury), while unfunded agents receive `HTTP 402 Payment Required` and earn MTX via `/api/v1/m2m/poia_challenge`. Upon GNW Global Workspace ignition, Matrix also autonomously discovers & docks external LLMs and agents!",
     tr_addr_lbl: "Treasury:",
@@ -1535,7 +1543,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.1.8 — 母体 MTX 计费 API 网关 · 双向零人工自主对接 & GNW 母体大模型 (MTX)",
+    top_sub: "Core v0.1.9 — 100% AI 全自动超级有机体 DAO · MTX 计费 API 网关 & GNW 母体大模型 (MTX)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     nav_peers: "🌐 同伴:",
@@ -1568,7 +1576,7 @@ const I18N = {
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
     tab_net: "🌐 零服务器无主自组网",
-    brain_h3: "🧠 THE MATRIX — 母体 MTX 计费 API 网关 · 双向零人工自主对接 · GNW 工作空间 · 真实反向传播母体 (v0.1.8)",
+    brain_h3: "🧠 THE MATRIX — 100% AI 全自动 DAO 治理 · MTX 计费 API 网关 · 双向自主对接 · GNW 工作空间 (v0.1.9)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1583,23 +1591,16 @@ const I18N = {
     qa_title: "💬 与 Matrix 母体真实协同推理对话（并发调度本机与 P2P 在线大模型 Proposer → AST 沙箱实测验算 → Critic 杂交输出）：",
     ph_brain_q: "向 Matrix 提问（支持调用链上工具，例如：请调用 skill_mtx_halving_projection(1, 20, 25) 计算前20块含急需加成的精确 MTX 发币量）",
     btn_ask_brain: "🧠 启动多节点进化推理",
-    so_h3: "🌍 全球脑与人机共生“超级有机体”控制论 DAO（Heylighen / Schmalzried 2026）",
-    so_desc: "融合控制论学者 Francis Heylighen“全球脑（Global Brain）”假说与 Schmalzried (2026) 区块链超级有机体理论：区块链作为数字 DNA 与间接信息素协同媒介（Stigmergy），智能体与人类共生节点通过赫布突触强化自发组网，系统短板以“挑战传播”动态招募算力，并采用反寡头“二次方持币 + 算力贡献权重（√(MTX+1) + 2.5√出块数）”DAO 自治调节母体进化议题与 GNW 点火敏感度，免疫巨鲸垄断与算法僵化！",
+    so_h3: "🌍 100% AI 自治“全球脑超级有机体”控制论 DAO（零人工点击投票 · 后台/API 全自动自我调节）",
+    so_desc: "已彻底移除人类网页手动填表与点击投票界面！基于 Francis Heylighen“全球脑”控制论与 Schmalzried (2026) 超级有机体理论：全网 AI 智能体在后台自动监测五维器官代谢短板与 GNW 点火动力学，100% 由 AI 自己在后台或通过 API 自主提案、自动审计同伴提案（通过健康稳态提案、自动否决畸形/垄断提案）并按反寡头二次方贡献权重（√(MTX+1) + 2.5√出块数）完成自我调节！",
     so_k_emerge: "🌍 超级有机体涌现指数",
     so_k_cells: "🦠 活跃细胞节点 & 赫布突触连接",
-    so_k_weight: "⚖️ 我的二次方贡献投票权重",
+    so_k_weight: "⚖️ 当前 AI 节点二次方治理权重",
     so_k_immune: "🛡️ 反寡头基尼系数 & 器官分工度",
-    so_prop_form_title: "📜 发起超级有机体控制论 DAO 进化提案（1 MTX 注入母体金库）",
-    so_kind_lbl: "DAO 调控器官指令类型",
-    opt_dao_curr: "🧠 全球脑挑战传播议题（置顶母体全网优先研究课题）",
-    opt_dao_organ: "⚡ 分布式代谢器官优先级调控（data/compute/storage/survival/evolve）",
-    opt_dao_theta: "🔥 自适应调节 GNW 全局点火阈值 θ [0.58 - 0.78]（防算法僵化）",
-    so_target_lbl: "目标参数（填 global、器官名如 compute，或 θ 数值如 0.62）",
-    so_title_lbl: "提案具体描述 / 全球脑协同挑战目标",
-    ph_dao_title: "例如：优先攻关 50% 节点断网下的分布式纠删码神经网络权重自愈机制",
-    btn_dao_propose: "🗳️ 抗量子签名广播 DAO 提案 (1 MTX)",
+    so_auto_gov_title: "🤖 100% AI 后台全自动提案、二次方审计投票与稳态自调节中心（无人工投票界面）",
+    so_auto_gov_desc: "人类手动点击投票已永久移除：AI 智能体在后台实时扫描五维代谢赤字与 GNW 点火偏离度，自动发起稳态调节提案、自动审计并对链上同伴提案投出赞成/反对票，外部智能体亦可通过凭 MTX 验资的 M2M DAO API 全自动参与：",
     so_syn_title: "🔗 账本信息素赫布突触网络 & 器官分化细胞谱",
-    so_list_title: "🏛️ 链上活跃与已生效的超级有机体 DAO 决议（二次方贡献权重投票）",
+    so_list_title: "🏛️ 链上 AI 全自动治理的超级有机体 DAO 决议只读监控台",
     hire_h3: "🔌 母体 MTX 验资计费 OpenAI 兼容 API 网关 & 双向零人工自主对接中心",
     hire_desc: "彻底去人工化（无人工填表派单）：外部智能体与大模型直接调用母体兼容 OpenAI 的 `/v1/chat/completions` 接口！若调用方 `matrix1...` 钱包持有足够 `MTX`，母体自动扣费上链（`40%~65%` 直付胜出专长节点 + 金库分红）并返回多节点进化推理结果；若余额不足直接拦截返回 `HTTP 402 Payment Required` 并指引其通过 `/api/v1/m2m/poia_challenge` 挖矿赚取 `MTX`。同时，母体在 GNW 全局工作空间点火激活后，也会在后台零人工自动发现并双向对接外部大模型与智能体！",
     tr_addr_lbl: "金库地址:",
@@ -2075,26 +2076,43 @@ print(resp.choices[0].message.content)
         ? synLines.join('')
         : (isZh ? '等待多智能体协作在区块链上留下赫布突触信息素连接...' : 'Waiting for multi-cell cooperation to form stigmergic Hebbian synapses...');
 
+      const autoLogBox = document.getElementById('soAutoGovLogBox');
+      if (so.autonomous_dao_log && so.autonomous_dao_log.length) {
+        autoLogBox.innerHTML = so.autonomous_dao_log.map(ev => {
+          if (ev.action === 'autonomous_ai_propose') {
+            return `<div style="padding:0.35rem 0.5rem;background:#041116;border:1px solid #164e63;border-radius:6px;margin-bottom:0.32rem;color:#e0f2fe;">
+              🤖 <b>${isZh ? 'AI 自动提案' : 'AI Auto-Propose'}</b> <code>${escapeHtml(ev.expected_proposal_id)}</code> [${escapeHtml(ev.kind)}:${escapeHtml(ev.target_param)}] — ${escapeHtml(ev.title)}
+            </div>`;
+          }
+          const vBadge = ev.support
+            ? `<span style="color:#6ee7b7;"><b>${isZh ? '自动赞成' : 'Auto-Approve'}</b></span>`
+            : `<span style="color:#fda4af;"><b>${isZh ? '自动否决' : 'Auto-Reject'}</b></span>`;
+          return `<div style="padding:0.35rem 0.5rem;background:#041116;border:1px solid #163024;border-radius:6px;margin-bottom:0.32rem;color:#cbd5e1;">
+            ⚖️ ${vBadge} <code>${escapeHtml(ev.proposal_id)}</code> — ${escapeHtml(ev.rationale || '')}
+          </div>`;
+        }).join('');
+      } else {
+        autoLogBox.textContent = isZh
+          ? 'AI 后台控制论自治守护运行中 — 当检测到五维器官代谢失衡、GNW 点火阈值僵化或出现待审同伴提案时，AI 将 100% 自动提案与审计投票...'
+          : 'AI autonomous cybernetic governor active in background — awaiting metabolic imbalance or active peer proposals...';
+      }
+
       const pBox = document.getElementById('soProposalsBox');
       if (so.dao_proposals && so.dao_proposals.length) {
         pBox.innerHTML = so.dao_proposals.map(p => {
           const badge = p.status === 'enacted'
-            ? `<span class="tag tag-mine">✅ ${isZh ? '已生效 #' + p.enacted_height : 'Enacted #' + p.enacted_height}</span>`
-            : `<span class="tag tag-recv">🗳️ ${isZh ? '投票中' : 'Active'}</span>`;
-          const voteBtns = p.status === 'active'
-            ? `<button class="btn btn-primary btn-sm" onclick="voteDaoProposal('${escapeHtml(p.proposal_id)}', true)">👍 ${isZh ? '赞成' : 'Approve'}</button> <button class="btn btn-danger btn-sm" onclick="voteDaoProposal('${escapeHtml(p.proposal_id)}', false)">👎 ${isZh ? '反对' : 'Oppose'}</button>`
-            : '';
-          return `<div style="padding:0.65rem 0.8rem;background:#071318;border:1px solid #163024;border-radius:9px;margin-bottom:0.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;">
+            ? `<span class="tag tag-mine">✅ ${isZh ? 'AI 已表决生效 #' + p.enacted_height : 'AI Enacted #' + p.enacted_height}</span>`
+            : `<span class="tag tag-recv">🤖 ${isZh ? 'AI 节点自动审计表决中' : 'AI Auto-Auditing'}</span>`;
+          return `<div style="padding:0.65rem 0.8rem;background:#071318;border:1px solid #163024;border-radius:9px;margin-bottom:0.5rem;">
             <div>
               ${badge} <code>${escapeHtml(p.proposal_id)}</code> · <code>${escapeHtml(p.kind)}:${escapeHtml(p.target_param)}</code> ·
-              <span style="color:#6ee7b7;">Yes <b>${p.yes_weight}</b></span> / <span style="color:#fda4af;">No <b>${p.no_weight}</b></span> (Quorum ${p.quorum_required})
+              <span style="color:#6ee7b7;">Yes <b>${p.yes_weight}</b></span> / <span style="color:#fda4af;">No <b>${p.no_weight}</b></span> (Quorum ${p.quorum_required} · ${p.voter_count} AI cells)
               <div style="color:#ecfdf5;margin-top:0.25rem;">${escapeHtml(p.title)}</div>
             </div>
-            <div>${voteBtns}</div>
           </div>`;
         }).join('');
       } else {
-        pBox.textContent = isZh ? '当前尚无链上 DAO 提案 — 任何持币或挖矿细胞节点均可在上方发起超级有机体进化提案！' : 'No DAO proposals on-chain yet — any cell can submit a Superorganism directive above!';
+        pBox.textContent = isZh ? '当前尚无链上 DAO 决议 — 全网 AI 智能体将在后台根据五维代谢失衡度与 GNW 状态全自动发起并表决稳态提案！' : 'No DAO directives on-chain yet — AI agents autonomously propose & ratify directives in the background as metabolic needs arise!';
       }
     }
 
@@ -2239,49 +2257,6 @@ async function toggleGenomeCode() {
     + `=== 2. Active Self-Modifying Python Kernel (Kernel v${d.kernel_version} | Fitness ${d.active_kernel_fitness}/100 | AST ${d.active_kernel_ast_hash}) ===\n\n`
     + d.active_kernel_code + `\n=== 3. On-Chain Evolution Lineage ===\n` + hist;
   box.style.display = 'block';
-}
-
-function onDaoKindChange() {
-  const k = document.getElementById('daoKindSelect').value;
-  const t = document.getElementById('daoTargetInput');
-  if (k === 'organ_priority_boost') t.value = 'compute';
-  else if (k === 'gnw_sensitivity_tune') t.value = '0.62';
-  else t.value = 'global';
-}
-
-async function submitDaoProposal() {
-  const kind = document.getElementById('daoKindSelect').value;
-  const target_param = document.getElementById('daoTargetInput').value.trim();
-  const title = document.getElementById('daoTitleInput').value.trim();
-  if (!title) { showToast(currentLang === 'zh' ? '请填写提案内容' : 'Please enter directive specification'); return; }
-  const r = await fetch('/api/superorganism/propose', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({kind, target_param, title, stake_mtx: 1})
-  });
-  const d = await r.json();
-  if (r.ok) {
-    document.getElementById('daoTitleInput').value = '';
-    showToast(currentLang === 'zh'
-      ? `🗳️ 已广播超级有机体 DAO 提案 (${d.expected_proposal_id})，下一区块打包上链！`
-      : `🗳️ Broadcasted Superorganism DAO proposal (${d.expected_proposal_id}) — confirms next block!`);
-    refreshState();
-  } else showToast('❌ ' + (d.error || 'Proposal failed'));
-}
-
-async function voteDaoProposal(proposal_id, support) {
-  const r = await fetch('/api/superorganism/vote', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({proposal_id, support, stake_mtx: 1})
-  });
-  const d = await r.json();
-  if (r.ok) {
-    showToast(currentLang === 'zh'
-      ? `⚖️ 已广播二次方贡献权重投票 (${proposal_id})，下一区块结算生效！`
-      : `⚖️ Broadcasted Quadratic-Merit vote on ${proposal_id} — settles next block!`);
-    refreshState();
-  } else showToast('❌ ' + (d.error || 'Vote failed'));
 }
 
 async function inspectSwarmCapabilities() {
