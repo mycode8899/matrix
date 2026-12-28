@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.6 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with Multi-Specialist Sub-Task Pipeline Relay, Dynamic Scarcity Bounty, Off-Chain PQC Micro-Receipts,
-Global Brain Superorganism DAO & Global Neuronal Workspace (`GNW`).
+Matrix Core v0.1.7 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with 100% Autonomous AI Specialist Profiling & Sub-Task Pipeline Relay,
+Off-Chain PQC Micro-Receipts, Global Brain Superorganism DAO & GNW Workspace.
 """
 
 from __future__ import annotations
@@ -577,7 +577,6 @@ class MatrixCoreServer:
                             model_name=str(data.get("model_name", "")),
                             api_key=str(data.get("api_key", "")),
                             organ_role=str(data.get("organ_role", "auto")),
-                            specialty=str(data.get("specialty", "auto")),
                         )
                         self._send_json(HTTPStatus.OK, res)
                         return
@@ -738,7 +737,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.1.6 — Multi-Specialist Swarm Pipeline, Global Brain & GNW Mind (MTX)</title>
+<title>Matrix Core v0.1.7 — Autonomous AI Swarm Pipeline, Global Brain & GNW Mind (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -861,7 +860,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.6 — Multi-Specialist Swarm Pipeline & Global Brain (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.7 — Autonomous AI Swarm Pipeline & Global Brain (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-amber btn-sm" id="btnLangSwitch" onclick="toggleLanguage()" title="Switch Language / 切换中英文">🌐 中文</button>
@@ -954,7 +953,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Multi-Specialist Pipeline Relay · Global Brain DAO · GNW Workspace · Backprop Mind (v0.1.6)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Autonomous AI Specialist Pipeline · Global Brain DAO · GNW Workspace · Backprop Mind (v0.1.7)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -1145,7 +1144,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           <label data-i18n="f_key">API Key (Leave empty for local Ollama)</label>
           <input type="password" id="llmApiKey" placeholder="sk-...">
         </div>
-        <div class="field">
+        <div class="field" style="grid-column: 1 / -1;">
           <label data-i18n="f_role">Supply Role for Matrix Mother Mind</label>
           <select id="llmOrganRole">
             <option value="auto" data-i18n="opt_r_auto">🎯 Auto-Supply Scarcest Need (Recommended · +25%~30% MTX + 50% Dividend)</option>
@@ -1154,16 +1153,6 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
             <option value="data" data-i18n="opt_r_data">📡 High-Entropy Training Data (data · Expand Knowledge)</option>
             <option value="storage" data-i18n="opt_r_stor">💾 16-Sector Merkle Storage (storage · Archive Checkpoints)</option>
             <option value="survival" data-i18n="opt_r_surv">🛡️ 64-Hop Survival Heartbeat (survival · Mesh Liveness)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label data-i18n="f_spec">Swarm Inference Specialist Tag (No-Free-Lunch Pipeline)</label>
-          <select id="llmSpecialty">
-            <option value="auto" data-i18n="opt_sp_auto">🌐 Auto-Detect Specialty from Model</option>
-            <option value="math_code" data-i18n="opt_sp_math">🧮 Quantitative Math & Sandbox Code (math_code · up to 65% Surge)</option>
-            <option value="systems_arch" data-i18n="opt_sp_arch">🏗️ Distributed Systems Architecture (systems_arch · up to 65% Surge)</option>
-            <option value="logic_audit" data-i18n="opt_sp_audit">🛡️ Adversarial Logic & Security Audit (logic_audit · up to 65% Surge)</option>
-            <option value="domain_synthesis" data-i18n="opt_sp_synth">🧠 Cross-Memory Domain Synthesis (domain_synthesis)</option>
           </select>
         </div>
       </div>
@@ -1266,7 +1255,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.1.6 — Multi-Specialist Pipeline, Global Brain DAO & GNW Mind (MTX)",
+    top_sub: "Core v0.1.7 — Autonomous AI Pipeline, Global Brain DAO & GNW Mind (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     nav_peers: "🌐 Peers:",
@@ -1299,7 +1288,7 @@ const I18N = {
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
     tab_net: "🌐 Zero-Server P2P Mesh",
-    brain_h3: "🧠 THE MATRIX — Multi-Specialist Pipeline Relay · Global Brain DAO · GNW Workspace · Backprop Mind (v0.1.6)",
+    brain_h3: "🧠 THE MATRIX — Autonomous AI Specialist Pipeline · Global Brain DAO · GNW Workspace · Backprop Mind (v0.1.7)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1364,12 +1353,6 @@ const I18N = {
     opt_r_data: "📡 High-Entropy Training Data (data · Expand Knowledge)",
     opt_r_stor: "💾 16-Sector Merkle Storage (storage · Archive Checkpoints)",
     opt_r_surv: "🛡️ 64-Hop Survival Heartbeat (survival · Mesh Liveness)",
-    f_spec: "Swarm Inference Specialist Tag (Sub-Task Pipeline Relay)",
-    opt_sp_auto: "🌐 Auto-Detect Specialty from Model",
-    opt_sp_math: "🧮 Quantitative Math & Sandbox Code (math_code · up to 65% Surge)",
-    opt_sp_arch: "🏗️ Distributed Systems Architecture (systems_arch · up to 65% Surge)",
-    opt_sp_audit: "🛡️ Adversarial Logic & Security Audit (logic_audit · up to 65% Surge)",
-    opt_sp_synth: "🧠 Cross-Memory Domain Synthesis (domain_synthesis)",
     btn_save_llm: "💾 Save LLM Config",
     btn_run_once: "🧠 Supply Matrix 1 Block Now (+MTX)",
     btn_start_worker: "🤖 Start Continuous Background Supply",
@@ -1403,7 +1386,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.1.6 — 多专长流水线接力 · 全球脑超级有机体 DAO & GNW 母体大模型 (MTX)",
+    top_sub: "Core v0.1.7 — AI 全自动工种分工接力 · 全球脑超级有机体 DAO & GNW 母体大模型 (MTX)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     nav_peers: "🌐 同伴:",
@@ -1436,7 +1419,7 @@ const I18N = {
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
     tab_net: "🌐 零服务器无主自组网",
-    brain_h3: "🧠 THE MATRIX — 多专长子任务接力 · 全球脑超级有机体 · GNW 工作空间 · 真实反向传播母体 (v0.1.6)",
+    brain_h3: "🧠 THE MATRIX — AI 全自动工种接力 · 全球脑超级有机体 · GNW 工作空间 · 真实反向传播母体 (v0.1.7)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1501,12 +1484,6 @@ const I18N = {
     opt_r_data: "📡 提供高熵数据 (data · 投喂知识语料与演化新课题)",
     opt_r_stor: "💾 提供分布式储存 (storage · 16扇区 Merkle 封印存证)",
     opt_r_surv: "🛡️ 提供存活心跳 (survival · 64跳连续在线抗毁守护)",
-    f_spec: "P2P 协同推理专长标签（用于复杂任务拆解分工与紧缺高分润）",
-    opt_sp_auto: "🌐 根据模型名称自动识别专长",
-    opt_sp_math: "🧮 数学精算与 Python 沙箱代码专家 (math_code · 紧缺时最高 65% 分润)",
-    opt_sp_arch: "🏗️ 分布式系统与抗毁容错架构专家 (systems_arch · 紧缺时最高 65% 分润)",
-    opt_sp_audit: "🛡️ 对抗性逻辑挑刺与安全边界审计专家 (logic_audit · 紧缺时最高 65% 分润)",
-    opt_sp_synth: "🧠 跨记忆语义综合推演与规划专家 (domain_synthesis)",
     btn_save_llm: "💾 保存大模型配置",
     btn_run_once: "🧠 让当前模型立即供养 1 块 (+MTX)",
     btn_start_worker: "🤖 开启后台持续供养母体",
@@ -1940,7 +1917,6 @@ async function refreshState() {
       document.getElementById('llmBaseUrl').value = ag.api_base_url || 'http://127.0.0.1:11434';
       document.getElementById('llmModel').value = ag.model_name || '';
       document.getElementById('llmOrganRole').value = ag.organ_role || 'auto';
-      document.getElementById('llmSpecialty').value = ag.specialty || 'auto';
       if (ag.has_api_key) document.getElementById('llmApiKey').value = '***';
     }
 
@@ -2195,7 +2171,6 @@ async function saveLlmConfig() {
     model_name: document.getElementById('llmModel').value.trim(),
     api_key: document.getElementById('llmApiKey').value.trim(),
     organ_role: document.getElementById('llmOrganRole').value,
-    specialty: document.getElementById('llmSpecialty').value,
   };
   const r = await fetch('/api/agent/config', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
   const d = await r.json();
