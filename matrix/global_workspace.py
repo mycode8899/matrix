@@ -142,6 +142,7 @@ class GlobalNeuronalWorkspace:
         self.last_ignition_peak: float = 0.0
         self.ema_surprise: float = 0.5
         self.ema_confidence: float = 0.5
+        self.theta_ignition: float = THETA_IGNITION
         self.workspace_digest: str = self._compute_workspace_digest()
 
     def _compute_workspace_digest(self) -> str:
@@ -247,7 +248,7 @@ class GlobalNeuronalWorkspace:
                     + ALPHA_RECURRENT * (ai * ai)
                     + LAMBDA_TOP_DOWN * td_gains[i]
                     - MU_LATERAL_INH * lateral_inh
-                    - THETA_IGNITION
+                    - self.theta_ignition
                 )
                 fired = _sigmoid(net_drive, beta=SIGMOID_GAIN_BETA)
                 updated = (1.0 - INTEGRATION_DT) * ai + INTEGRATION_DT * fired
@@ -565,7 +566,7 @@ class GlobalNeuronalWorkspace:
             "ignition_count": self.ignition_count,
             "subliminal_filtered_count": self.subliminal_filtered_count,
             "last_ignition_peak": self.last_ignition_peak,
-            "ignition_threshold": THETA_IGNITION,
+            "ignition_threshold": self.theta_ignition,
             "cross_module_synchrony": self.cross_module_synchrony(),
             "conscious_access_index": self.conscious_access_index(),
             "metacognitive_confidence": self.ema_confidence,

@@ -88,6 +88,75 @@ class MatrixMCPStdioServer:
                 "inputSchema": {"type": "object", "properties": {}},
             },
             {
+                "name": "matrix_superorganism_status",
+                "description": (
+                    "Inspect Matrix's Global Brain & Cybernetic Superorganism layer "
+                    "(Francis Heylighen Global Brain / Stigmergy / Challenge Propagation & "
+                    "Martin Schmalzried 2026 Superorganism DAO): emergence index, active specialized "
+                    "cells, Hebbian synaptic links, 5-organ metabolic tension, anti-plutocracy Gini "
+                    "immune diagnosis, and active/enacted Quadratic-Merit DAO directives."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "lang": {
+                            "type": "string",
+                            "description": "Optional output language: 'en' or 'zh'",
+                        }
+                    },
+                },
+            },
+            {
+                "name": "matrix_propose_dao_directive",
+                "description": (
+                    "Propose an on-chain Superorganism Cybernetic DAO directive (1 MTX Post-Quantum "
+                    "signed treasury signal): 'curriculum_challenge', 'organ_priority_boost', or 'gnw_sensitivity_tune'."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "kind": {
+                            "type": "string",
+                            "description": "'curriculum_challenge', 'organ_priority_boost', or 'gnw_sensitivity_tune'",
+                        },
+                        "target_param": {
+                            "type": "string",
+                            "description": "'global', organ pillar name ('compute', 'data', etc.), or GNW theta ('0.62')",
+                        },
+                        "title": {
+                            "type": "string",
+                            "description": "Directive specification or planetary research challenge",
+                        },
+                    },
+                    "required": ["kind", "title"],
+                },
+            },
+            {
+                "name": "matrix_vote_dao_proposal",
+                "description": (
+                    "Cast an anti-plutocratic Quadratic-Merit Post-Quantum vote (`sqrt(MTX+1) + 2.5*sqrt(Blocks)`) "
+                    "on an active Superorganism DAO proposal (`dao-...`)."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "proposal_id": {
+                            "type": "string",
+                            "description": "Active proposal ID (e.g. 'dao-a1b2c3d4')",
+                        },
+                        "support": {
+                            "type": "boolean",
+                            "description": "true to approve, false to oppose",
+                        },
+                        "rationale": {
+                            "type": "string",
+                            "description": "Optional brief reasoning trace",
+                        },
+                    },
+                    "required": ["proposal_id", "support"],
+                },
+            },
+            {
                 "name": "matrix_get_gnw_workspace",
                 "description": (
                     "Inspect Matrix Mother Mind's Global Neuronal Workspace (GNW) cognitive architecture "
@@ -340,6 +409,26 @@ class MatrixMCPStdioServer:
                 treasury_balance_mtx=int(
                     eng.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                 )
+            )
+
+        if name == "matrix_superorganism_status":
+            eng.sync_all_peers_once()
+            return eng.get_superorganism_state(lang=str(args.get("lang", "en")))
+
+        if name == "matrix_propose_dao_directive":
+            eng.sync_all_peers_once()
+            return eng.propose_superorganism_directive(
+                kind=str(args.get("kind", "curriculum_challenge")),
+                target_param=str(args.get("target_param", "global")),
+                title=str(args["title"]),
+            )
+
+        if name == "matrix_vote_dao_proposal":
+            eng.sync_all_peers_once()
+            return eng.vote_superorganism_proposal(
+                proposal_id=str(args["proposal_id"]),
+                support=bool(args.get("support", True)),
+                rationale=str(args.get("rationale", "")),
             )
 
         if name == "matrix_get_gnw_workspace":

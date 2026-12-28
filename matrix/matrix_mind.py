@@ -281,10 +281,45 @@ class MatrixMind:
         self.neural_router = OnChainNeuralRouter()
         self.skill_library = OnChainSkillLibrary()
         self.gnw = GlobalNeuronalWorkspace()
+        self.dao_boosted_organ: str = ""
 
     def recommended_scarce_role(self) -> str:
         order = MIND_ROLES
+        min_cnt = min(self.role_counts.get(r, 0) for r in order)
+        if (
+            self.dao_boosted_organ in order
+            and self.role_counts.get(self.dao_boosted_organ, 0) <= min_cnt + 2
+        ):
+            return self.dao_boosted_organ
         return min(order, key=lambda r: (self.role_counts.get(r, 0), order.index(r)))
+
+    def apply_dao_directive(
+        self, directive: dict[str, Any], adaptive_gnw_theta: float = 0.68
+    ) -> None:
+        kind = str(directive.get("kind", "")).strip().lower()
+        t_param = str(directive.get("target_param", "")).strip().lower()
+        title = str(directive.get("title", "")).strip()
+        pid = str(directive.get("proposal_id", "dao"))
+        enacted_h = int(directive.get("enacted_height", 0))
+
+        if kind == "organ_priority_boost" and t_param in MIND_ROLES:
+            self.dao_boosted_organ = t_param
+        elif kind == "gnw_sensitivity_tune":
+            self.gnw.theta_ignition = round(
+                max(0.58, min(0.78, float(adaptive_gnw_theta))), 3
+            )
+        elif title:
+            self.goal_queue.insert(
+                0,
+                {
+                    "goal_id": f"{pid}-h{enacted_h}",
+                    "topic": f"超级有机体 DAO 共识议题 (#{enacted_h})",
+                    "topic_en": f"Superorganism DAO Ratified Challenge (#{enacted_h})",
+                    "question": title,
+                    "question_en": title,
+                },
+            )
+            self.goal_queue = self.goal_queue[:24]
 
     def model_training_loss(self) -> float:
         return self.neural_router.evaluate_empirical_loss()
@@ -748,10 +783,10 @@ class MatrixMind:
         miner_address: str,
         agent_model_id: str,
         contrib_dict: dict[str, Any] | None,
-    ) -> None:
+    ) -> dict[str, Any]:
         self.guardian_nodes.add(miner_address)
         if not contrib_dict:
-            return
+            return {"ignited": False, "prediction_error_surprise": 0.0}
         norm_dict = {
             k: v
             for k, v in contrib_dict.items()
@@ -913,6 +948,7 @@ class MatrixMind:
             ),
             digest_size=32,
         ).hexdigest()
+        return gnw_event
 
     def select_memories_via_active_kernel(
         self, query_text: str, top_k: int = 5
