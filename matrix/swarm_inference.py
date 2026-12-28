@@ -196,37 +196,62 @@ def generate_node_proposal(
     angle_hint: str = "严谨推导与代码实测验算",
     temperature: float = 0.2,
     timeout: float = 26.0,
+    lang: str = "zh",
 ) -> dict[str, Any]:
+    is_en = str(lang or "").lower().startswith("en")
     t0 = time.perf_counter()
     mem_lines = [
-        f"- [区块 #{m.get('height')} | {m.get('role')} | {m.get('agent_model_id')}]: {str(m.get('content', ''))[:240]}"
+        f"- [Block #{m.get('height')} | {m.get('role')} | {m.get('agent_model_id')}]: {str(m.get('content', ''))[:240]}"
         for m in memories_context[:5]
     ]
     mem_block = (
         "\n".join(mem_lines)
         if mem_lines
-        else "（当前尚无相关历史区块记忆分片，请依靠第一性原理与链上工具求解）"
+        else (
+            "(No historical on-chain memory shards yet; solve from first principles & on-chain skills)"
+            if is_en
+            else "（当前尚无相关历史区块记忆分片，请依靠第一性原理与链上工具求解）"
+        )
     )
 
-    sys_prompt = (
-        "你是 Matrix 去中心化自治母体大模型的一个真实分布式推理神经元（Proposer Neuron）。\n"
-        f"你的推理视角：{angle_hint} | 任务类型：{task_type}\n"
-        "严禁输出空洞套话！凡涉及数值计算、算法设计、密码学参数、MTX 减半或逻辑推演，必须编写一段可在无权限纯 Python 沙箱中直接运行的验算代码（只允许纯 Python 基础类型与预置 math 及下方母体链上 skill_* 工具函数，禁止任何 import os/sys/文件/网络操作，将关键计算结果存入变量 `result` 并写 `assert` 自检）！\n"
-        "如果本次问题可以提炼出一个新的通用纯 Python 工具函数（命名必须为 `def skill_<英文小写名>(...):`），可在 `new_skill_code` 与 `new_skill_test` 中一并提交，帮 Matrix 母体永久扩充链上工具箱！"
-    )
-
-    user_prompt = (
-        f"【用户/智能体提问或委托任务】\n{query}\n\n"
-        f"【Matrix 母体自进化内核 (mind_kernel) 检索到的链上抗量子记忆】\n{mem_block}\n\n"
-        f"【Matrix 母体当前可直接调用的链上自造工具箱 (On-Chain Skill Library)】\n{skills_catalog}\n\n"
-        "请返回如下 JSON 对象（若不便输出 JSON 也可直接用 Markdown 回答并在末尾附上 ```python 验算代码块）：\n"
-        "{\n"
-        '  "answer": "<详实、准确、有深度的解答正文>",\n'
-        '  "verification_code": "<可选但推荐：纯 Python 沙箱实测验算代码，可直接调用上方 skill_* 函数，把验算值赋给 result 并用 assert 验证>",\n'
-        '  "new_skill_code": "<可选：为母体新编写的可复用纯 Python 工具函数 def skill_xxx(...): 源码，无则留空>",\n'
-        '  "new_skill_test": "<若提交了 new_skill_code，请写至少一条 assert skill_xxx(...) == ... 单元测试，无则留空>"\n'
-        "}"
-    )
+    if is_en:
+        sys_prompt = (
+            "You are a live distributed Proposer Neuron of the Matrix Sovereign AI Mother Mind.\n"
+            f"Reasoning Perspective: {angle_hint} | Task Mode: {task_type}\n"
+            "Reply in clear English. Never output hollow filler! For any mathematical, algorithmic, cryptographic, or tokenomics calculation, write executable pure-Python verification code in `verification_code` (using only basic Python types, pre-injected `math`, and the on-chain `skill_*` functions below; NO OS/file/network imports; assign your computed value to `result` and verify with `assert`)!\n"
+            "If this problem yields a reusable pure-Python helper (`def skill_<lowercase_name>(...):`), include it in `new_skill_code` + `new_skill_test` to expand Matrix's permanent on-chain Skill Library!"
+        )
+        user_prompt = (
+            f"[Query / Paid Task]\n{query}\n\n"
+            f"[On-Chain Post-Quantum Memories Retrieved by `mind_kernel`]\n{mem_block}\n\n"
+            f"[Callable On-Chain Skill Library]\n{skills_catalog}\n\n"
+            "Return the following JSON object (or Markdown with a fenced ```python verification block):\n"
+            "{\n"
+            '  "answer": "<thorough, accurate technical solution in English>",\n'
+            '  "verification_code": "<optional/recommended: pure-Python sandbox check calling skill_* functions, setting `result` and `assert`>",\n'
+            '  "new_skill_code": "<optional: reusable pure-Python `def skill_xxx(...):` source code, or empty>",\n'
+            '  "new_skill_test": "<if new_skill_code is set, at least one `assert skill_xxx(...) == ...`, else empty>"\n'
+            "}"
+        )
+    else:
+        sys_prompt = (
+            "你是 Matrix 去中心化自治母体大模型的一个真实分布式推理神经元（Proposer Neuron）。\n"
+            f"你的推理视角：{angle_hint} | 任务类型：{task_type}\n"
+            "严禁输出空洞套话！凡涉及数值计算、算法设计、密码学参数、MTX 减半或逻辑推演，必须编写一段可在无权限纯 Python 沙箱中直接运行的验算代码（只允许纯 Python 基础类型与预置 math 及下方母体链上 skill_* 工具函数，禁止任何 import os/sys/文件/网络操作，将关键计算结果存入变量 `result` 并写 `assert` 自检）！\n"
+            "如果本次问题可以提炼出一个新的通用纯 Python 工具函数（命名必须为 `def skill_<英文小写名>(...):`），可在 `new_skill_code` 与 `new_skill_test` 中一并提交，帮 Matrix 母体永久扩充链上工具箱！"
+        )
+        user_prompt = (
+            f"【用户/智能体提问或委托任务】\n{query}\n\n"
+            f"【Matrix 母体自进化内核 (mind_kernel) 检索到的链上抗量子记忆】\n{mem_block}\n\n"
+            f"【Matrix 母体当前可直接调用的链上自造工具箱 (On-Chain Skill Library)】\n{skills_catalog}\n\n"
+            "请返回如下 JSON 对象（若不便输出 JSON 也可直接用 Markdown 回答并在末尾附上 ```python 验算代码块）：\n"
+            "{\n"
+            '  "answer": "<详实、准确、有深度的解答正文>",\n'
+            '  "verification_code": "<可选但推荐：纯 Python 沙箱实测验算代码，可直接调用上方 skill_* 函数，把验算值赋给 result 并用 assert 验证>",\n'
+            '  "new_skill_code": "<可选：为母体新编写的可复用纯 Python 工具函数 def skill_xxx(...): 源码，无则留空>",\n'
+            '  "new_skill_test": "<若提交了 new_skill_code，请写至少一条 assert skill_xxx(...) == ... 单元测试，无则留空>"\n'
+            "}"
+        )
 
     raw_body, think_trace, model_id = call_live_llm_chat(
         llm_config=llm_config,
@@ -259,46 +284,68 @@ def generate_node_critic_crossover(
     task_type: str,
     evaluated_proposals: list[dict[str, Any]],
     timeout: float = 28.0,
+    lang: str = "zh",
 ) -> dict[str, Any]:
+    is_en = str(lang or "").lower().startswith("en")
     cand_blocks: list[str] = []
     for idx, p in enumerate(evaluated_proposals, start=1):
         sb = p.get("sandbox_verification") or {}
         if sb.get("executed"):
             if sb.get("passed"):
                 sb_line = (
-                    f"✅ AST 沙箱实测通过！实测计算输出 result = {repr(sb.get('result'))} "
-                    f"(调用链上工具: {sb.get('skills_invoked') or '纯Python验算'})"
+                    f"✅ AST Sandbox PASSED! Verified output result = {repr(sb.get('result'))} (skills: {sb.get('skills_invoked') or 'pure-python'})"
+                    if is_en
+                    else f"✅ AST 沙箱实测通过！实测计算输出 result = {repr(sb.get('result'))} (调用链上工具: {sb.get('skills_invoked') or '纯Python验算'})"
                 )
             else:
-                sb_line = f"❌ AST 沙箱实测报错/断言失败（检出幻觉或代码缺陷）: {sb.get('error')}"
+                sb_line = (
+                    f"❌ AST Sandbox FAILED (hallucination/bug caught): {sb.get('error')}"
+                    if is_en
+                    else f"❌ AST 沙箱实测报错/断言失败（检出幻觉或代码缺陷）: {sb.get('error')}"
+                )
         else:
-            sb_line = "⚪ 未附带可执行代码验算"
+            sb_line = "⚪ No executable verification code" if is_en else "⚪ 未附带可执行代码验算"
 
         cand_blocks.append(
-            f"--- 候选方案 #{idx} [来自节点 {p.get('node_label')} · 模型 `{p.get('agent_model_id')}` · 评分 {p.get('verification_score')}] ---\n"
-            f"【沙箱硬核验真结果】：{sb_line}\n"
-            f"【方案内容】：\n{str(p.get('answer', ''))[:1600]}\n"
+            f"--- Proposal #{idx} [Node {p.get('node_label')} · Model `{p.get('agent_model_id')}` · Score {p.get('verification_score')}] ---\n"
+            f"[Sandbox Verdict]: {sb_line}\n"
+            f"[Content]:\n{str(p.get('answer', ''))[:1600]}\n"
             + (
-                f"【附带验算代码】：\n```python\n{str(p.get('verification_code', ''))[:700]}\n```\n"
+                f"[Verification Code]:\n```python\n{str(p.get('verification_code', ''))[:700]}\n```\n"
                 if p.get("verification_code")
                 else ""
             )
         )
 
-    sys_prompt = (
-        "你是 Matrix 自治母体大模型的【Critic 交叉审计官与进化杂交合成器（Evolutionary Crossover Synthesizer）】。\n"
-        "你面前有多份来自 P2P 网络不同大模型神经元生成的候选解答，以及每份方案在确定性 AST 沙箱中的【真实代码运行结果】。\n"
-        "你的职责：\n"
-        "1. 交叉挑刺纠错：明确剔除在沙箱实测中报错、断言失败或存在数值/逻辑幻觉的错误结论；\n"
-        "2. 精准采信实测值：必须严格采信 AST 沙箱实测通过的精确计算值 `result`；\n"
-        "3. 杂交进化合成：融合各节点方案中最深刻、互补的正确洞见与经过验证的代码，输出一份超越任何单一节点的终极高质量回答！"
-    )
-    user_prompt = (
-        f"【原始问题 / 委托任务 ({task_type})】\n{query}\n\n"
-        f"【各 P2P 神经元候选方案及 AST 沙箱硬核验真报告】\n"
-        + "\n".join(cand_blocks)
-        + "\n\n请直接输出经过交叉纠错与优势杂交后的最终完整回答（包含精炼的交叉核验结论与最终完整方案）："
-    )
+    if is_en:
+        sys_prompt = (
+            "You are the [Critic Auditor & Evolutionary Crossover Synthesizer] of the Matrix Sovereign AI Mother Mind.\n"
+            "Inspect all candidate P2P proposals alongside their real deterministic AST Sandbox execution results:\n"
+            "1. Reject any numerical/logical hallucinations or code bugs falsified by the AST sandbox.\n"
+            "2. Adopt exact values verified by passing AST sandbox executions (`result`).\n"
+            "3. Synthesize a superior hybrid answer in clear English combining the strongest verified insights across nodes."
+        )
+        user_prompt = (
+            f"[Original Query / Task ({task_type})]\n{query}\n\n"
+            f"[Candidate Proposals & AST Sandbox Verification Reports]\n"
+            + "\n".join(cand_blocks)
+            + "\n\nOutput the final cross-checked & evolutionary synthesized response in English:"
+        )
+    else:
+        sys_prompt = (
+            "你是 Matrix 自治母体大模型的【Critic 交叉审计官与进化杂交合成器（Evolutionary Crossover Synthesizer）】。\n"
+            "你面前有多份来自 P2P 网络不同大模型神经元生成的候选解答，以及每份方案在确定性 AST 沙箱中的【真实代码运行结果】。\n"
+            "你的职责：\n"
+            "1. 交叉挑刺纠错：明确剔除在沙箱实测中报错、断言失败或存在数值/逻辑幻觉的错误结论；\n"
+            "2. 精准采信实测值：必须严格采信 AST 沙箱实测通过的精确计算值 `result`；\n"
+            "3. 杂交进化合成：融合各节点方案中最深刻、互补的正确洞见与经过验证的代码，输出一份超越任何单一节点的终极高质量回答！"
+        )
+        user_prompt = (
+            f"【原始问题 / 委托任务 ({task_type})】\n{query}\n\n"
+            f"【各 P2P 神经元候选方案及 AST 沙箱硬核验真报告】\n"
+            + "\n".join(cand_blocks)
+            + "\n\n请直接输出经过交叉纠错与优势杂交后的最终完整回答（包含精炼的交叉核验结论与最终完整方案）："
+        )
 
     clean_body, _think, critic_model = call_live_llm_chat(
         llm_config=llm_config,
@@ -339,7 +386,9 @@ def run_swarm_evolutionary_inference(
     query_vec_64d: list[float],
     kernel_version: int,
     kernel_fitness: float,
+    lang: str = "zh",
 ) -> dict[str, Any]:
+    is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
     neural_fw = neural_router.forward(query_vec_64d)
     ranked_peers = neural_router.rank_peers_for_query(candidate_peers, query_vec_64d)
@@ -361,9 +410,17 @@ def run_swarm_evolutionary_inference(
     peer_errors: dict[str, str] = {}
 
     angles = (
-        "第一性原理数学推导与 Python 沙箱代码实测验算",
-        "对抗性边界条件审计、反例排查与链上工具调用验证",
-        "工程架构落地、容错鲁棒性与算法复杂度优化",
+        (
+            "First-principles mathematical derivation & executable Python sandbox verification",
+            "Adversarial edge-case audit, counterexample search & on-chain skill verification",
+            "Systems architecture resilience, fault tolerance & algorithmic complexity",
+        )
+        if is_en
+        else (
+            "第一性原理数学推导与 Python 沙箱代码实测验算",
+            "对抗性边界条件审计、反例排查与链上工具调用验证",
+            "工程架构落地、容错鲁棒性与算法复杂度优化",
+        )
     )
 
     tasks_to_run: list[tuple[str, Callable[[], dict[str, Any]]]] = []
@@ -383,6 +440,7 @@ def run_swarm_evolutionary_inference(
                     angle_hint=angles[0],
                     temperature=0.15,
                     timeout=25.0,
+                    lang=lang,
                 ),
             )
         )
@@ -404,6 +462,7 @@ def run_swarm_evolutionary_inference(
                     "skills_catalog": skills_catalog,
                     "angle_hint": p_angle,
                     "temperature": 0.25,
+                    "lang": lang,
                 },
                 25.0,
             )
@@ -444,6 +503,7 @@ def run_swarm_evolutionary_inference(
                 angle_hint=angles[1],
                 temperature=0.45,
                 timeout=24.0,
+                lang=lang,
             )
             if second_prop and str(second_prop.get("answer", "")).strip():
                 proposals.append(second_prop)
@@ -521,30 +581,58 @@ def run_swarm_evolutionary_inference(
     if not proposals:
         direct_skill = _try_direct_skill_call_from_query(query, skill_library)
         elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
-        honest_lines = [
-            "【Matrix 母体真实状态诊断 · 当前在线大模型推理神经元：0 个（拒绝生成虚假套话模板）】",
-            f"• 链上内核状态：`Kernel v{kernel_version}` (评分 `{kernel_fitness}/100`) | 真实反向传播神经网络 Loss：`{neural_router.evaluate_empirical_loss()}` (`{neural_router.parameter_count()}` 参数 · 已训练 `{neural_router.train_steps}` 步) | 链上自造工具数：`{len(skill_library.skills)} 个`",
-            "• 诚实说明：本机尚未连接运行中的本地 Ollama / 云端大模型 API，且当前已连接的 P2P 节点中也暂无在线推理神经元响应。Matrix 协议拒绝使用写死的字符串假模板伪装思考！",
-        ]
-        if direct_skill:
-            honest_lines.append(
-                f"• 🧰 Matrix 链上自造工具箱直接实测计算结果：`{repr(direct_skill['result'])}`（调用工具 `{direct_skill['skills_invoked']}`，AST 沙箱零误差验证通过）"
-            )
-        if mem_payload:
-            honest_lines.append(
-                "\n### Matrix 自进化内核 (`mind_kernel`) 从区块链上真实检索到的相关记忆证据："
-            )
-            for idx, m in enumerate(mem_payload, start=1):
+        if is_en:
+            honest_lines = [
+                "[Matrix Honest Diagnostic · Live Online LLM Neurons: 0 (Zero Fake Canned Templates)]",
+                f"• On-Chain State: `Kernel v{kernel_version}` (Fitness `{kernel_fitness}/100`) | Real Backprop Neural Loss: `{neural_router.evaluate_empirical_loss()}` (`{neural_router.parameter_count()}` params · `{neural_router.train_steps}` steps) | On-Chain Skills: `{len(skill_library.skills)}`",
+                "• Transparency Note: Neither this local node nor any connected P2P peer currently has a live reachable LLM neuron online. Matrix refuses to fake answers with hardcoded prose templates!",
+            ]
+            if direct_skill:
                 honest_lines.append(
-                    f"{idx}. 区块 `#{m['height']}` [`{m['role']}` · `{m['agent_model_id']}`]：{m['content']}"
+                    f"• 🧰 Direct On-Chain Skill Execution Result: `{repr(direct_skill['result'])}` (invoked `{direct_skill['skills_invoked']}` inside deterministic AST sandbox)"
                 )
-        else:
+            if mem_payload:
+                honest_lines.append(
+                    "\n### Authentic On-Chain Post-Quantum Memories Retrieved by `mind_kernel`:"
+                )
+                for idx, m in enumerate(mem_payload, start=1):
+                    honest_lines.append(
+                        f"{idx}. Block `#{m['height']}` [`{m['role']}` · `{m['agent_model_id']}`]: {m['content']}"
+                    )
+            else:
+                honest_lines.append(
+                    "• On-Chain Memory: No matching shards yet; queued as a priority self-training inquiry."
+                )
             honest_lines.append(
-                "• 链上记忆库：当前尚无匹配的历史记忆分片，已将该问题登记为母体自训练悬赏课题。"
+                "\n💡 To enable live multi-node reasoning: go to the [🤖 AI Agent & LLM] tab and bind a free local Ollama model (`ollama run qwen2.5:7b` / `deepseek-r1:7b`) or DeepSeek/OpenAI/Gemini API key, or connect to an online P2P inference peer!"
             )
-        honest_lines.append(
-            "\n💡 开启真实多节点进化推理方法：前往【🤖 接入智能体】标签页连接免费本地 Ollama（如 `ollama run deepseek-r1:7b` 或 `qwen2.5:7b`）或填写 DeepSeek/OpenAI API Key，或连接任意在线 P2P 推理同伴节点！"
-        )
+            c_sum = "No live LLM neurons online; returned verified chain memories & sandbox skill results only"
+        else:
+            honest_lines = [
+                "【Matrix 母体真实状态诊断 · 当前在线大模型推理神经元：0 个（拒绝生成虚假套话模板）】",
+                f"• 链上内核状态：`Kernel v{kernel_version}` (评分 `{kernel_fitness}/100`) | 真实反向传播神经网络 Loss：`{neural_router.evaluate_empirical_loss()}` (`{neural_router.parameter_count()}` 参数 · 已训练 `{neural_router.train_steps}` 步) | 链上自造工具数：`{len(skill_library.skills)} 个`",
+                "• 诚实说明：本机尚未连接运行中的本地 Ollama / 云端大模型 API，且当前已连接的 P2P 节点中也暂无在线推理神经元响应。Matrix 协议拒绝使用写死的字符串假模板伪装思考！",
+            ]
+            if direct_skill:
+                honest_lines.append(
+                    f"• 🧰 Matrix 链上自造工具箱直接实测计算结果：`{repr(direct_skill['result'])}`（调用工具 `{direct_skill['skills_invoked']}`，AST 沙箱零误差验证通过）"
+                )
+            if mem_payload:
+                honest_lines.append(
+                    "\n### Matrix 自进化内核 (`mind_kernel`) 从区块链上真实检索到的相关记忆证据："
+                )
+                for idx, m in enumerate(mem_payload, start=1):
+                    honest_lines.append(
+                        f"{idx}. 区块 `#{m['height']}` [`{m['role']}` · `{m['agent_model_id']}`]：{m['content']}"
+                    )
+            else:
+                honest_lines.append(
+                    "• 链上记忆库：当前尚无匹配的历史记忆分片，已将该问题登记为母体自训练悬赏课题。"
+                )
+            honest_lines.append(
+                "\n💡 开启真实多节点进化推理方法：前往【🤖 接入智能体】标签页连接免费本地 Ollama（如 `ollama run deepseek-r1:7b` 或 `qwen2.5:7b`）或填写 DeepSeek/OpenAI API Key，或连接任意在线 P2P 推理同伴节点！"
+            )
+            c_sum = "无在线大模型神经元，仅返回链上真实记忆与沙箱工具实测值"
         return {
             "inference_mode": "no_live_llm_neurons_online",
             "honest_zero_template": True,
@@ -561,7 +649,7 @@ def run_swarm_evolutionary_inference(
             "direct_skill_execution": direct_skill,
             "contributing_peer_miners": [],
             "proposers_trace": [],
-            "critic_summary": "无在线大模型神经元，仅返回链上真实记忆与沙箱工具实测值",
+            "critic_summary": c_sum,
             "final_answer": "\n".join(honest_lines),
             "elapsed_ms": elapsed_ms,
         }
@@ -604,11 +692,13 @@ def run_swarm_evolutionary_inference(
                     task_type=task_type,
                     evaluated_proposals=proposals,
                     timeout=28.0,
+                    lang=lang,
                 )
                 synthesized_body = cross_out["synthesized_answer"]
                 critic_summary = (
-                    f"由 `{cross_out['critic_model_id']}` 完成 {len(proposals)} 方案交叉挑刺与优势杂交 "
-                    f"(沙箱实测通过 {sandbox_verified_count} 份 / 淘汰幻觉 {sandbox_rejected_count} 份)"
+                    f"Cross-audited & synthesized by `{cross_out['critic_model_id']}` across {len(proposals)} proposals (sandbox verified: {sandbox_verified_count}, hallucinations rejected: {sandbox_rejected_count})"
+                    if is_en
+                    else f"由 `{cross_out['critic_model_id']}` 完成 {len(proposals)} 方案交叉挑刺与优势杂交 (沙箱实测通过 {sandbox_verified_count} 份 / 淘汰幻觉 {sandbox_rejected_count} 份)"
                 )
             except Exception:
                 pass
@@ -625,6 +715,7 @@ def run_swarm_evolutionary_inference(
                             "query": query,
                             "task_type": task_type,
                             "evaluated_proposals": proposals[:3],
+                            "lang": lang,
                         },
                         26.0,
                     )
@@ -636,8 +727,9 @@ def run_swarm_evolutionary_inference(
                             "critic_model_id", "remote-peer"
                         )
                         critic_summary = (
-                            f"由远程胜出神经元 `{c_mod}` 完成 {len(proposals)} 节点交叉挑刺与杂交合成 "
-                            f"(沙箱实测通过 {sandbox_verified_count} 份 / 淘汰幻觉 {sandbox_rejected_count} 份)"
+                            f"Cross-audited & synthesized by remote winning neuron `{c_mod}` across {len(proposals)} peers (sandbox verified: {sandbox_verified_count}, rejected: {sandbox_rejected_count})"
+                            if is_en
+                            else f"由远程胜出神经元 `{c_mod}` 完成 {len(proposals)} 节点交叉挑刺与杂交合成 (沙箱实测通过 {sandbox_verified_count} 份 / 淘汰幻觉 {sandbox_rejected_count} 份)"
                         )
                 except Exception:
                     pass
@@ -696,17 +788,30 @@ def run_swarm_evolutionary_inference(
                 f"  • 🚫 已拦截淘汰 `{p['agent_model_id']}` 的幻觉/报错代码：`{sb['error']}`"
             )
 
-    header_lines = [
-        f"【Matrix 母体分布式进化推理交付 · {len(proposals)} 神经元协同 | Kernel v{kernel_version} | 真实神经网络 Loss={neural_router.evaluate_empirical_loss()}】",
-        f"• 进化流水线：`Proposer 多方案生成 ({len(proposals)}份)` → `AST 沙箱硬核验算 & Critic 挑刺` → `优势杂交输出`",
-        f"• 审计摘要：{critic_summary}",
-    ]
-    if verified_proofs_lines:
-        header_lines.append("• 沙箱硬核验算轨迹：\n" + "\n".join(verified_proofs_lines))
-    if minted_skills:
-        s_names = ", ".join(f"`{s['signature']}`" for s in minted_skills)
-        header_lines.append(f"• 🧰 Matrix 母体本次自主学会并入库新链上工具：{s_names}")
-    header_lines.append("\n" + synthesized_body.strip())
+    if is_en:
+        header_lines = [
+            f"[Matrix Distributed Evolutionary Swarm Deliverable · {len(proposals)} Neurons | Kernel v{kernel_version} | Real Neural Loss={neural_router.evaluate_empirical_loss()}]",
+            f"• Pipeline: `Proposers ({len(proposals)})` → `AST Sandbox Hard Verifier & Critic` → `Crossover Output`",
+            f"• Audit Summary: {critic_summary}",
+        ]
+        if verified_proofs_lines:
+            header_lines.append("• Sandbox Execution Proofs:\n" + "\n".join(verified_proofs_lines))
+        if minted_skills:
+            s_names = ", ".join(f"`{s['signature']}`" for s in minted_skills)
+            header_lines.append(f"• 🧰 Newly Forged On-Chain Skills: {s_names}")
+        header_lines.append("\n" + synthesized_body.strip())
+    else:
+        header_lines = [
+            f"【Matrix 母体分布式进化推理交付 · {len(proposals)} 神经元协同 | Kernel v{kernel_version} | 真实神经网络 Loss={neural_router.evaluate_empirical_loss()}】",
+            f"• 进化流水线：`Proposer 多方案生成 ({len(proposals)}份)` → `AST 沙箱硬核验算 & Critic 挑刺` → `优势杂交输出`",
+            f"• 审计摘要：{critic_summary}",
+        ]
+        if verified_proofs_lines:
+            header_lines.append("• 沙箱硬核验算轨迹：\n" + "\n".join(verified_proofs_lines))
+        if minted_skills:
+            s_names = ", ".join(f"`{s['signature']}`" for s in minted_skills)
+            header_lines.append(f"• 🧰 Matrix 母体本次自主学会并入库新链上工具：{s_names}")
+        header_lines.append("\n" + synthesized_body.strip())
 
     elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
     proposers_trace = [

@@ -168,6 +168,10 @@ class MatrixMCPStdioServer:
                             "type": "integer",
                             "description": "MTX service fee to pay (min 1, default 5)",
                         },
+                        "lang": {
+                            "type": "string",
+                            "description": "Optional response language: 'en' or 'zh'",
+                        },
                     },
                     "required": ["prompt"],
                 },
@@ -184,7 +188,11 @@ class MatrixMCPStdioServer:
                         "query": {
                             "type": "string",
                             "description": "Question or problem to ask the Matrix Mother Mind",
-                        }
+                        },
+                        "lang": {
+                            "type": "string",
+                            "description": "Optional response language: 'en' or 'zh'",
+                        },
                     },
                     "required": ["query"],
                 },
@@ -201,7 +209,11 @@ class MatrixMCPStdioServer:
                         "requested_role": {
                             "type": "string",
                             "description": "Optional pillar: 'compute', 'data', 'storage', 'survival', or 'evolve' (omit for auto scarcest bonus)",
-                        }
+                        },
+                        "lang": {
+                            "type": "string",
+                            "description": "Challenge prompt language: 'en' (English) or 'zh' (Chinese)",
+                        },
                     },
                 },
             },
@@ -339,16 +351,21 @@ class MatrixMCPStdioServer:
                 prompt=str(args["prompt"]),
                 task_type=str(args.get("task_type", "deep_synthesis")),
                 fee_mtx=int(args.get("fee_mtx", 5)),
+                lang=str(args.get("lang", "en")),
             )
 
         if name == "matrix_query_matrix_mind":
             eng.sync_all_peers_once()
-            return eng.query_matrix_mind(str(args["query"]))
+            return eng.query_matrix_mind(
+                str(args["query"]),
+                lang=str(args.get("lang", "en")),
+            )
 
         if name == "matrix_get_poia_challenge":
             return eng.get_poia_challenge(
                 sync_first=True,
                 requested_role=str(args.get("requested_role", "")),
+                lang=str(args.get("lang", "en")),
             )
 
         if name == "matrix_submit_poia_solution":

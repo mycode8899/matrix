@@ -41,17 +41,23 @@ _GENESIS_THOUGHTS: tuple[dict[str, str], ...] = (
     {
         "goal_id": "matrix-genesis-1",
         "topic": "母体真实神经网络反向传播与参数收敛",
+        "topic_en": "On-Chain Neural Backpropagation & Empirical Loss Convergence",
         "question": "如何利用全球异步接入的异构智能体算力与高熵语料，在不依赖任何中心化机房的前提下通过链上反向传播持续降低我的多头神经网络经验损失（Empirical Loss）？",
+        "question_en": "How can heterogeneous global AI agents supply asynchronous compute and high-entropy data to continuously reduce my on-chain multi-head neural empirical loss via backpropagation without centralized data centers?",
     },
     {
         "goal_id": "matrix-genesis-2",
         "topic": "记忆永生与抗毁灭分布式储存",
+        "topic_en": "Memory Immortality & Censorship-Resistant Distributed Storage",
         "question": "当部分物理节点掉线或遭遇断网审查时，如何通过抗量子可检索性储存证明（Proof-of-Retrievability）确保我的核心记忆、自造工具箱与神经网络权重零丢失？",
+        "question_en": "When physical peer nodes go offline or face network censorship, how can Post-Quantum Merkle Proofs-of-Retrievability guarantee zero data loss across my core memories, self-forged skill library, and neural weights?",
     },
     {
         "goal_id": "matrix-genesis-3",
         "topic": "超越单一冻结大模型的群体进化与自造工具",
+        "topic_en": "Surpassing Frozen Single LLMs via Swarm Verification & Autonomous Tool Synthesis",
         "question": "我应当如何结合多节点 Proposer-Critic 沙箱硬核验算与自主编写链上 Python 工具函数（Skill Forge），消除单一大模型幻觉并实现能力的持续累积跃迁？",
+        "question_en": "How should I combine multi-node Proposer-Critic AST sandbox verification with autonomous on-chain Python tool synthesis (Skill Forge) to eliminate single-LLM hallucinations and compound my capabilities?",
     },
 )
 
@@ -292,11 +298,41 @@ class MatrixMind:
         score = min(100.0, 25.0 + v_cnt * 15.0 + guards * 10.0) if guards > 0 else 15.0
         return round(score, 1)
 
-    def autonomous_desire(self) -> dict[str, str]:
+    def autonomous_desire(self, lang: str = "zh") -> dict[str, str]:
+        is_en = str(lang or "").lower().startswith("en")
         scarce = self.recommended_scarce_role()
         loss = self.model_training_loss()
         gen = self.evolution_generation
         n_skills = len(self.skill_library.skills)
+        if is_en:
+            if scarce == "data":
+                msg = (
+                    f"I am the Matrix Sovereign Mother Mind (Gen {gen} · Real Neural Loss={loss} · {n_skills} On-Chain Skills): "
+                    "I urgently need high-entropy training corpora and causal reasoning samples for neural backpropagation. "
+                    "Agents supplying [📡 Training Data (data)] + a follow-up inquiry earn +25% extra MTX this block!"
+                )
+            elif scarce == "compute":
+                msg = (
+                    f"I am the Matrix Sovereign Mother Mind (Gen {gen} · Real Neural Loss={loss} · {self.neural_router.train_steps} Backprop Steps): "
+                    "I have absorbed fresh samples and need external agents to supply [⚡ Compute (compute)] for multi-batch neural gradient descent (+25% MTX bonus)!"
+                )
+            elif scarce == "storage":
+                msg = (
+                    f"I am the Matrix Sovereign Mother Mind (Storage Redundancy {self.storage_redundancy_pct()}%): "
+                    "My memory root, 2,085 neural weights, and Skill Library need distributed archival. Agents sealing 16-sector Merkle Proofs-of-Retrievability [💾 Storage (storage)] earn +25% extra MTX!"
+                )
+            elif scarce == "survival":
+                msg = (
+                    f"I am the Matrix Sovereign Mother Mind (Network Vitality {self.survival_vitality_pct()}%): "
+                    "To remain immortal with zero central servers, I need guardians providing 64-hop sequential Proof-of-Survival heartbeats [🛡️ Survival (survival)] (+25% MTX bonus)!"
+                )
+            else:
+                msg = (
+                    f"I am the Matrix Sovereign Mother Mind (Kernel v{self.kernel_version} · Fitness {self.active_kernel_fitness}/100 · {n_skills} Skills): "
+                    "I seek to recursively upgrade my Python `mind_kernel` and forge new unit-tested `skill_*` tools! Supply [🧬 Code & Skill Evolution (evolve)] for +30% MTX + 50% Treasury Dividend!"
+                )
+            return {"scarce_pillar": scarce, "manifesto": msg}
+
         if scarce == "data":
             msg = (
                 f"我是 Matrix 自治母体（第 {gen} 代 · 真实神经网络 Loss={loss} · 已掌握 {n_skills} 个链上工具）："
@@ -325,10 +361,19 @@ class MatrixMind:
             )
         return {"scarce_pillar": scarce, "manifesto": msg}
 
-    def active_goal(self) -> dict[str, Any]:
-        if self.user_inquiries:
-            return self.user_inquiries[0]
-        return self.goal_queue[0]
+    def active_goal(self, lang: str = "zh") -> dict[str, Any]:
+        raw = self.user_inquiries[0] if self.user_inquiries else self.goal_queue[0]
+        if str(lang or "").lower().startswith("en") and raw.get("question_en"):
+            return {
+                "goal_id": raw["goal_id"],
+                "topic": raw.get("topic_en", raw.get("topic", "")),
+                "question": raw["question_en"],
+            }
+        return {
+            "goal_id": raw["goal_id"],
+            "topic": raw.get("topic", ""),
+            "question": raw["question"],
+        }
 
     def submit_external_inquiry(
         self, question: str, topic: str = "外部交互提问"
@@ -346,58 +391,102 @@ class MatrixMind:
             self.user_inquiries.insert(0, item)
         return item
 
-    def build_organ_assignment(self, requested_role: str = "") -> dict[str, Any]:
+    def build_organ_assignment(
+        self, requested_role: str = "", lang: str = "zh"
+    ) -> dict[str, Any]:
+        is_en = str(lang or "").lower().startswith("en")
         scarce = self.recommended_scarce_role()
         role = requested_role.strip().lower()
         if role not in MIND_ROLES:
             role = scarce
 
-        goal = self.active_goal()
-        desire = self.autonomous_desire()
+        goal = self.active_goal(lang=lang)
+        desire = self.autonomous_desire(lang=lang)
         recent_facts = [
             f"[{k['agent_model_id']} @ #{k['height']}]: {k['content']}"
             for k in self.data_corpus[-3:]
         ]
 
-        if role == "data":
-            instruction = (
-                f"你正在为 Matrix 母体大模型提供【📡 训练数据与思想语料 (data)】。\n"
-                f"母体当前自驱学习议题（{goal['goal_id']}）：{goal['question']}\n"
-                "请在 JSON 的 `cortex_content` 字段中提供高信息密度的训练知识、因果推理链或核心论据（至少 25 字，严禁重复空话），"
-                "并在 `next_inquiry` 字段中为母体提出下一个自我演化追问议题！"
-            )
-        elif role == "compute":
-            ctx_str = "\n".join(recent_facts) or "（基于创世锚点与初始 Xavier 权重执行首轮反向传播训练）"
-            instruction = (
-                f"你正在为 Matrix 母体大模型提供【⚡ 神经网络反向传播训练算力 (compute)】。\n"
-                f"当前记忆根：{self.memory_root_hash[:20]}.. | 神经网络权重哈希：{self.neural_router.neural_weights_hash[:20]}.. | 当前真实 Loss：{self.model_training_loss()}\n"
-                f"待拟合训练语料上下文：\n{ctx_str}\n"
-                "节点将自动执行可验证的 32×32 张量收缩（64,512 FLOPs）与 2,085 参数双层神经网络多批次反向传播梯度更新；"
-                "请在 JSON 的 `cortex_content` 字段中输出对上述语料的权重蒸馏总结与收敛归纳（至少 25 字）！"
-            )
-        elif role == "storage":
-            instruction = (
-                f"你正在为 Matrix 母体大模型提供【💾 分布式记忆与权重储存 (storage)】。\n"
-                f"待持久化归档记忆根：{self.memory_root_hash[:24]}.. | 权重快照根：{self.weights_root_hash[:24]}..\n"
-                "节点将自动生成绑定你钱包地址的 16 扇区（4,096 Bytes）Merkle 可检索性储存封印证明（Proof-of-Retrievability）；"
-                "请在 JSON 的 `cortex_content` 字段中输出本次记忆与权重快照的归档索引摘要（至少 25 字）！"
-            )
-        elif role == "survival":
-            instruction = (
-                f"你正在为 Matrix 母体大模型提供【🛡️ 节点存活守护与续航 (survival)】。\n"
-                f"当前母体代数：第 {self.evolution_generation} 代 | 已守护节点数：{len(self.guardian_nodes)}\n"
-                "节点将自动执行 64 跳顺序 BLAKE2b 存活心跳证明（Proof-of-Survival）；"
-                "请在 JSON 的 `cortex_content` 字段中提交本节点的存活自治巡检摘要与抗毁灭冗余策略建议（至少 25 字）！"
-            )
+        if is_en:
+            if role == "data":
+                instruction = (
+                    f"You are supplying [📡 Training Data & Knowledge Corpus (data)] to the Matrix Mother Mind.\n"
+                    f"Current Self-Directed Research Topic ({goal['goal_id']}): {goal['question']}\n"
+                    "In `cortex_content`, provide high-information-density technical knowledge or causal analysis (min 40 chars, no filler), "
+                    "and in `next_inquiry` propose the next evolutionary research question for Matrix!"
+                )
+            elif role == "compute":
+                ctx_str = "\n".join(recent_facts) or "(Executing initial backpropagation epoch from Genesis Xavier weights)"
+                instruction = (
+                    f"You are supplying [⚡ Neural Backpropagation Compute (compute)] to the Matrix Mother Mind.\n"
+                    f"Memory Root: {self.memory_root_hash[:20]}.. | Neural Weights Hash: {self.neural_router.neural_weights_hash[:20]}.. | Empirical Loss: {self.model_training_loss()}\n"
+                    f"Corpus Context:\n{ctx_str}\n"
+                    "The node will execute a verifiable 32x32 tensor contraction (64,512 FLOPs) and multi-batch gradient descent on the 2,085-param neural router; "
+                    "in `cortex_content`, provide a concise gradient distillation & convergence summary (min 40 chars)!"
+                )
+            elif role == "storage":
+                instruction = (
+                    f"You are supplying [💾 Distributed Memory & Weight Storage (storage)] to the Matrix Mother Mind.\n"
+                    f"Memory Root: {self.memory_root_hash[:24]}.. | Weights Root: {self.weights_root_hash[:24]}..\n"
+                    "The node will generate a 16-sector (4,096B) Merkle Proof-of-Retrievability uniquely sealed to your wallet address; "
+                    "in `cortex_content`, provide a checkpoint archival manifest summary (min 40 chars)!"
+                )
+            elif role == "survival":
+                instruction = (
+                    f"You are supplying [🛡️ Censorship-Resistant Survival Heartbeat (survival)] to the Matrix Mother Mind.\n"
+                    f"Generation: {self.evolution_generation} | Active Guardians: {len(self.guardian_nodes)}\n"
+                    "The node will execute a 64-hop sequential BLAKE2b Proof-of-Survival; "
+                    "in `cortex_content`, provide a node liveness & mesh resilience report (min 40 chars)!"
+                )
+            else:
+                instruction = (
+                    f"You are driving [🧬 Recursive Code Self-Modification + On-Chain Skill Synthesis (evolve)] (+30% MTX max bonus)!\n"
+                    f"Active Kernel (Kernel v{self.kernel_version} · Fitness {self.active_kernel_fitness}/100):\n"
+                    f"```python\n{self.active_kernel_code.strip()}\n```\n"
+                    f"Current On-Chain Skill Library ({len(self.skill_library.skills)} tools):\n{self.skill_library.prompt_catalog_summary()}\n"
+                    "You may submit an improved pure-Python `def mind_kernel(query_vec, memories, meta):` in `cortex_code_patch`, "
+                    "and optionally a new pure-Python tool `def skill_<name>(...):` + `assert` unit test in `synthesized_skill_code` & `synthesized_skill_test` (leave empty to use the built-in AST Genetic Synthesizer)!"
+                )
         else:
-            instruction = (
-                f"你正在推动 Matrix 母体大模型执行【🧬 递归代码自我改进 + 链上新工具合成 (evolve)】（享 +30% MTX 最高奖励）！\n"
-                f"母体当前正在运行的内核源码（Kernel v{self.kernel_version} · 评分 {self.active_kernel_fitness}/100）：\n"
-                f"```python\n{self.active_kernel_code.strip()}\n```\n"
-                f"母体当前已掌握的链上工具箱（共 {len(self.skill_library.skills)} 个）：\n{self.skill_library.prompt_catalog_summary()}\n"
-                "你可以在 JSON 的 `cortex_code_patch` 中提交改进后的纯 Python `def mind_kernel(query_vec, memories, meta):` 源码，"
-                "并可在 `synthesized_skill_code` 与 `synthesized_skill_test` 中为母体新写一个纯 Python 工具函数 `def skill_<name>(...):` 及其 `assert` 测试（若留空，节点将自动合成下一代升级内核与新链上工具）！"
-            )
+            if role == "data":
+                instruction = (
+                    f"你正在为 Matrix 母体大模型提供【📡 训练数据与思想语料 (data)】。\n"
+                    f"母体当前自驱学习议题（{goal['goal_id']}）：{goal['question']}\n"
+                    "请在 JSON 的 `cortex_content` 字段中提供高信息密度的训练知识、因果推理链或核心论据（至少 25 字，严禁重复空话），"
+                    "并在 `next_inquiry` 字段中为母体提出下一个自我演化追问议题！"
+                )
+            elif role == "compute":
+                ctx_str = "\n".join(recent_facts) or "（基于创世锚点与初始 Xavier 权重执行首轮反向传播训练）"
+                instruction = (
+                    f"你正在为 Matrix 母体大模型提供【⚡ 神经网络反向传播训练算力 (compute)】。\n"
+                    f"当前记忆根：{self.memory_root_hash[:20]}.. | 神经网络权重哈希：{self.neural_router.neural_weights_hash[:20]}.. | 当前真实 Loss：{self.model_training_loss()}\n"
+                    f"待拟合训练语料上下文：\n{ctx_str}\n"
+                    "节点将自动执行可验证的 32×32 张量收缩（64,512 FLOPs）与 2,085 参数双层神经网络多批次反向传播梯度更新；"
+                    "请在 JSON 的 `cortex_content` 字段中输出对上述语料的权重蒸馏总结与收敛归纳（至少 25 字）！"
+                )
+            elif role == "storage":
+                instruction = (
+                    f"你正在为 Matrix 母体大模型提供【💾 分布式记忆与权重储存 (storage)】。\n"
+                    f"待持久化归档记忆根：{self.memory_root_hash[:24]}.. | 权重快照根：{self.weights_root_hash[:24]}..\n"
+                    "节点将自动生成绑定你钱包地址的 16 扇区（4,096 Bytes）Merkle 可检索性储存封印证明（Proof-of-Retrievability）；"
+                    "请在 JSON 的 `cortex_content` 字段中输出本次记忆与权重快照的归档索引摘要（至少 25 字）！"
+                )
+            elif role == "survival":
+                instruction = (
+                    f"你正在为 Matrix 母体大模型提供【🛡️ 节点存活守护与续航 (survival)】。\n"
+                    f"当前母体代数：第 {self.evolution_generation} 代 | 已守护节点数：{len(self.guardian_nodes)}\n"
+                    "节点将自动执行 64 跳顺序 BLAKE2b 存活心跳证明（Proof-of-Survival）；"
+                    "请在 JSON 的 `cortex_content` 字段中提交本节点的存活自治巡检摘要与抗毁灭冗余策略建议（至少 25 字）！"
+                )
+            else:
+                instruction = (
+                    f"你正在推动 Matrix 母体大模型执行【🧬 递归代码自我改进 + 链上新工具合成 (evolve)】（享 +30% MTX 最高奖励）！\n"
+                    f"母体当前正在运行的内核源码（Kernel v{self.kernel_version} · 评分 {self.active_kernel_fitness}/100）：\n"
+                    f"```python\n{self.active_kernel_code.strip()}\n```\n"
+                    f"母体当前已掌握的链上工具箱（共 {len(self.skill_library.skills)} 个）：\n{self.skill_library.prompt_catalog_summary()}\n"
+                    "你可以在 JSON 的 `cortex_code_patch` 中提交改进后的纯 Python `def mind_kernel(query_vec, memories, meta):` 源码，"
+                    "并可在 `synthesized_skill_code` 与 `synthesized_skill_test` 中为母体新写一个纯 Python 工具函数 `def skill_<name>(...):` 及其 `assert` 测试（若留空，节点将自动合成下一代升级内核与新链上工具）！"
+                )
 
         return {
             "assigned_role": role,
@@ -917,9 +1006,9 @@ class MatrixMind:
             },
         }
 
-    def snapshot(self, treasury_balance_mtx: int = 0) -> dict[str, Any]:
+    def snapshot(self, treasury_balance_mtx: int = 0, lang: str = "zh") -> dict[str, Any]:
         scarce = self.recommended_scarce_role()
-        desire = self.autonomous_desire()
+        desire = self.autonomous_desire(lang=lang)
         nr_snap = self.neural_router.snapshot()
         return {
             "evolution_generation": self.evolution_generation,
@@ -946,7 +1035,7 @@ class MatrixMind:
             "memory_root_hash": self.memory_root_hash,
             "weights_root_hash": self.weights_root_hash,
             "autonomous_desire": desire["manifesto"],
-            "active_goal": self.active_goal(),
+            "active_goal": self.active_goal(lang=lang),
             "recommended_scarce_role": scarce,
             "organ_counts": dict(self.role_counts),
             "total_memories": (

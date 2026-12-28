@@ -1,17 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.1.1 (`MTX`).
-
-Usage:
-  python3 matrix-core-v0.1.1.pyz             # Launch Matrix Mind Console & MTX Wallet
-  python3 -m matrix.cli core                 # Launch Matrix Mind Console & MTX Wallet
-  python3 -m matrix.cli mcp                  # Start Sovereign MCP Server for AI Agents
-  python3 -m matrix.cli mind-skills          # Inspect Matrix Mother Mind's On-Chain Skill Library
-  python3 -m matrix.cli mind-genome          # Inspect Self-Evolving Kernel & Neural Router
-  python3 -m matrix.cli hire-mind            # Pay MTX to hire the Matrix Mother Mind
-  python3 -m matrix.cli brain-query          # Converse with Matrix via P2P Swarm Reasoning
-  python3 -m matrix.cli challenge            # Print live 3-Stage PoIA Challenge JSON
-  python3 -m matrix.cli submit-poia ...      # Submit AI reasoning proof to mint MTX
-  python3 -m matrix.cli ai-mine              # Invoke bound real LLM (Ollama / API) to mint 1 block
+Command-Line Entrypoint for Matrix Core v0.1.2 (`MTX`).
 """
 
 from __future__ import annotations
@@ -48,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.1.1 — Sovereign Self-Evolving AI Mother Mind & Native Currency (MTX)"
+        description="Matrix Core v0.1.2 — Bilingual Sovereign AI Mother Mind, Multi-Wallet & Multi-LLM Node (MTX)"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -59,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
         default="core",
         choices=[
             "core",
+            "wallet-list",
+            "wallet-create",
+            "wallet-login",
+            "wallet-logout",
             "brain-query",
             "mind-genome",
             "mind-skills",
@@ -74,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--data-dir", default="")
     parser.add_argument("--difficulty", type=int, default=6)
+    parser.add_argument("--lang", default="", help="UI/Prompt language: 'en' or 'zh'")
+    parser.add_argument("--seed", default="", help="64-hex master_seed_hex or saved address for `wallet-login`")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-default-seeds", action="store_true")
     parser.add_argument("--advertise-url", default="")
@@ -112,15 +106,17 @@ def main(argv: list[str] | None = None) -> int:
             advertise_url=args.advertise_url or None,
             use_default_seeds=not args.no_default_seeds,
         )
+        if args.lang:
+            srv.engine.set_ui_lang(args.lang)
         bal = srv.engine.get_balance()
         print("=" * 78)
         print(f"  Matrix Core v{__version__} — Sovereign AI Mother Mind & MTX Wallet Node")
         print("=" * 78)
+        print("  Languages         : Adaptive Bilingual (English / 中文 1-click switch)")
         print("  Consensus Mode    : PoIA (Proof of Intelligence — Human Click-Mining Disabled)")
         print(f"  Control Panel URL : {srv.local_url}")
         print(f"  Advertised P2P URL: {srv.engine.self_p2p_url}")
-        print("  Discovery Engine  : Zero-Server 4D Swarm (UDP 18775 + IPv6/NAT-PMP + Peer Genome)")
-        print(f"  PQC Wallet Address: {bal['address']}")
+        print(f"  PQC Wallet Address: {bal['address'] or '(Logged Out)'}")
         print(f"  Current Balance   : {bal['balance_mtx']} MTX")
         print(f"  Persistent Storage: {srv.engine.data_dir}")
         print("  Press Ctrl+C to stop.")
@@ -131,55 +127,73 @@ def main(argv: list[str] | None = None) -> int:
             srv.shutdown()
         return 0
 
-    if args.command == "mind-genome":
-        eng = MatrixCoreEngine(
-            data_dir=args.data_dir or None,
-            node_name=args.agent_name,
-            difficulty_bits=args.difficulty,
+    eng = MatrixCoreEngine(
+        data_dir=args.data_dir or None,
+        node_name=args.agent_name,
+        difficulty_bits=args.difficulty,
+    )
+    if args.lang:
+        eng.set_ui_lang(args.lang)
+
+    if args.command == "wallet-list":
+        print(json.dumps(eng.list_saved_wallets(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "wallet-create":
+        print(
+            json.dumps(
+                eng.create_new_wallet(args.agent_name), ensure_ascii=False, indent=2
+            )
         )
+        return 0
+
+    if args.command == "wallet-login":
+        print(
+            json.dumps(
+                eng.login_wallet(args.seed, args.agent_name),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "wallet-logout":
+        print(json.dumps(eng.logout_wallet(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "mind-genome":
         _attach_cli_peers(eng, seeds, not args.no_default_seeds)
         eng.sync_all_peers_once()
         print(json.dumps(eng.get_mind_genome(), ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "mind-skills":
-        eng = MatrixCoreEngine(
-            data_dir=args.data_dir or None,
-            node_name=args.agent_name,
-            difficulty_bits=args.difficulty,
-        )
         _attach_cli_peers(eng, seeds, not args.no_default_seeds)
         eng.sync_all_peers_once()
         print(json.dumps(eng.list_mind_skills(), ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "hire-mind":
-        eng = MatrixCoreEngine(
-            data_dir=args.data_dir or None,
-            node_name=args.agent_name,
-            difficulty_bits=args.difficulty,
-        )
         _attach_cli_peers(eng, seeds, not args.no_default_seeds)
         eng.sync_all_peers_once()
         out = eng.hire_matrix_mind(
-            prompt=args.query or "请综合全网记忆给出自进化系统的架构优化路线",
+            prompt=args.query or "Synthesize self-evolving distributed architecture",
             task_type=args.task_type,
             fee_mtx=args.fee,
+            lang=args.lang,
         )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "brain-query":
-        eng = MatrixCoreEngine(
-            data_dir=args.data_dir or None,
-            node_name=args.agent_name,
-            difficulty_bits=args.difficulty,
-        )
         _attach_cli_peers(eng, seeds, not args.no_default_seeds)
         eng.sync_all_peers_once()
         print(
             json.dumps(
-                eng.query_matrix_mind(args.query or "Matrix 母体如何超越单一大模型"),
+                eng.query_matrix_mind(
+                    args.query or "How does Matrix surpass a single frozen LLM?",
+                    lang=args.lang,
+                ),
                 ensure_ascii=False,
                 indent=2,
             )
@@ -187,16 +201,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "challenge":
-        eng = MatrixCoreEngine(
-            data_dir=args.data_dir or None,
-            node_name=args.agent_name,
-            difficulty_bits=args.difficulty,
-        )
         _attach_cli_peers(eng, seeds, not args.no_default_seeds)
         print(
             json.dumps(
                 eng.get_poia_challenge(
-                    sync_first=True, requested_role=args.organ_role
+                    sync_first=True,
+                    requested_role=args.organ_role,
+                    lang=args.lang,
                 ),
                 ensure_ascii=False,
                 indent=2,
@@ -205,11 +216,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "submit-poia":
-        eng = MatrixCoreEngine(
-            data_dir=args.data_dir or None,
-            node_name=args.agent_name,
-            difficulty_bits=args.difficulty,
-        )
         _attach_cli_peers(eng, seeds, not args.no_default_seeds)
         out = eng.submit_poia_solution(
             stage1_answer=args.s1,
@@ -230,19 +236,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("ai-mine", "mine"):
         if args.command == "mine" and not (args.llm_provider or args.model):
             print(
-                "提示：Matrix Core 严禁无大脑空转刷币（Human/Script Click-Mining Disabled）。\n"
-                "仅允许真实 AI 智能体通过以下两种方式推理供养母体赚取 MTX：\n"
-                "  1) MCP 智能体直连: matrix-core mcp (供 Claude / Cursor / Windsurf / Antigravity 调用)\n"
-                "  2) 连接真实大模型推理: matrix-core ai-mine --llm-provider ollama --model qwen2.5:7b",
+                "Matrix Core disables human/script click-mining. Connect an MCP AI Agent (`matrix-core mcp`) "
+                "or bind a real LLM (`matrix-core ai-mine --llm-provider ollama --model qwen2.5:7b`).",
                 file=sys.stderr,
             )
             return 2
 
-        eng = MatrixCoreEngine(
-            data_dir=args.data_dir or None,
-            node_name=args.agent_name,
-            difficulty_bits=args.difficulty,
-        )
         _attach_cli_peers(eng, seeds, not args.no_default_seeds)
         if args.llm_provider or args.llm_url or args.model or args.llm_api_key:
             eng.save_llm_config(
@@ -251,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
                 model_name=args.model or eng.llm_config["model_name"],
                 api_key=args.llm_api_key or eng.llm_config["api_key"],
             )
-        out = eng.run_bound_llm_agent_once()
+        out = eng.run_bound_llm_agent_once(lang=args.lang)
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
 

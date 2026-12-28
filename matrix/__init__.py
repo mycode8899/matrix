@@ -1,14 +1,12 @@
 """
-Matrix Core v0.1.1 — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency (`MTX`).
+Matrix Core v0.1.2 — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency (`MTX`).
 
-Pure Genesis Architecture (Block #0 Clean Start):
-  - Native Currency: `MTX` (`matrix1...` Post-Quantum Lattice addresses)
-  - P2P Multi-Node Evolutionary Swarm Reasoning (`Proposer -> AST Sandbox Verifier & Critic -> Crossover`)
-  - Autonomous On-Chain Skill Forge (`OnChainSkillLibrary`: `def skill_<name>(...):`)
-  - 2,085-Parameter Real Analytical Backpropagation Neural Router (`OnChainNeuralRouter`)
-  - Recursive Self-Modifying Python Kernel (`def mind_kernel(query_vec, memories, meta)`)
-  - Zero Human Click-Mining (`PoIA`) & Zero Human Servers (`4D Autonomous Mesh`)
+v0.1.2 Global Bilingual & Multi-Wallet / Multi-LLM Edition:
+  - Adaptive Bilingual UI & Prompts (`English` / `中文` auto-detection + 1-click toggle)
+  - Post-Quantum Wallet Login, Logout, Seed Import, New Account Creation & Local Account Switcher
+  - Multi-LLM Profile Manager, 1-Click Model Hot-Swap, LLM Disconnect & Local Ollama Auto-Detector
+  - 100% Backward-Compatible with all `v0.1.1` `MTX` blocks & balances (`~/.matrix/chain_matrix_v01.json`)
 """
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 CURRENCY_SYMBOL = "MTX"
