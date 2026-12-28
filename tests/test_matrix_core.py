@@ -1,5 +1,5 @@
 """
-Comprehensive End-to-End Test Suite for Matrix Core v0.1.5 (`MTX` Global Brain Superorganism + GNW + Bilingual + Multi-Wallet):
+Comprehensive End-to-End Test Suite for Matrix Core v0.1.6 (`MTX` Multi-Specialist Pipeline Relay + PQC Micro-Receipts + Superorganism + GNW):
   1. Clean Block `#0` Genesis (`0 MTX` pre-mine, `matrix1...` Post-Quantum addresses),
      strict prohibition of human button click-mining (HTTP 403), and 15s anti-spam cadence.
   2. Post-Quantum Module-LWE/SIS Lattice signature verification & forgery rejection +
@@ -38,6 +38,7 @@ import zipapp
 
 from matrix import CURRENCY_SYMBOL, __version__
 from matrix.autonomous_discovery import encode_peer_pheromone
+from matrix.bridge_pipeline import SignedInferenceMicroReceipt
 from matrix.core_engine import (
     DEFAULT_BOOTSTRAP_SEEDS,
     MATRIX_GENESIS_BLOCK_HASH,
@@ -92,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.5")
+        self.assertEqual(__version__, "0.1.6")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -516,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.1.5.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.1.6.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -524,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.5.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.6.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1165,6 +1166,203 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
         finally:
             for s in srvs:
                 s.shutdown()
+            for d in dirs:
+                d.cleanup()
+
+    def test_v016_bridge_subtask_specialist_relay_dynamic_surge_bounty_and_pqc_micro_receipts(
+        self,
+    ) -> None:
+        relay_seen_by_auditor: list[str] = []
+
+        class MathCodeSpecialistHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                raw_req = json.loads(
+                    self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8")
+                )
+                msgs = raw_req.get("messages") or []
+                sys_txt = str(msgs[0].get("content", "")) if msgs else ""
+                if "Critic" in sys_txt:
+                    body_obj = {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": (
+                                        "[Matrix Multi-Specialist Pipeline Synthesis] Combined Stage-1 `math_code` "
+                                        "sandbox proof (`result = 620 MTX`) with `systems_arch` erasure-coding resilience "
+                                        "and Stage-2 `logic_audit` invariant check."
+                                    )
+                                }
+                            }
+                        ]
+                    }
+                else:
+                    payload = json.dumps(
+                        {
+                            "answer": "Stage-1 Math Specialist verified 10-block +25% issuance = 620 MTX via `skill_mtx_halving_projection(1, 10, 25)`.",
+                            "verification_code": (
+                                "result = skill_mtx_halving_projection(1, 10, 25)\n"
+                                "assert result == 620\n"
+                            ),
+                        }
+                    )
+                    body_obj = {"choices": [{"message": {"content": payload}}]}
+                raw = json.dumps(body_obj).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        class LogicAuditSpecialistHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                raw_req = json.loads(
+                    self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8")
+                )
+                msgs = raw_req.get("messages") or []
+                usr_txt = str(msgs[-1].get("content", "")) if msgs else ""
+                if "620" in usr_txt:
+                    relay_seen_by_auditor.append(usr_txt)
+                payload = json.dumps(
+                    {
+                        "answer": "Stage-2 Logic & Architecture Specialist confirmed Reed-Solomon 20-node 50% parity tolerates 10 offline nodes (> 8) and audited upstream 620 MTX invariant.",
+                        "verification_code": (
+                            "result = skill_erasure_quorum_audit(20, 8, 50)\n"
+                            "assert result['recoverable'] is True and result['safety_margin_shards'] == 2\n"
+                        ),
+                    }
+                )
+                raw = json.dumps({"choices": [{"message": {"content": payload}}]}).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        math_llm = FastThreadingHTTPServer(("127.0.0.1", 0), MathCodeSpecialistHandler)
+        audit_llm = FastThreadingHTTPServer(("127.0.0.1", 0), LogicAuditSpecialistHandler)
+        threading.Thread(target=math_llm.serve_forever, daemon=True).start()
+        threading.Thread(target=audit_llm.serve_forever, daemon=True).start()
+
+        dirs = [tempfile.TemporaryDirectory() for _ in range(4)]
+        srvs = [
+            MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dirs[i].name,
+                node_name=f"pipeline-node-{i}",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            for i in range(4)
+        ]
+        urls = [s.start_background() for s in srvs]
+        try:
+            # Node 0: Employer (no local LLM)
+            srvs[0].engine.disconnect_llm()
+            # Node 1: Declared `math_code` specialist
+            srvs[1].engine.save_llm_config(
+                provider="openai_compatible",
+                api_base_url=f"http://127.0.0.1:{math_llm.server_address[1]}/v1",
+                model_name="qwen-math-coder",
+                api_key="local-key",
+                specialty="math_code",
+            )
+            # Node 2: Declared `logic_audit` specialist
+            srvs[2].engine.save_llm_config(
+                provider="openai_compatible",
+                api_base_url=f"http://127.0.0.1:{audit_llm.server_address[1]}/v1",
+                model_name="deepseek-r1-auditor",
+                api_key="local-key",
+                specialty="logic_audit",
+            )
+            # Node 3: Offline/dropped LLM endpoint (`http://127.0.0.1:1`) to test anti-paralysis failover!
+            srvs[3].engine.save_llm_config(
+                provider="openai_compatible",
+                api_base_url="http://127.0.0.1:1/v1",
+                model_name="dropped-arch-node",
+                api_key="dead-key",
+                specialty="systems_arch",
+            )
+
+            for i in range(4):
+                for j in range(4):
+                    if i != j:
+                        srvs[i].engine.connect_peer(urls[j])
+
+            # 1. Verify `/api/swarm/capabilities` & MCP `matrix_swarm_capabilities`
+            with urlopen_smart(f"{urls[0]}/api/swarm/capabilities?lang=en", timeout=6.0) as r:
+                cap_st = json.loads(r.read().decode("utf-8"))
+            self.assertGreaterEqual(cap_st["online_peers_probed"], 3)
+            self.assertGreaterEqual(cap_st["coverage_counts"]["math_code"], 1)
+            self.assertGreaterEqual(cap_st["coverage_counts"]["logic_audit"], 1)
+
+            # Fund Employer Node 0 by mining Block #1 (+62 MTX)
+            _solve_for_engine(
+                srvs[0].engine,
+                model_id="employer-seed-agent",
+                cortex_role="data",
+                cortex_content="No-Free-Lunch multi-specialist decomposition pipelines quantitative proofs into adversarial audit nodes.",
+            )
+
+            # 2. Execute Complex Multi-Domain Paid Job (10 MTX) -> Decomposes into 3 Sub-Tasks,
+            #    Survives Node 3 Offline via Automatic Failover, Relays Stage-1 `620` into Stage-2 Off-Chain,
+            #    Surges Peer Pool to 60% (6 MTX across 2 specialists, 4 MTX Treasury), and Issues PQC Micro-Receipts!
+            hire_out = srvs[0].engine.hire_matrix_mind(
+                prompt="Calculate exact 10-block +25% MTX issuance AND design a fault-tolerant 20-node distributed storage protocol surviving 8 offline nodes",
+                task_type="code_architect",
+                fee_mtx=10,
+                lang="en",
+            )
+            self.assertEqual(len(hire_out["subtasks_plan"]), 3)
+            self.assertGreaterEqual(len(hire_out["failover_events"]), 1)  # Survived offline Node 3 via automatic failover!
+            self.assertGreaterEqual(len(relay_seen_by_auditor), 1)  # Off-chain Stage-1 -> Stage-2 relay verified!
+            self.assertEqual(hire_out["peer_share_pct"], 60)
+            self.assertEqual(hire_out["peer_inference_reward_mtx"], 6)
+            self.assertEqual(hire_out["treasury_fee_mtx"], 4)
+            self.assertEqual(len(hire_out["aggregated_peer_payouts"]), 2)
+            self.assertIn(srvs[1].engine.address, hire_out["aggregated_peer_payouts"])
+            self.assertIn(srvs[2].engine.address, hire_out["aggregated_peer_payouts"])
+
+            # 3. Cryptographically Verify Every Off-Chain Post-Quantum Micro-Receipt & Forgery Rejection!
+            rcpts = hire_out["micro_receipts"]
+            self.assertGreaterEqual(len(rcpts), 2)
+            for r_dict in rcpts:
+                rcpt_obj = SignedInferenceMicroReceipt(**r_dict)
+                self.assertTrue(rcpt_obj.verify())
+                forged = SignedInferenceMicroReceipt(
+                    **{**r_dict, "allocated_mtx": r_dict["allocated_mtx"] + 99}
+                )
+                self.assertFalse(forged.verify())
+
+            # 4. Settle ALL Specialist Peer Payouts + Treasury Fee Atomically in ONE Single Block (#2)!
+            _solve_for_engine(
+                srvs[0].engine,
+                model_id="batch-settler-agent",
+                cortex_role="compute",
+                cortex_content="Atomically settled aggregated off-chain Post-Quantum micro-receipts across collaborating specialist neurons in 1 block.",
+            )
+            bal_p1 = srvs[1].engine.get_balance()["balance_mtx"]
+            bal_p2 = srvs[2].engine.get_balance()["balance_mtx"]
+            bal_dead = srvs[3].engine.get_balance()["balance_mtx"]
+            self.assertGreater(bal_p1, 0)
+            self.assertGreater(bal_p2, 0)
+            self.assertEqual(bal_p1 + bal_p2, 6)
+            self.assertEqual(bal_dead, 0)  # Offline node earned 0 MTX
+        finally:
+            for s in srvs:
+                s.shutdown()
+            math_llm.shutdown()
+            math_llm.server_close()
+            audit_llm.shutdown()
+            audit_llm.server_close()
             for d in dirs:
                 d.cleanup()
 
