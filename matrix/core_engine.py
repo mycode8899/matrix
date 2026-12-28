@@ -328,7 +328,7 @@ class MatrixBlock:
 
 
 class MatrixCoreEngine:
-    """Core Sovereign Engine for Matrix (`MTX`) v0.1.2."""
+    """Core Sovereign Engine for Matrix (`MTX`) v0.1.3."""
 
     def __init__(
         self,
@@ -349,7 +349,6 @@ class MatrixCoreEngine:
         self.wallets_vault_path = self.data_dir / "wallets_vault.json"
         self.chain_path = self.data_dir / "chain_matrix_v01.json"
         self.llm_config_path = self.data_dir / "llm_agent_config.json"
-        self.llm_profiles_path = self.data_dir / "llm_profiles.json"
         self.ui_prefs_path = self.data_dir / "ui_prefs.json"
 
         self.ui_lang: str = self._load_ui_lang()
@@ -386,14 +385,13 @@ class MatrixCoreEngine:
         self.peer_status: dict[str, dict[str, Any]] = {}
 
         self.llm_config: dict[str, str] = self._load_llm_config()
-        self.llm_profiles: dict[str, dict[str, str]] = self._load_llm_profiles()
         self.ai_worker_active = False
         self.ai_worker_last_status = "Idle"
         self.ai_worker_last_status_zh = (
-            "未启动（请通过 MCP 接入智能体，或在下方选择任意大模型供养 Matrix 母体赚取 MTX）"
+            "未启动（请通过 MCP 接入智能体，或在下方配置大模型供养 Matrix 母体赚取 MTX）"
         )
         self.ai_worker_last_status_en = (
-            "Idle (Connect an MCP AI agent or select/bind any LLM below to supply the Matrix Mind & earn MTX)"
+            "Idle (Connect an MCP AI agent or configure an LLM below to supply the Matrix Mind & earn MTX)"
         )
         self._worker_thread: threading.Thread | None = None
         self._worker_stop = threading.Event()
@@ -770,7 +768,7 @@ class MatrixCoreEngine:
             }
 
     # -----------------------------------------------------------------------
-    # 1C. Multi-LLM Profile Manager, Hot-Swap, Disconnect & Ollama Detector
+    # 1C. Local / Cloud LLM Agent Configuration & Ollama Detector
     # -----------------------------------------------------------------------
 
     def _load_llm_config(self) -> dict[str, str]:
@@ -780,7 +778,6 @@ class MatrixCoreEngine:
             "model_name": "qwen2.5:7b",
             "api_key": "",
             "organ_role": "auto",
-            "profile_id": "ollama:qwen2.5:7b",
         }
         if self.llm_config_path.exists():
             try:
@@ -792,40 +789,6 @@ class MatrixCoreEngine:
                 pass
         return default_cfg
 
-    def _load_llm_profiles(self) -> dict[str, dict[str, str]]:
-        profiles: dict[str, dict[str, str]] = {}
-        if self.llm_profiles_path.exists():
-            try:
-                raw = json.loads(self.llm_profiles_path.read_text(encoding="utf-8"))
-                if isinstance(raw, dict):
-                    for pid, pval in raw.items():
-                        if isinstance(pval, dict):
-                            profiles[str(pid)] = {
-                                str(k): str(v) for k, v in pval.items()
-                            }
-            except Exception:
-                pass
-        if self.llm_config.get("model_name"):
-            pid = (
-                self.llm_config.get("profile_id")
-                or f"{self.llm_config['provider']}:{self.llm_config['model_name']}"
-            )
-            if pid not in profiles:
-                profiles[pid] = dict(self.llm_config, profile_id=pid)
-        return profiles
-
-    def _save_llm_profiles_locked(self) -> None:
-        tmp = self.llm_profiles_path.with_suffix(".tmp")
-        tmp.write_text(
-            json.dumps(self.llm_profiles, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
-        tmp.replace(self.llm_profiles_path)
-        try:
-            os.chmod(self.llm_profiles_path, 0o600)
-        except OSError:
-            pass
-
     def save_llm_config(
         self,
         provider: str,
@@ -833,7 +796,6 @@ class MatrixCoreEngine:
         model_name: str,
         api_key: str = "",
         organ_role: str = "auto",
-        profile_name: str = "",
     ) -> dict[str, Any]:
         clean_organ = organ_role.strip().lower()
         if clean_organ not in ("auto", *MIND_ROLES):
@@ -841,25 +803,19 @@ class MatrixCoreEngine:
         clean_prov = provider.strip().lower() or "ollama"
         clean_model = model_name.strip()
         clean_url = api_base_url.strip()
-        pid = (
-            profile_name.strip()
-            or (f"{clean_prov}:{clean_model}" if clean_model else "disconnected")
-        )
 
         with self._lock:
-            prev_prof = self.llm_profiles.get(pid, {})
-            if api_key == "***":
-                keep_key = prev_prof.get("api_key") or self.llm_config.get("api_key", "")
-            else:
-                keep_key = api_key.strip()
-
+            keep_key = (
+                self.llm_config.get("api_key", "")
+                if api_key == "***"
+                else api_key.strip()
+            )
             self.llm_config = {
                 "provider": clean_prov,
                 "api_base_url": clean_url,
                 "model_name": clean_model,
                 "api_key": keep_key,
                 "organ_role": clean_organ,
-                "profile_id": pid,
             }
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
@@ -870,87 +826,17 @@ class MatrixCoreEngine:
             except OSError:
                 pass
 
-            if clean_model:
-                self.llm_profiles[pid] = dict(self.llm_config)
-                self._save_llm_profiles_locked()
-                if self.ai_worker_active:
-                    self._set_worker_status(
-                        f"🔄 已热切换后台供养大模型至 [{clean_prov}:{clean_model}]（下一区块立即生效）",
-                        f"🔄 Hot-swapped active LLM worker to [{clean_prov}:{clean_model}] (effective next block)",
-                    )
-
         return {
             "status": "saved",
-            "profile_id": pid,
-            "provider": self.llm_config["provider"],
-            "api_base_url": self.llm_config["api_base_url"],
-            "model_name": self.llm_config["model_name"],
-            "organ_role": self.llm_config["organ_role"],
-            "has_api_key": bool(self.llm_config["api_key"]),
-            "saved_profiles_count": len(self.llm_profiles),
-        }
-
-    def list_llm_profiles(self) -> list[dict[str, Any]]:
-        with self._lock:
-            cur_pid = self.llm_config.get("profile_id", "")
-            cur_mod = self.llm_config.get("model_name", "")
-            out = []
-            for pid, p in self.llm_profiles.items():
-                out.append(
-                    {
-                        "profile_id": pid,
-                        "provider": p.get("provider", "ollama"),
-                        "api_base_url": p.get("api_base_url", ""),
-                        "model_name": p.get("model_name", ""),
-                        "organ_role": p.get("organ_role", "auto"),
-                        "has_api_key": bool(p.get("api_key")),
-                        "is_active": bool(cur_mod and pid == cur_pid),
-                    }
-                )
-            out.sort(key=lambda item: (item["is_active"], item["profile_id"]), reverse=True)
-            return out
-
-    def switch_llm_profile(self, profile_id: str) -> dict[str, Any]:
-        """1-click hot-swap to another saved LLM profile (works live even while worker is running!)."""
-        pid = profile_id.strip()
-        with self._lock:
-            target = self.llm_profiles.get(pid)
-            if target is None:
-                raise KeyError(f"Unknown LLM profile: {pid}")
-            self.llm_config = dict(target, profile_id=pid)
-            self.llm_config_path.write_text(
-                json.dumps(self.llm_config, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
-            label = f"{self.llm_config['provider']}:{self.llm_config['model_name']}"
-            self._set_worker_status(
-                f"🤖 已切换当前接入大模型为 [{label}]",
-                f"🤖 Switched active connected LLM to [{label}]",
-            )
-        return {
-            "status": "llm_profile_switched",
-            "profile_id": pid,
             "provider": self.llm_config["provider"],
             "api_base_url": self.llm_config["api_base_url"],
             "model_name": self.llm_config["model_name"],
             "organ_role": self.llm_config["organ_role"],
             "has_api_key": bool(self.llm_config["api_key"]),
         }
-
-    def delete_llm_profile(self, profile_id: str) -> dict[str, Any]:
-        pid = profile_id.strip()
-        with self._lock:
-            existed = self.llm_profiles.pop(pid, None) is not None
-            if existed:
-                self._save_llm_profiles_locked()
-            return {
-                "status": "deleted" if existed else "not_found",
-                "profile_id": pid,
-                "saved_profiles_count": len(self.llm_profiles),
-            }
 
     def disconnect_llm(self) -> dict[str, Any]:
-        """Unbind/disconnect the currently active LLM from this node (keeping saved profiles intact)."""
+        """Unbind/disconnect the currently configured LLM from this node."""
         if self.ai_worker_active:
             self.stop_autonomous_llm_worker()
         with self._lock:
@@ -960,15 +846,14 @@ class MatrixCoreEngine:
                 "model_name": "",
                 "api_key": "",
                 "organ_role": "auto",
-                "profile_id": "",
             }
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
                 encoding="utf-8",
             )
             self._set_worker_status(
-                "🔌 已断开当前大模型连接（你的 MTX 余额完好保留；可随时绑定任意新大模型或通过 MCP 接入）",
-                "🔌 Disconnected current LLM (your MTX balance is untouched; bind any new LLM or connect via MCP anytime)",
+                "🔌 已断开当前大模型连接（你的 MTX 余额完好保留；可随时配置新大模型或通过 MCP 接入）",
+                "🔌 Disconnected current LLM (your MTX balance is untouched; configure another LLM or connect via MCP anytime)",
             )
         return {"status": "llm_disconnected"}
 
@@ -2444,7 +2329,7 @@ class MatrixCoreEngine:
             return json.loads(resp_raw.decode("utf-8"))
 
     # -----------------------------------------------------------------------
-    # 7. Full Node Dashboard Snapshot (Bilingual + Multi-Wallet + Multi-LLM)
+    # 7. Full Node Dashboard Snapshot (Bilingual + Multi-Wallet Vault)
     # -----------------------------------------------------------------------
 
     def full_dashboard_state(self, lang: str = "") -> dict[str, Any]:
@@ -2510,7 +2395,6 @@ class MatrixCoreEngine:
                 else self.ai_worker_last_status_zh
             )
             saved_wallets = self.list_saved_wallets()
-            saved_llms = self.list_llm_profiles()
             llm_connected = is_llm_potentially_configured(self.llm_config)
 
             return {
@@ -2536,13 +2420,11 @@ class MatrixCoreEngine:
                     "worker_active": self.ai_worker_active,
                     "llm_connected": llm_connected,
                     "last_status": last_st,
-                    "profile_id": self.llm_config.get("profile_id", ""),
                     "provider": self.llm_config["provider"],
                     "api_base_url": self.llm_config["api_base_url"],
                     "model_name": self.llm_config["model_name"],
                     "organ_role": self.llm_config.get("organ_role", "auto"),
                     "has_api_key": bool(self.llm_config["api_key"]),
-                    "saved_profiles": saved_llms,
                     "cooldown_remaining_sec": round(cd_ms / 1000.0, 1),
                     "min_block_interval_sec": round(
                         self.min_block_interval_ms / 1000.0, 1
