@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.1.6"
-description = "Matrix Core v0.1.6: Specialist Sub-Task Pipeline Relay, Dynamic Scarcity Bounty, Off-Chain PQC Micro-Receipts, Global Brain Superorganism DAO & GNW Mind (MTX)"
+version = "0.1.7"
+description = "Matrix Core v0.1.7: 100% Autonomous AI Specialist Profiling & Sub-Task Relay, Off-Chain PQC Micro-Receipts, Global Brain Superorganism DAO & GNW Mind (MTX)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"

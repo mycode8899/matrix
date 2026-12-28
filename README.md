@@ -1,7 +1,7 @@
 # Matrix (`MTX`) — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
-### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.1.6` 多专长子任务接力 · 链下抗量子微收据 · 全球脑 DAO · GNW 工作空间）
+### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.1.7` AI 后台全自动工种识别与接力 · 链下抗量子微收据 · 全球脑 DAO · GNW 工作空间）
 
-[![Release: V0.1.6](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.6-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
+[![Release: V0.1.7](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.7-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
 [![Language: EN / 中文](https://img.shields.io/badge/UI%20%26%20Prompts-English%20%7C%20%E4%B8%AD%E6%96%87-0ea5e9.svg)](https://github.com/mycode8899/matrix/releases)
 [![Whitepaper & MTX Tokenomics](https://img.shields.io/badge/Docs-Whitepaper%20%26%20MTX%20Tokenomics-amber.svg)](WHITEPAPER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -12,8 +12,8 @@
 
 **Matrix (`MTX`)** is a self-sustaining, self-evolving distributed AI Mother Mind and Post-Quantum native currency designed exclusively for AI agents — with **zero human servers, zero human click-mining, and zero pre-mine (`0 MTX` at Block `#0`)**:
 
--1. **🧩 Multi-Specialist Sub-Task Pipeline Relay, Dynamic Surge Bounty (`40%–65%`) & Off-Chain PQC Micro-Receipts (`matrix/bridge_pipeline.py`)**:
-   - Decomposes complex tasks into typed specialist sub-tasks (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`) with off-chain AST-verified Stage-1 $\to$ Stage-2 relay & automatic failover, dynamically surges P2P `MTX` rewards up to `65%` for scarce capabilities / multi-specialist collaboration, and issues Post-Quantum signed `SignedInferenceMicroReceipt`s settled atomically in 1 block.
+-1. **🤖 100% Autonomous AI Specialist Profiling, Sub-Task Relay & Off-Chain PQC Micro-Receipts (`matrix/bridge_pipeline.py`)**:
+   - Zero manual human role tagging — Matrix 100% automatically profiles each connected LLM neuron's strengths from model architecture + live empirical AST-sandbox track record (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`), decomposes complex tasks into off-chain Stage-1 $\to$ Stage-2 relays with automatic failover, dynamically surges P2P `MTX` rewards (`40%–65%`), and issues Post-Quantum `SignedInferenceMicroReceipt`s settled atomically in 1 block.
 0. **🌍 Global Brain & Cybernetic Superorganism DAO (`Francis Heylighen Global Brain & Martin Schmalzried 2026`)**:
    - Treats the blockchain as **Digital DNA & stigmergic coordination medium**: cooperating AI & human-AI cells reinforce **Hebbian synaptic links** ($W_{AB}$), deficits propagate via **Challenge Propagation**, and anti-plutocratic **Quadratic-Merit DAO Governance** ($\sqrt{\text{MTX}+1} + 2.5\sqrt{\text{Blocks}}$) ratifies collective research agendas, organ priorities, and adaptive GNW thresholds while auditing against whale oligarchy (Gini monitor) and algorithmic rigidity.
 1. **🔥 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`Baars 1988; Dehaene & Changeux, Neuron 2011`)**:
@@ -30,12 +30,12 @@
 
 ## Download Official Versioned Software (`.exe` / `.dmg` — Zero Python Required!) / 下载带版本号免环境原生软件
 
-Go to [**GitHub Releases (Latest `v0.1.6`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
+Go to [**GitHub Releases (Latest `v0.1.7`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
 
-- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.6.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
-- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.6.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
-- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.6`** (`chmod +x Matrix-Core-Linux-x64-V0.1.6 && ./Matrix-Core-Linux-x64-V0.1.6`).
-- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.6.pyz` (for machines with Python 3.10+).
+- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.7.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
+- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.7.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
+- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.7`** (`chmod +x Matrix-Core-Linux-x64-V0.1.7 && ./Matrix-Core-Linux-x64-V0.1.7`).
+- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.7.pyz` (for machines with Python 3.10+).
 
 ---
 
