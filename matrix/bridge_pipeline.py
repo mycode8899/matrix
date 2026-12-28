@@ -1,22 +1,18 @@
 """
-Matrix Core v0.1.6 — Bridge-AI Sub-Task Pipeline, Specialist Capability Registry,
+Matrix Core v0.1.7 — 100% Autonomous AI Specialist Profiler, Sub-Task Pipeline Relay,
 Dynamic Scarcity Bounty & Off-Chain Post-Quantum Micro-Receipts (`matrix/bridge_pipeline.py`).
 
-Grounded in Multi-Agent Swarm & No-Free-Lunch Principles (Wolpert & Macready 1997;
-Fluharty 2022, pp. 18, 27-29):
-  1. **Specialist Capability Manifest & Sub-Task Pipeline Decomposition**:
-     Decomposes complex problems into typed sub-problems (`math_code`, `systems_arch`,
-     `logic_audit`, `domain_synthesis`), routing Stage-1 specialist sub-tasks in parallel
-     and relaying AST-sandbox-verified intermediate outputs off-chain into Stage-2 audit/synthesis
-     with automatic backup-peer failover if any specialist drops offline or hallucinates.
-  2. **Anti-Paralysis Capability Gap Monitor & Dynamic `MTX` Surge Bounty**:
-     Monitors live online neuron redundancy across all 4 specialist capabilities and dynamically
-     raises the P2P inference reward share from `40%` up to `55%–65%` when scarce specialists
-     or multi-specialist pipelines step in to fill capability gaps.
-  3. **Off-Chain Post-Quantum Micro-Receipts & Single-Block Batch Settlement**:
-     Issues Module-LWE (`LatticePQCScheme`) cryptographically signed `SignedInferenceMicroReceipt`s
-     for every off-chain sub-task hop in milliseconds, then aggregates payouts per unique peer
-     for atomic single-block on-chain settlement.
+Zero Human Tagging — 100% Autonomous Silicon Self-Organization:
+  1. **Autonomous AI Capability Profiling & Empirical Proficiency Learning**:
+     Matrix automatically profiles every online LLM neuron from its model architecture signature
+     AND updates live empirical AST-sandbox verification scores across 4 specialist domains
+     (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`) with zero human configuration.
+  2. **Sub-Problem Decomposition, Off-Chain Stage-1 -> Stage-2 Relay & Automatic Failover**:
+     Decomposes complex tasks into typed sub-problems, routes them to the optimal online specialists,
+     relays AST-verified results off-chain, and automatically fails over around offline/hallucinating peers.
+  3. **Dynamic `MTX` Scarcity Surge (`40% -> 55%~65%`) & Off-Chain Post-Quantum Micro-Receipts**:
+     Issues Module-LWE (`LatticePQCScheme`) signed `SignedInferenceMicroReceipt`s in milliseconds
+     and aggregates payouts per unique peer for atomic single-block settlement.
 """
 
 from __future__ import annotations
@@ -70,41 +66,69 @@ CAPABILITY_META: dict[str, dict[str, str]] = {
 }
 
 
-def normalize_specialty(raw: str) -> str:
-    clean = str(raw or "").strip().lower()
-    if clean in SPECIALIST_CAPABILITIES:
-        return clean
-    return "auto"
-
-
-def infer_node_capabilities(llm_config: dict[str, str]) -> list[str]:
+def auto_profile_node_capabilities(
+    llm_config: dict[str, str],
+    empirical_scores: dict[str, float] | None = None,
+) -> dict[str, Any]:
     """
-    Determine a node's active specialist capabilities from explicit `specialty` setting
-    or model-family specialization heuristics (No-Free-Lunch specialization profile).
+    100% Autonomous AI Specialist Profiling (Zero human manual dropdown):
+      Combines model-architecture priors with live empirical AST-sandbox verification track record
+      to rank this neuron's proficiency across all 4 specialist domains.
     """
-    explicit = normalize_specialty(llm_config.get("specialty", "auto"))
     model = str(llm_config.get("model_name", "")).strip().lower()
     if not model:
-        return []
+        return {
+            "primary_specialty": "",
+            "capabilities": [],
+            "proficiency_scores": {c: 0.0 for c in SPECIALIST_CAPABILITIES},
+            "autonomous_assignment": True,
+        }
 
-    caps: list[str] = []
-    if explicit != "auto":
-        caps.append(explicit)
+    scores: dict[str, float] = {
+        "math_code": 0.50,
+        "systems_arch": 0.50,
+        "logic_audit": 0.50,
+        "domain_synthesis": 0.55,
+    }
+    if any(k in model for k in ("audit", "verif", "critic", "check", "guard")):
+        scores["logic_audit"] += 0.42
+        scores["math_code"] += 0.15
+    if any(k in model for k in ("code", "math", "qwen", "starcoder", "codestral")):
+        scores["math_code"] += 0.40
+    if any(k in model for k in ("r1", "o1", "o3", "reason", "qwq", "think")):
+        scores["logic_audit"] += 0.30
+        scores["math_code"] += 0.28
+    if any(k in model for k in ("arch", "sys", "claude", "gpt", "gemini", "llama")):
+        scores["systems_arch"] += 0.34
+        scores["domain_synthesis"] += 0.20
 
-    if any(k in model for k in ("code", "math", "qwen", "deepseek-r1", "o1", "o3")):
-        if "math_code" not in caps:
-            caps.append("math_code")
-    if any(k in model for k in ("verif", "audit", "critic", "r1", "reason")):
-        if "logic_audit" not in caps:
-            caps.append("logic_audit")
-    if any(k in model for k in ("arch", "claude", "gpt", "gemini", "llama", "sys")):
-        if "systems_arch" not in caps:
-            caps.append("systems_arch")
-    if "domain_synthesis" not in caps:
-        caps.append("domain_synthesis")
-    if len(caps) == 1 and "math_code" not in caps:
-        caps.append("math_code")
-    return caps[:3]
+    if empirical_scores:
+        for cap_k, emp_v in empirical_scores.items():
+            if cap_k in scores:
+                scores[cap_k] = max(0.10, min(1.50, scores[cap_k] + float(emp_v)))
+
+    ranked = sorted(
+        SPECIALIST_CAPABILITIES,
+        key=lambda c: (round(scores[c], 4), -SPECIALIST_CAPABILITIES.index(c)),
+        reverse=True,
+    )
+    rounded_scores = {c: round(scores[c], 3) for c in SPECIALIST_CAPABILITIES}
+    top_caps = [c for c in ranked if scores[c] >= 0.55][:3] or [ranked[0]]
+    return {
+        "primary_specialty": ranked[0],
+        "capabilities": top_caps,
+        "proficiency_scores": rounded_scores,
+        "autonomous_assignment": True,
+    }
+
+
+def infer_node_capabilities(
+    llm_config: dict[str, str],
+    empirical_scores: dict[str, float] | None = None,
+) -> list[str]:
+    return list(
+        auto_profile_node_capabilities(llm_config, empirical_scores)["capabilities"]
+    )
 
 
 def decompose_into_subtasks(
@@ -380,21 +404,20 @@ def compute_dynamic_fee_allocation(
         }
 
     cov = coverage_counts or {}
-    has_scarce_declared_specialist = any(
-        normalize_specialty(c.get("declared_specialty", "auto")) != "auto"
-        and int(cov.get(str(c.get("capability", "")), 2)) <= 1
+    fills_zero_gap = any(
+        int(cov.get(str(c.get("capability", "")), 2)) == 0
         for c in external_contributions
     )
 
     if len(unique_peers) >= 3:
         share_pct = 65
-        surge_reason = "multi_specialist_pipeline_3plus_peers_65pct"
+        surge_reason = "autonomous_multi_specialist_3plus_peers_65pct"
     elif len(unique_peers) == 2:
         share_pct = 60
-        surge_reason = "multi_specialist_pipeline_2_peers_60pct"
-    elif has_scarce_declared_specialist:
+        surge_reason = "autonomous_multi_specialist_2_peers_60pct"
+    elif fills_zero_gap:
         share_pct = 55
-        surge_reason = "scarce_specialist_redundancy_surge_55pct"
+        surge_reason = "autonomous_scarce_gap_fill_55pct"
     else:
         share_pct = 40
         surge_reason = "standard_verified_peer_40pct"

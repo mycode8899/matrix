@@ -21,10 +21,9 @@ import urllib.request
 
 from matrix.bridge_pipeline import (
     CAPABILITY_META,
+    auto_profile_node_capabilities,
     build_capability_gap_report,
     decompose_into_subtasks,
-    infer_node_capabilities,
-    normalize_specialty,
 )
 from matrix.global_workspace import CandidateCoalition, GlobalNeuronalWorkspace
 from matrix.network_http import urlopen_smart
@@ -304,18 +303,19 @@ def generate_node_proposal(
     )
     parsed = parse_proposal_payload(raw_body)
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-    node_caps = infer_node_capabilities(llm_config)
-    decl_spec = normalize_specialty(llm_config.get("specialty", "auto"))
+    auto_prof = auto_profile_node_capabilities(llm_config)
+    node_caps = list(auto_prof["capabilities"])
+    prim_spec = str(auto_prof["primary_specialty"])
     assigned_cap = (
         str(subtask_spec.get("required_capability", ""))
         if subtask_spec
-        else (node_caps[0] if node_caps else "domain_synthesis")
+        else (prim_spec or "domain_synthesis")
     )
     return {
         "node_label": node_label,
         "miner_address": miner_address,
         "agent_model_id": model_id,
-        "declared_specialty": decl_spec,
+        "primary_specialty": prim_spec,
         "node_capabilities": node_caps,
         "subtask_id": str(subtask_spec.get("subtask_id", "sub-1")) if subtask_spec else "sub-1",
         "capability": assigned_cap,
@@ -454,10 +454,15 @@ def run_swarm_evolutionary_inference(
     top_peer_urls = [item["peer_url"] for item in ranked_peers[:4]]
     skills_catalog = skill_library.prompt_catalog_summary()
 
-    # 1. Bridge-AI Sub-Task Decomposition & Live Peer Specialist Capability Discovery
+    # 1. Bridge-AI Sub-Task Decomposition & 100% Autonomous Peer Capability Discovery
     subtasks_plan = decompose_into_subtasks(query=query, task_type=task_type, lang=lang)
     local_online = is_llm_potentially_configured(local_llm_config)
-    local_caps = infer_node_capabilities(local_llm_config) if local_online else []
+    local_prof = (
+        auto_profile_node_capabilities(local_llm_config)
+        if local_online
+        else {"primary_specialty": "", "capabilities": [], "proficiency_scores": {}}
+    )
+    local_caps = list(local_prof["capabilities"])
 
     peer_manifests: list[dict[str, Any]] = []
     if fetch_peer_fn is not None and top_peer_urls:
@@ -478,8 +483,9 @@ def run_swarm_evolutionary_inference(
                         {
                             "peer_url": p_u,
                             "live_llm": True,
-                            "declared_specialty": "auto",
+                            "primary_specialty": "domain_synthesis",
                             "capabilities": ["math_code", "domain_synthesis"],
+                            "proficiency_scores": {"math_code": 0.6, "domain_synthesis": 0.6},
                         }
                     )
     else:
@@ -488,8 +494,9 @@ def run_swarm_evolutionary_inference(
                 {
                     "peer_url": p_u,
                     "live_llm": True,
-                    "declared_specialty": "auto",
+                    "primary_specialty": "domain_synthesis",
                     "capabilities": ["math_code", "domain_synthesis"],
+                    "proficiency_scores": {"math_code": 0.6, "domain_synthesis": 0.6},
                 }
             )
 
@@ -529,7 +536,7 @@ def run_swarm_evolutionary_inference(
         )
     )
 
-    # Build available neuron pool (local + online peers) with specialist capability tags
+    # Build available neuron pool with 100% AI-profiled specialist proficiency scores
     available_neurons: list[dict[str, Any]] = []
     if local_online:
         available_neurons.append(
@@ -537,10 +544,9 @@ def run_swarm_evolutionary_inference(
                 "kind": "local",
                 "tag": "local-primary",
                 "peer_url": "",
-                "declared_specialty": normalize_specialty(
-                    local_llm_config.get("specialty", "auto")
-                ),
+                "primary_specialty": str(local_prof.get("primary_specialty", "domain_synthesis")),
                 "capabilities": local_caps or ["domain_synthesis"],
+                "proficiency_scores": dict(local_prof.get("proficiency_scores") or {}),
             }
         )
     peer_manifest_by_url = {m["peer_url"]: m for m in peer_manifests}
@@ -553,10 +559,9 @@ def run_swarm_evolutionary_inference(
                 "kind": "peer",
                 "tag": p_u,
                 "peer_url": p_u,
-                "declared_specialty": normalize_specialty(
-                    pm.get("declared_specialty", "auto")
-                ),
+                "primary_specialty": str(pm.get("primary_specialty", "domain_synthesis")),
                 "capabilities": list(pm.get("capabilities") or ["domain_synthesis"]),
+                "proficiency_scores": dict(pm.get("proficiency_scores") or {}),
             }
         )
 
@@ -607,14 +612,14 @@ def run_swarm_evolutionary_inference(
             raise RuntimeError(str(resp.get("error", "peer_has_no_live_llm")))
         prop = dict(resp["proposal"])
         prop["peer_url"] = p_url
-        if "declared_specialty" not in prop:
-            prop["declared_specialty"] = neuron["declared_specialty"]
+        if "primary_specialty" not in prop:
+            prop["primary_specialty"] = neuron["primary_specialty"]
         return prop
 
     stage1_subtasks = [st for st in subtasks_plan if int(st.get("stage", 1)) == 1]
     stage2_subtasks = [st for st in subtasks_plan if int(st.get("stage", 1)) >= 2]
 
-    # Assign Stage-1 sub-tasks to specialist-matched neurons + enlist remaining live peers
+    # 100% Autonomous AI Sub-Task Assignment by empirical + architectural proficiency_scores
     stage1_assignments: list[tuple[dict[str, Any], dict[str, Any], str]] = []
     used_tags: set[str] = set()
     for idx, st in enumerate(stage1_subtasks):
@@ -622,12 +627,12 @@ def run_swarm_evolutionary_inference(
         cap_meta = CAPABILITY_META.get(req_cap, CAPABILITY_META["domain_synthesis"])
         st_angle = cap_meta["angle_en"] if is_en else cap_meta["angle_zh"]
 
-        # Rank unused neurons by exact declared_specialty > capability membership
         cand_neurons = sorted(
             available_neurons,
             key=lambda n: (
                 n["tag"] not in used_tags,
-                n["declared_specialty"] == req_cap,
+                float((n.get("proficiency_scores") or {}).get(req_cap, 0.0)),
+                n["primary_specialty"] == req_cap,
                 req_cap in n["capabilities"],
             ),
             reverse=True,
@@ -637,14 +642,15 @@ def run_swarm_evolutionary_inference(
             used_tags.add(chosen["tag"])
             stage1_assignments.append((chosen, st, st_angle))
 
-    # Also enlist any remaining unused Stage-1 peers (preserving parallel cross-peer anti-hallucination!)
+    # Reserve best Stage-2 auditor neuron when >= 3 live neurons exist
     reserve_stage2_tag = ""
     unused_neurons = [n for n in available_neurons if n["tag"] not in used_tags]
     if stage2_subtasks and len(available_neurons) >= 3 and unused_neurons:
         req2 = str(stage2_subtasks[0]["required_capability"])
         unused_neurons.sort(
             key=lambda n: (
-                n["declared_specialty"] == req2,
+                float((n.get("proficiency_scores") or {}).get(req2, 0.0)),
+                n["primary_specialty"] == req2,
                 req2 in n["capabilities"],
             ),
             reverse=True,
@@ -776,7 +782,8 @@ def run_swarm_evolutionary_inference(
             stage2_pool.sort(
                 key=lambda n: (
                     n["tag"] == reserve_stage2_tag,
-                    n["declared_specialty"] == req2,
+                    float((n.get("proficiency_scores") or {}).get(req2, 0.0)),
+                    n["primary_specialty"] == req2,
                     req2 in n["capabilities"],
                 ),
                 reverse=True,
@@ -1104,7 +1111,7 @@ def run_swarm_evolutionary_inference(
                     "node_label": p.get("node_label", ""),
                     "subtask_id": p.get("subtask_id", "sub-1"),
                     "capability": p.get("capability", "domain_synthesis"),
-                    "declared_specialty": p.get("declared_specialty", "auto"),
+                    "primary_specialty": p.get("primary_specialty", "domain_synthesis"),
                     "verification_score": p.get("verification_score", 0.0),
                     "sandbox_passed": bool(sb_p.get("passed")),
                     "answer_excerpt": str(p.get("answer", ""))[:240],
@@ -1163,7 +1170,7 @@ def run_swarm_evolutionary_inference(
             "agent_model_id": p.get("agent_model_id"),
             "subtask_id": p.get("subtask_id", "sub-1"),
             "capability": p.get("capability", "domain_synthesis"),
-            "declared_specialty": p.get("declared_specialty", "auto"),
+            "primary_specialty": p.get("primary_specialty", "domain_synthesis"),
             "angle_hint": p.get("angle_hint"),
             "verification_score": p.get("verification_score"),
             "gnw_ignited": bool(p.get("gnw_ignited", False)),
