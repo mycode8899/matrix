@@ -1,5 +1,5 @@
 """
-Matrix Core v0.1.2 — Bilingual (`English` / `中文`) Native Desktop Observation Wallet & Console.
+Matrix Core v0.1.3 — Bilingual (`English` / `中文`) Native Desktop Observation Wallet & Console.
 
 Automatically detects OS language (`en` on international systems, `zh` on Chinese systems)
 and provides a 1-click `🌐 EN / 中文` toggle button in the top bar.
@@ -25,14 +25,14 @@ _DESKTOP_I18N: dict[str, dict[str, str]] = {
         "addr_prefix": "PQC Address: ",
         "copy_btn": "Copy Address",
         "copied_msg": "✅ Copied Post-Quantum wallet address: ",
-        "init_status": "Ready — Click below to open the Matrix Mind Console (switch Wallets, LLMs, or EN/中文 anytime)",
+        "init_status": "Ready — Click below to open the Matrix Mind & Post-Quantum Wallet Console (EN/中文)",
         "c_height": "⛓️ Chain Height",
         "c_mind": "🧠 Kernel & Skills",
         "c_cd": "⏳ Block Cadence",
         "c_vit": "🏛️ Treasury & Vitality",
         "c_llm": "🤖 Connected LLM",
         "c_peers": "🌐 P2P Peers",
-        "btn_open": "🧠 Open Matrix Mind, Wallet Login & Multi-LLM Console",
+        "btn_open": "🧠 Open Matrix Mind & Post-Quantum Wallet Console",
         "btn_sync": "🔄 Sync Network",
         "btn_quit": "⏻ Safe Quit",
         "opened_msg": "🧠 Opened Matrix Console in browser: ",
@@ -57,14 +57,14 @@ _DESKTOP_I18N: dict[str, dict[str, str]] = {
         "addr_prefix": "抗量子地址: ",
         "copy_btn": "复制地址",
         "copied_msg": "✅ 已复制抗量子钱包地址: ",
-        "init_status": "就绪 — 点击下方打开 Matrix 母体中枢（支持钱包登录/退出、多模型随时切换与中英双语）",
+        "init_status": "就绪 — 点击下方打开 Matrix 母体中枢（支持抗量子钱包登录/安全退出与中英双语切换）",
         "c_height": "⛓️ 全网区块高度",
         "c_mind": "🧠 母体内核与自造工具",
         "c_cd": "⏳ 防刷币出块间隔",
         "c_vit": "🏛️ 母体金库与存活",
         "c_llm": "🤖 当前接入大模型",
         "c_peers": "🌐 已连接 P2P 节点",
-        "btn_open": "🧠 打开 Matrix 母体 · 钱包登录切换 · 多模型面板",
+        "btn_open": "🧠 打开 Matrix 母体与抗量子钱包中枢",
         "btn_sync": "🔄 立即同步网络",
         "btn_quit": "⏻ 安全退出",
         "opened_msg": "🧠 已在浏览器打开 Matrix 母体大模型与 MTX 钱包面板: ",
