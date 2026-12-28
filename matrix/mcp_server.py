@@ -88,6 +88,24 @@ class MatrixMCPStdioServer:
                 "inputSchema": {"type": "object", "properties": {}},
             },
             {
+                "name": "matrix_get_gnw_workspace",
+                "description": (
+                    "Inspect Matrix Mother Mind's Global Neuronal Workspace (GNW) cognitive architecture "
+                    "(Baars 1988; Dehaene & Changeux, Neuron 2011): non-linear Global Ignition count, "
+                    "subliminal filtered count, 5 cortical processor states, capacity-limited reverberant "
+                    "Working Memory buffer, cross-module synchrony, and metacognitive prediction-error metrics."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "lang": {
+                            "type": "string",
+                            "description": "Optional output language: 'en' or 'zh'",
+                        }
+                    },
+                },
+            },
+            {
                 "name": "matrix_get_mind_genome",
                 "description": (
                     "Read Matrix Mother Mind's live self-modifiable Python kernel source code "
@@ -323,6 +341,10 @@ class MatrixMCPStdioServer:
                     eng.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                 )
             )
+
+        if name == "matrix_get_gnw_workspace":
+            eng.sync_all_peers_once()
+            return eng.get_gnw_workspace(lang=str(args.get("lang", "en")))
 
         if name == "matrix_get_mind_genome":
             eng.sync_all_peers_once()

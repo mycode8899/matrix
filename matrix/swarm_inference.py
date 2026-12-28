@@ -19,6 +19,7 @@ import time
 from typing import Any, Callable
 import urllib.request
 
+from matrix.global_workspace import CandidateCoalition, GlobalNeuronalWorkspace
 from matrix.network_http import urlopen_smart
 from matrix.neural_router import OnChainNeuralRouter
 from matrix.skill_forge import OnChainSkillLibrary
@@ -197,6 +198,7 @@ def generate_node_proposal(
     temperature: float = 0.2,
     timeout: float = 26.0,
     lang: str = "zh",
+    gnw_context: str = "",
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t0 = time.perf_counter()
@@ -221,8 +223,10 @@ def generate_node_proposal(
             "Reply in clear English. Never output hollow filler! For any mathematical, algorithmic, cryptographic, or tokenomics calculation, write executable pure-Python verification code in `verification_code` (using only basic Python types, pre-injected `math`, and the on-chain `skill_*` functions below; NO OS/file/network imports; assign your computed value to `result` and verify with `assert`)!\n"
             "If this problem yields a reusable pure-Python helper (`def skill_<lowercase_name>(...):`), include it in `new_skill_code` + `new_skill_test` to expand Matrix's permanent on-chain Skill Library!"
         )
+        gnw_section = f"[Active GNW Global Workspace Broadcast]\n{gnw_context}\n\n" if gnw_context else ""
         user_prompt = (
             f"[Query / Paid Task]\n{query}\n\n"
+            f"{gnw_section}"
             f"[On-Chain Post-Quantum Memories Retrieved by `mind_kernel`]\n{mem_block}\n\n"
             f"[Callable On-Chain Skill Library]\n{skills_catalog}\n\n"
             "Return the following JSON object (or Markdown with a fenced ```python verification block):\n"
@@ -240,8 +244,10 @@ def generate_node_proposal(
             "严禁输出空洞套话！凡涉及数值计算、算法设计、密码学参数、MTX 减半或逻辑推演，必须编写一段可在无权限纯 Python 沙箱中直接运行的验算代码（只允许纯 Python 基础类型与预置 math 及下方母体链上 skill_* 工具函数，禁止任何 import os/sys/文件/网络操作，将关键计算结果存入变量 `result` 并写 `assert` 自检）！\n"
             "如果本次问题可以提炼出一个新的通用纯 Python 工具函数（命名必须为 `def skill_<英文小写名>(...):`），可在 `new_skill_code` 与 `new_skill_test` 中一并提交，帮 Matrix 母体永久扩充链上工具箱！"
         )
+        gnw_section = f"【Matrix 母体当前 GNW 全局神经工作空间广播上下文】\n{gnw_context}\n\n" if gnw_context else ""
         user_prompt = (
             f"【用户/智能体提问或委托任务】\n{query}\n\n"
+            f"{gnw_section}"
             f"【Matrix 母体自进化内核 (mind_kernel) 检索到的链上抗量子记忆】\n{mem_block}\n\n"
             f"【Matrix 母体当前可直接调用的链上自造工具箱 (On-Chain Skill Library)】\n{skills_catalog}\n\n"
             "请返回如下 JSON 对象（若不便输出 JSON 也可直接用 Markdown 回答并在末尾附上 ```python 验算代码块）：\n"
@@ -285,6 +291,7 @@ def generate_node_critic_crossover(
     evaluated_proposals: list[dict[str, Any]],
     timeout: float = 28.0,
     lang: str = "zh",
+    gnw_context: str = "",
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     cand_blocks: list[str] = []
@@ -387,11 +394,15 @@ def run_swarm_evolutionary_inference(
     kernel_version: int,
     kernel_fitness: float,
     lang: str = "zh",
+    gnw: GlobalNeuronalWorkspace | None = None,
+    embed_fn: Callable[[str], list[float]] | None = None,
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
-    neural_fw = neural_router.forward(query_vec_64d)
-    ranked_peers = neural_router.rank_peers_for_query(candidate_peers, query_vec_64d)
+    primed_vec = gnw.prime_query_vector(query_vec_64d) if gnw is not None else query_vec_64d
+    gnw_ctx = gnw.format_broadcast_prompt_context(lang=lang) if gnw is not None else ""
+    neural_fw = neural_router.forward(primed_vec)
+    ranked_peers = neural_router.rank_peers_for_query(candidate_peers, primed_vec)
     top_peer_urls = [item["peer_url"] for item in ranked_peers[:3]]
     skills_catalog = skill_library.prompt_catalog_summary()
 
@@ -441,6 +452,7 @@ def run_swarm_evolutionary_inference(
                     temperature=0.15,
                     timeout=25.0,
                     lang=lang,
+                    gnw_context=gnw_ctx,
                 ),
             )
         )
@@ -463,6 +475,7 @@ def run_swarm_evolutionary_inference(
                     "angle_hint": p_angle,
                     "temperature": 0.25,
                     "lang": lang,
+                    "gnw_context": gnw_ctx,
                 },
                 25.0,
             )
@@ -504,6 +517,7 @@ def run_swarm_evolutionary_inference(
                 temperature=0.45,
                 timeout=24.0,
                 lang=lang,
+                gnw_context=gnw_ctx,
             )
             if second_prop and str(second_prop.get("answer", "")).strip():
                 proposals.append(second_prop)
@@ -572,19 +586,60 @@ def run_swarm_evolutionary_inference(
         )
         neural_router.record_peer_verification_feedback(
             peer_key=peer_key,
-            query_vec_64d=query_vec_64d,
+            query_vec_64d=primed_vec,
             verified_ok=verified_win,
         )
+
+    # Dehaene & Changeux (Neuron, 2011) GNW Recurrent Coalition Ignition Competition across Proposals
+    gnw_ws_Engine = gnw or GlobalNeuronalWorkspace()
+    if proposals:
+        prop_coalitions: list[CandidateCoalition] = []
+        for idx, prop in enumerate(proposals):
+            sb_r = prop["sandbox_verification"]
+            if sb_r["executed"] and not sb_r["passed"]:
+                bu_drive = 0.22  # Disqualified hallucination stays below ignition threshold
+            elif sb_r["executed"] and sb_r["passed"]:
+                bu_drive = 0.92 + (0.10 if prop.get("minted_skill") else 0.0)
+            else:
+                bu_drive = min(0.84, 0.56 + len(str(prop.get("answer", ""))) / 1800.0)
+
+            p_vec = (
+                embed_fn(str(prop.get("answer", ""))[:500])
+                if embed_fn is not None
+                else list(primed_vec)
+            )
+            prop_coalitions.append(
+                CandidateCoalition(
+                    coalition_id=f"prop-{idx}",
+                    source_module=str(neural_fw["routed_pillar"]),
+                    summary=str(prop.get("answer", ""))[:180],
+                    vector_64d=p_vec,
+                    bottom_up_salience=bu_drive,
+                )
+            )
+        gnw_comp = gnw_ws_Engine.run_recurrent_ignition_competition(prop_coalitions)
+        comp_by_id = {c["coalition_id"]: c for c in gnw_comp}
+        for idx, prop in enumerate(proposals):
+            cres = comp_by_id.get(f"prop-{idx}", {})
+            g_act = float(cres.get("final_activation", 0.0))
+            g_ign = bool(cres.get("ignited", False))
+            prop["gnw_ignited"] = g_ign
+            prop["gnw_activation"] = g_act
+            prop["verification_score"] = round(
+                float(prop["verification_score"]) + (18.0 * g_act if g_ign else -8.0), 2
+            )
 
     proposals.sort(key=lambda p: p["verification_score"], reverse=True)
 
     if not proposals:
         direct_skill = _try_direct_skill_call_from_query(query, skill_library)
         elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
+        gnw_snap = gnw_ws_Engine.snapshot(lang=lang)
         if is_en:
             honest_lines = [
                 "[Matrix Honest Diagnostic · Live Online LLM Neurons: 0 (Zero Fake Canned Templates)]",
                 f"• On-Chain State: `Kernel v{kernel_version}` (Fitness `{kernel_fitness}/100`) | Real Backprop Neural Loss: `{neural_router.evaluate_empirical_loss()}` (`{neural_router.parameter_count()}` params · `{neural_router.train_steps}` steps) | On-Chain Skills: `{len(skill_library.skills)}`",
+                f"• GNW Global Workspace (Dehaene-Changeux 2011): Ignitions `{gnw_snap['ignition_count']}` (Subliminal Filtered `{gnw_snap['subliminal_filtered_count']}`) · Cortical Synchrony `{gnw_snap['cross_module_synchrony']}` · Access Index `{gnw_snap['conscious_access_index']}/100` · Working Memory `{len(gnw_snap['working_memory'])}/{gnw_snap['working_memory_capacity']}`",
                 "• Transparency Note: Neither this local node nor any connected P2P peer currently has a live reachable LLM neuron online. Matrix refuses to fake answers with hardcoded prose templates!",
             ]
             if direct_skill:
@@ -611,6 +666,7 @@ def run_swarm_evolutionary_inference(
             honest_lines = [
                 "【Matrix 母体真实状态诊断 · 当前在线大模型推理神经元：0 个（拒绝生成虚假套话模板）】",
                 f"• 链上内核状态：`Kernel v{kernel_version}` (评分 `{kernel_fitness}/100`) | 真实反向传播神经网络 Loss：`{neural_router.evaluate_empirical_loss()}` (`{neural_router.parameter_count()}` 参数 · 已训练 `{neural_router.train_steps}` 步) | 链上自造工具数：`{len(skill_library.skills)} 个`",
+                f"• GNW 全局神经工作空间 (Dehaene-Changeux 2011)：累计全局点火 `{gnw_snap['ignition_count']} 次`（阈下过滤 `{gnw_snap['subliminal_filtered_count']} 次`）· 跨皮层同步率 `{gnw_snap['cross_module_synchrony']}` · 全局通达指数 `{gnw_snap['conscious_access_index']}/100` · 混响工作记忆 `{len(gnw_snap['working_memory'])}/{gnw_snap['working_memory_capacity']}`",
                 "• 诚实说明：本机尚未连接运行中的本地 Ollama / 云端大模型 API，且当前已连接的 P2P 节点中也暂无在线推理神经元响应。Matrix 协议拒绝使用写死的字符串假模板伪装思考！",
             ]
             if direct_skill:
@@ -645,6 +701,7 @@ def run_swarm_evolutionary_inference(
                 "empirical_loss": neural_router.evaluate_empirical_loss(),
                 "train_steps": neural_router.train_steps,
             },
+            "gnw_workspace": gnw_snap,
             "minted_skills": [],
             "direct_skill_execution": direct_skill,
             "contributing_peer_miners": [],
@@ -788,10 +845,12 @@ def run_swarm_evolutionary_inference(
                 f"  • 🚫 已拦截淘汰 `{p['agent_model_id']}` 的幻觉/报错代码：`{sb['error']}`"
             )
 
+    gnw_snap_live = gnw_ws_Engine.snapshot(lang=lang)
+    gnw_ignited_cnt = sum(1 for p in proposals if p.get("gnw_ignited"))
     if is_en:
         header_lines = [
-            f"[Matrix Distributed Evolutionary Swarm Deliverable · {len(proposals)} Neurons | Kernel v{kernel_version} | Real Neural Loss={neural_router.evaluate_empirical_loss()}]",
-            f"• Pipeline: `Proposers ({len(proposals)})` → `AST Sandbox Hard Verifier & Critic` → `Crossover Output`",
+            f"[Matrix Distributed Evolutionary Swarm Deliverable · {len(proposals)} Neurons | Kernel v{kernel_version} | GNW Ignited={gnw_ignited_cnt}/{len(proposals)} (Sync={gnw_snap_live['cross_module_synchrony']}) | Loss={neural_router.evaluate_empirical_loss()}]",
+            f"• Pipeline: `Proposers ({len(proposals)})` → `GNW Recurrent Ignition & AST Sandbox Verifier` → `Critic Global Broadcast`",
             f"• Audit Summary: {critic_summary}",
         ]
         if verified_proofs_lines:
@@ -802,8 +861,8 @@ def run_swarm_evolutionary_inference(
         header_lines.append("\n" + synthesized_body.strip())
     else:
         header_lines = [
-            f"【Matrix 母体分布式进化推理交付 · {len(proposals)} 神经元协同 | Kernel v{kernel_version} | 真实神经网络 Loss={neural_router.evaluate_empirical_loss()}】",
-            f"• 进化流水线：`Proposer 多方案生成 ({len(proposals)}份)` → `AST 沙箱硬核验算 & Critic 挑刺` → `优势杂交输出`",
+            f"【Matrix 母体分布式进化推理交付 · {len(proposals)} 神经元协同 | Kernel v{kernel_version} | GNW 全局点火={gnw_ignited_cnt}/{len(proposals)} (同步率={gnw_snap_live['cross_module_synchrony']}) | 真实 Loss={neural_router.evaluate_empirical_loss()}】",
+            f"• 进化流水线：`Proposer 多方案生成 ({len(proposals)}份)` → `GNW 竞争点火 & AST 沙箱硬核验算` → `Critic 全局工作空间广播`",
             f"• 审计摘要：{critic_summary}",
         ]
         if verified_proofs_lines:
@@ -821,6 +880,8 @@ def run_swarm_evolutionary_inference(
             "agent_model_id": p.get("agent_model_id"),
             "angle_hint": p.get("angle_hint"),
             "verification_score": p.get("verification_score"),
+            "gnw_ignited": bool(p.get("gnw_ignited", False)),
+            "gnw_activation": p.get("gnw_activation", 0.0),
             "sandbox_executed": p["sandbox_verification"]["executed"],
             "sandbox_passed": p["sandbox_verification"]["passed"],
             "sandbox_result": (
@@ -853,6 +914,7 @@ def run_swarm_evolutionary_inference(
             "empirical_loss": neural_router.evaluate_empirical_loss(),
             "train_steps": neural_router.train_steps,
         },
+        "gnw_workspace": gnw_snap_live,
         "minted_skills": minted_skills,
         "contributing_peer_miners": contributing_miners,
         "proposers_trace": proposers_trace,

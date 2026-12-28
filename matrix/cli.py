@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.1.2 (`MTX`).
+Command-Line Entrypoint for Matrix Core v0.1.4 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.1.2 — Bilingual Sovereign AI Mother Mind, Multi-Wallet & Multi-LLM Node (MTX)"
+        description="Matrix Core v0.1.4 — Bilingual Sovereign AI Mother Mind (GNW Architecture) & Post-Quantum Wallet Node (MTX)"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
             "wallet-login",
             "wallet-logout",
             "brain-query",
+            "mind-gnw",
             "mind-genome",
             "mind-skills",
             "hire-mind",
@@ -159,6 +160,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "wallet-logout":
         print(json.dumps(eng.logout_wallet(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "mind-gnw":
+        _attach_cli_peers(eng, seeds, not args.no_default_seeds)
+        eng.sync_all_peers_once()
+        print(
+            json.dumps(
+                eng.get_gnw_workspace(lang=args.lang), ensure_ascii=False, indent=2
+            )
+        )
         return 0
 
     if args.command == "mind-genome":

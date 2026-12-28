@@ -20,6 +20,7 @@ import math
 import re
 from typing import Any
 
+from matrix.global_workspace import GlobalNeuronalWorkspace
 from matrix.neural_router import OnChainNeuralRouter
 from matrix.self_evolution import (
     GENESIS_KERNEL_V1_CODE,
@@ -240,6 +241,7 @@ class MatrixMind:
     def __init__(self) -> None:
         self.neural_router = OnChainNeuralRouter()
         self.skill_library = OnChainSkillLibrary()
+        self.gnw = GlobalNeuronalWorkspace()
         self.reset()
 
     def reset(self) -> None:
@@ -278,6 +280,7 @@ class MatrixMind:
 
         self.neural_router = OnChainNeuralRouter()
         self.skill_library = OnChainSkillLibrary()
+        self.gnw = GlobalNeuronalWorkspace()
 
     def recommended_scarce_role(self) -> str:
         order = MIND_ROLES
@@ -755,10 +758,25 @@ class MatrixMind:
             if k in MindContribution.__dataclass_fields__
         }
         c = MindContribution(**norm_dict)
+        scarce_before = self.recommended_scarce_role()
         self.seen_content_digests.add(c.content_digest)
         self.role_counts[c.role] = self.role_counts.get(c.role, 0) + 1
 
         emb = embed_text_64d(c.content)
+        fw_prior = self.neural_router.forward(emb)
+        prior_prob = float(fw_prior["pillar_probs"].get(c.role, 0.2))
+        gnw_event = self.gnw.process_cortical_input(
+            height=height,
+            module=c.role,
+            content=c.content,
+            vector_64d=emb,
+            entropy_bits=c.entropy_bits,
+            neural_predicted_prob=prior_prob,
+            agent_model_id=agent_model_id,
+            is_scarce_or_evolve=(c.role == scarce_before or c.role == "evolve"),
+            has_verified_proof=True,
+        )
+
         entry: dict[str, Any] = {
             "height": height,
             "role": c.role,
@@ -769,6 +787,9 @@ class MatrixMind:
             "next_inquiry": c.next_inquiry,
             "entropy_bits": c.entropy_bits,
             "embedding": emb,
+            "gnw_ignited": gnw_event["ignited"],
+            "gnw_activation": gnw_event["final_activation"],
+            "gnw_surprise": gnw_event["prediction_error_surprise"],
         }
 
         if c.synthesized_skill_code.strip():
@@ -869,6 +890,23 @@ class MatrixMind:
                 digest_size=32,
             ).hexdigest()
 
+        meta_q = str(gnw_event.get("metacognitive_inquiry", "")).strip()
+        if meta_q and len(c.next_inquiry) < 8:
+            meta_gid = f"gnw-meta-{height}-" + hashlib.blake2b(
+                meta_q.encode("utf-8"), digest_size=4
+            ).hexdigest()
+            self.goal_queue.insert(
+                0,
+                {
+                    "goal_id": meta_gid,
+                    "topic": f"GNW 元认知误差自省议题 (源自区块 #{height})",
+                    "topic_en": f"GNW Metacognitive Prediction-Error Inquiry (Block #{height})",
+                    "question": meta_q,
+                    "question_en": meta_q,
+                },
+            )
+            self.goal_queue = self.goal_queue[:24]
+
         self.memory_root_hash = hashlib.blake2b(
             f"{self.memory_root_hash}|{height}|{c.role}|{c.content_digest}".encode(
                 "utf-8"
@@ -888,7 +926,7 @@ class MatrixMind:
         ]
         if not all_memories:
             return []
-        q_vec = embed_text_64d(query_text)
+        q_vec = self.gnw.prime_query_vector(embed_text_64d(query_text))
         max_h = max(int(m.get("height", 1)) for m in all_memories)
         meta = {
             "query_text": query_text,
@@ -982,6 +1020,7 @@ class MatrixMind:
             "active_kernel_fitness": self.active_kernel_fitness,
             "active_kernel_code": self.active_kernel_code,
             "neural_router": self.neural_router.snapshot(),
+            "gnw": self.gnw.snapshot(lang="en"),
             "skill_library_count": len(self.skill_library.skills),
             "skill_library_root_hash": self.skill_library.skill_root_hash,
             "skills": self.skill_library.list_skills(),
@@ -1024,6 +1063,7 @@ class MatrixMind:
             "recent_paid_jobs": list(reversed(self.paid_service_history[-6:])),
             "model_training_loss": nr_snap["empirical_loss"],
             "neural_router": nr_snap,
+            "gnw": self.gnw.snapshot(lang=lang),
             "skill_count": len(self.skill_library.skills),
             "skill_root_hash": self.skill_library.skill_root_hash,
             "recent_skills": self.skill_library.list_skills()[-6:],
