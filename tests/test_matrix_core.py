@@ -1,5 +1,5 @@
 """
-Comprehensive End-to-End Test Suite for Matrix Core v0.1.6 (`MTX` Multi-Specialist Pipeline Relay + PQC Micro-Receipts + Superorganism + GNW):
+Comprehensive End-to-End Test Suite for Matrix Core v0.1.7 (`MTX` 100% Autonomous AI Specialist Pipeline + PQC Micro-Receipts + Superorganism + GNW):
   1. Clean Block `#0` Genesis (`0 MTX` pre-mine, `matrix1...` Post-Quantum addresses),
      strict prohibition of human button click-mining (HTTP 403), and 15s anti-spam cadence.
   2. Post-Quantum Module-LWE/SIS Lattice signature verification & forgery rejection +
@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.6")
+        self.assertEqual(__version__, "0.1.7")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.1.6.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.1.7.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.6.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.7.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1169,7 +1169,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             for d in dirs:
                 d.cleanup()
 
-    def test_v016_bridge_subtask_specialist_relay_dynamic_surge_bounty_and_pqc_micro_receipts(
+    def test_v017_autonomous_ai_specialist_profiling_pipeline_relay_and_pqc_micro_receipts(
         self,
     ) -> None:
         relay_seen_by_auditor: list[str] = []
@@ -1267,30 +1267,46 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
         try:
             # Node 0: Employer (no local LLM)
             srvs[0].engine.disconnect_llm()
-            # Node 1: Declared `math_code` specialist
+            # Node 1, 2, 3: ZERO manual human specialty tags! Matrix AI 100% autonomously profiles
+            # each node's specialist proficiencies from model signature & live sandbox verification!
             srvs[1].engine.save_llm_config(
                 provider="openai_compatible",
                 api_base_url=f"http://127.0.0.1:{math_llm.server_address[1]}/v1",
                 model_name="qwen-math-coder",
                 api_key="local-key",
-                specialty="math_code",
             )
-            # Node 2: Declared `logic_audit` specialist
             srvs[2].engine.save_llm_config(
                 provider="openai_compatible",
                 api_base_url=f"http://127.0.0.1:{audit_llm.server_address[1]}/v1",
                 model_name="deepseek-r1-auditor",
                 api_key="local-key",
-                specialty="logic_audit",
             )
             # Node 3: Offline/dropped LLM endpoint (`http://127.0.0.1:1`) to test anti-paralysis failover!
             srvs[3].engine.save_llm_config(
                 provider="openai_compatible",
                 api_base_url="http://127.0.0.1:1/v1",
-                model_name="dropped-arch-node",
+                model_name="claude-arch-sys",
                 api_key="dead-key",
-                specialty="systems_arch",
             )
+
+            # Verify AI autonomously profiled primary specialties without any human input!
+            self.assertEqual(
+                srvs[1].engine.get_node_capability_manifest()["primary_specialty"],
+                "math_code",
+            )
+            self.assertEqual(
+                srvs[2].engine.get_node_capability_manifest()["primary_specialty"],
+                "logic_audit",
+            )
+            self.assertEqual(
+                srvs[3].engine.get_node_capability_manifest()["primary_specialty"],
+                "systems_arch",
+            )
+
+            # Also verify UI HTML contains NO manual `llmSpecialty` human dropdown!
+            with urlopen_smart(f"{urls[0]}/", timeout=5.0) as html_resp:
+                ui_html = html_resp.read().decode("utf-8")
+            self.assertNotIn("llmSpecialty", ui_html)
 
             for i in range(4):
                 for j in range(4):
