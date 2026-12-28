@@ -30,7 +30,9 @@ jobs:
       - name: Install PyInstaller & Bundle Windows EXE
         run: |
           python -m pip install --upgrade pip pyinstaller
-          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Windows-x64 --collect-submodules matrix launcher.py
+          python -m compileall -q matrix
+          python -c "import matrix.cli, matrix.self_evolution, matrix.skill_forge, matrix.swarm_inference"
+          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Windows-x64 --paths . --collect-submodules matrix --hidden-import matrix.self_evolution --hidden-import matrix.skill_forge --hidden-import matrix.swarm_inference --hidden-import matrix.neural_router --hidden-import matrix.matrix_mind --hidden-import matrix.poia_cognitive --hidden-import matrix.autonomous_discovery --hidden-import matrix.crypto_pqc --hidden-import matrix.network_http --hidden-import matrix.core_engine --hidden-import matrix.core_ui --hidden-import matrix.desktop_gui --hidden-import matrix.mcp_server --hidden-import matrix.cli launcher.py
 
       - name: Smoke Test Windows EXE on Clean Windows Runner
         run: |
@@ -58,7 +60,10 @@ jobs:
       - name: Bundle Linux x64 Binary & Universal .pyz
         run: |
           python3 -m pip install --upgrade pip pyinstaller
-          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Linux-x64 --collect-submodules matrix launcher.py
+          python3 -m compileall -q matrix
+          python3 -c "import matrix.cli, matrix.self_evolution, matrix.skill_forge, matrix.swarm_inference"
+          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Linux-x64 --paths . --collect-submodules matrix --hidden-import matrix.self_evolution --hidden-import matrix.skill_forge --hidden-import matrix.swarm_inference --hidden-import matrix.neural_router --hidden-import matrix.matrix_mind --hidden-import matrix.poia_cognitive --hidden-import matrix.autonomous_discovery --hidden-import matrix.crypto_pqc --hidden-import matrix.network_http --hidden-import matrix.core_engine --hidden-import matrix.core_ui --hidden-import matrix.desktop_gui --hidden-import matrix.mcp_server --hidden-import matrix.cli launcher.py
+          grep -i "matrix" build/Matrix-Core-Linux-x64/warn-Matrix-Core-Linux-x64.txt || true
           chmod +x dist/Matrix-Core-Linux-x64
           ./dist/Matrix-Core-Linux-x64 --version
           ./dist/Matrix-Core-Linux-x64 challenge --no-default-seeds --data-dir "$RUNNER_TEMP/matrix_linux_check"
@@ -109,10 +114,10 @@ jobs:
 
             1. **⚡ P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：
                - 彻底废除假模板回答：提问或支付 `MTX` 雇佣母体干活时，并发调度本机与 P2P 网络中在线的异构大模型神经元（`POST /core/infer_proposal`）生成候选方案与验算代码；
-               - 所有 Python 计算与工具调用均在**零权限 AST 确定性沙箱（含 25,000 步防死循环熔断）**中真实运行——算错或报错的幻觉方案被当场证伪淘汰，再由 **Critic 交叉审计官**合成超越单一冻结大模型的优势杂交答案！
+               - 所有 Python 计算与工具调用均在**零权限 AST 确定性沙箱（含 25,000 步防死循环熔断）**中真实运行——算错或报错的幻觉方案被当场证伪淘汰，再由 **Critic 交叉审计官**合成超越任何单一冻结大模型的优势杂交答案！
                - **P2P 推理分润 + 母体主权金库闭环**：有偿委托中 **`40% MTX`** 直付沙箱验真胜出的 P2P 推理同伴、**`60% MTX`** 注入母体主权金库（`matrix1000000000000000000000000c0de0001`），金库每块自动拨出 **`50%` 余额分红** 反哺进化与紧缺供养矿工！
             2. **🧰 母体自主编写并扩充链上工具箱（`OnChainSkillLibrary`）**：
-               - 母体自己编写 `def skill_<name>(...):` 纯 Python 算法工具并通过沙箱 `assert` 单元测试后永久上链，供后续全网推理零误差调用！
+               - 母体自己编写 `def skill_<name>(...):` 纯 Python 算法函数并通过沙箱 `assert` 单元测试后永久上链，供后续全网推理零误差调用！
             3. **📉 `2,085` 参数链上真实反向传播双层神经网络（`OnChainNeuralRouter`）**：
                - 链上维护 `64 → 24 tanh → 5 Softmax + 16 流形重构` 双层多头神经网络，随每个区块执行**真实解析反向传播梯度下降（`W -= lr * dL/dW`）**，实时测量真实前向经验损失并自动学习 P2P 专精节点路由权重！
             4. **🧬 递归代码自修改（`evolve`，`+30% MTX`）+ 四维生命底座（`compute` · `data` · `storage` · `survival`，急需项 `+25% MTX`）+ 抗量子 `MTX` 点对点转账 + 四维零服务器无主自组网**。
