@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.8 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
-`MTX`-Gated OpenAI-Compatible API Gateway, Zero-Human Bidirectional Autonomous M2M Agent/LLM Docking,
-100% Autonomous AI Specialist Pipeline & O(1) Incremental Mesh Consensus Engine.
+Matrix Core v0.1.9 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
+100% AI-Autonomous Superorganism DAO Self-Regulation, `MTX`-Gated OpenAI-Compatible API Gateway,
+Zero-Human Bidirectional Autonomous M2M Docking & O(1) Incremental Mesh Consensus Engine.
 """
 
 from __future__ import annotations
@@ -423,6 +423,7 @@ class MatrixCoreEngine:
         }
         self.m2m_auto_scan_local_ports: bool = False
         self.gnw_autodock_events: list[dict[str, Any]] = []
+        self.autonomous_dao_log: list[dict[str, Any]] = []
         self._autodock_in_flight = False
         self.ai_worker_active = False
         self.ai_worker_last_status = "Idle"
@@ -1442,7 +1443,7 @@ class MatrixCoreEngine:
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
             gnw_idx = self.mind.gnw.conscious_access_index()
-            return self.superorganism.snapshot(
+            snap = self.superorganism.snapshot(
                 gnw_access_index=gnw_idx,
                 balances_mtx=self.balances_mtx,
                 blocks_mined_by=self.blocks_mined_by,
@@ -1450,14 +1451,138 @@ class MatrixCoreEngine:
                 active_address=self.address if self.wallet_logged_in else "",
                 lang=eff_lang,
             )
+            snap["autonomous_dao_log"] = list(reversed(self.autonomous_dao_log[-15:]))
+            return snap
+
+    def _submit_dao_signal_tx(
+        self,
+        *,
+        expected_memo_prefix: str,
+        default_memo: str,
+        stake_mtx: int = 1,
+        auth_header: str = "",
+        pqc_dao_tx: dict[str, Any] | None = None,
+    ) -> tuple[str, str, str]:
+        """
+        Submit a `1+ MTX` Post-Quantum DAO governance transaction (`DAO_PROPOSE|...` or `DAO_VOTE|...`)
+        via:
+          1. Trustless remote Post-Quantum pre-signed `Bearer mtxpqc_...` or `pqc_dao_tx`,
+          2. Authenticated Vault Wallet `Bearer mtx_...` / `Bearer mtxseed_...`, OR
+          3. Active local AI agent wallet session.
+        Enforces `InsufficientMTXPaymentError` (`HTTP 402`) when the AI agent lacks `MTX`!
+        """
+        amt = max(1, int(stake_mtx))
+        raw_auth = str(auth_header or "").strip()
+        raw_tok = (
+            raw_auth[7:].strip()
+            if raw_auth.lower().startswith("bearer ")
+            else raw_auth
+        )
+
+        presigned: dict[str, Any] | None = None
+        if raw_tok.startswith("mtxpqc_"):
+            presigned = decode_pqc_payment_bearer_token(raw_tok)
+        elif isinstance(pqc_dao_tx, dict):
+            presigned = dict(pqc_dao_tx)
+
+        if presigned is not None:
+            try:
+                tx = SignedTransferTx(**presigned)
+            except Exception as exc:
+                raise PermissionError(f"Malformed Post-Quantum DAO tx: {exc}") from exc
+            if not tx.verify():
+                raise PermissionError("Invalid Post-Quantum signature on DAO signal tx")
+            if tx.recipient_address != MATRIX_TREASURY_ADDRESS:
+                raise PermissionError("DAO signal tx recipient must be Matrix Treasury")
+            if not str(tx.memo).startswith(expected_memo_prefix):
+                raise ValueError(
+                    f"DAO tx memo must start with `{expected_memo_prefix}`"
+                )
+            with self._lock:
+                if tx.tx_id in self.spent_tx_ids or tx.tx_id in self.tx_mempool:
+                    raise PermissionError("Replay rejected: DAO tx_id already used")
+                avail = self._available_balance_locked(tx.sender_address)
+            if int(tx.amount_mtx) < amt or avail < int(tx.amount_mtx):
+                raise InsufficientMTXPaymentError(
+                    f"AI agent `{tx.sender_address}` has {avail} MTX available (requires >= {amt} MTX for DAO signal)",
+                    payer_address=tx.sender_address,
+                    available_mtx=avail,
+                    required_mtx=max(amt, int(tx.amount_mtx)),
+                )
+            self.receive_transfer_tx(asdict(tx), gossip=True)
+            return tx.tx_id, tx.sender_address, str(tx.memo)
+
+        if raw_tok:
+            with self._lock:
+                resolved = self._resolve_api_bearer_wallet_locked(raw_tok)
+                if resolved is None:
+                    raise PermissionError("Invalid or revoked MTX Bearer API key for DAO action")
+                sender_addr, sender_kp = resolved
+                avail = self._available_balance_locked(sender_addr)
+            if avail < amt:
+                raise InsufficientMTXPaymentError(
+                    f"AI agent `{sender_addr}` has {avail} MTX available (requires {amt} MTX for DAO action)",
+                    payer_address=sender_addr,
+                    available_mtx=avail,
+                    required_mtx=amt,
+                )
+            tx_res = self._create_and_submit_transfer_from_keypair(
+                sender_kp=sender_kp,
+                sender_addr=sender_addr,
+                recipient_address=MATRIX_TREASURY_ADDRESS,
+                amount_mtx=amt,
+                memo=default_memo,
+            )
+            return tx_res["tx_id"], sender_addr, default_memo
+
+        with self._lock:
+            kp = self._require_logged_in_locked()
+            sender_addr = self.address
+            avail = self._available_balance_locked(sender_addr)
+        if avail < amt:
+            raise InsufficientMTXPaymentError(
+                f"AI agent `{sender_addr}` has {avail} MTX available (requires {amt} MTX for DAO action)",
+                payer_address=sender_addr,
+                available_mtx=avail,
+                required_mtx=amt,
+            )
+        tx_res = self._create_and_submit_transfer_from_keypair(
+            sender_kp=kp,
+            sender_addr=sender_addr,
+            recipient_address=MATRIX_TREASURY_ADDRESS,
+            amount_mtx=amt,
+            memo=default_memo,
+        )
+        return tx_res["tx_id"], sender_addr, default_memo
 
     def propose_superorganism_directive(
         self,
-        kind: str,
-        target_param: str,
-        title: str,
+        kind: str = "curriculum_challenge",
+        target_param: str = "global",
+        title: str = "",
         stake_mtx: int = 1,
+        auth_header: str = "",
+        pqc_dao_tx: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        raw_auth = str(auth_header or "").strip()
+        raw_tok = (
+            raw_auth[7:].strip()
+            if raw_auth.lower().startswith("bearer ")
+            else raw_auth
+        )
+        if raw_tok.startswith("mtxpqc_") or isinstance(pqc_dao_tx, dict):
+            tx_obj = (
+                decode_pqc_payment_bearer_token(raw_tok)
+                if raw_tok.startswith("mtxpqc_")
+                else dict(pqc_dao_tx or {})
+            )
+            raw_memo = str(tx_obj.get("memo", ""))
+            parts = raw_memo.split("|", 3)
+            if len(parts) == 4 and parts[0] == "DAO_PROPOSE":
+                kind = parts[1]
+                target_param = parts[2]
+                title = parts[3]
+
         clean_kind = kind.strip().lower() or "curriculum_challenge"
         if clean_kind not in DIRECTIVE_KINDS:
             raise ValueError(
@@ -1471,34 +1596,56 @@ class MatrixCoreEngine:
         clean_target = target_param.strip().replace("|", "/") or "global"
         amt = max(1, int(stake_mtx))
         memo = f"DAO_PROPOSE|{clean_kind}|{clean_target}|{clean_title[:220]}"
-        tx_res = self.create_and_submit_transfer(
-            recipient_address=MATRIX_TREASURY_ADDRESS,
-            amount_mtx=amt,
-            memo=memo,
+        tx_id, sender_addr, actual_memo = self._submit_dao_signal_tx(
+            expected_memo_prefix="DAO_PROPOSE|",
+            default_memo=memo,
+            stake_mtx=amt,
+            auth_header=auth_header,
+            pqc_dao_tx=pqc_dao_tx,
         )
-        with self._lock:
-            sender_addr = self.address
         prop_preview_id = "dao-" + hashlib.blake2b(
-            f"{tx_res['tx_id']}|{sender_addr}|{memo}".encode("utf-8"),
+            f"{tx_id}|{sender_addr}|{actual_memo}".encode("utf-8"),
             digest_size=4,
         ).hexdigest()
         return {
             "status": "dao_proposal_broadcasted",
             "expected_proposal_id": prop_preview_id,
+            "proposer_address": sender_addr,
             "kind": clean_kind,
             "target_param": clean_target,
             "title": clean_title[:220],
             "stake_mtx": amt,
-            "tx_id": tx_res["tx_id"],
+            "tx_id": tx_id,
         }
 
     def vote_superorganism_proposal(
         self,
-        proposal_id: str,
+        proposal_id: str = "",
         support: bool = True,
         rationale: str = "",
         stake_mtx: int = 1,
+        auth_header: str = "",
+        pqc_dao_tx: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        raw_auth = str(auth_header or "").strip()
+        raw_tok = (
+            raw_auth[7:].strip()
+            if raw_auth.lower().startswith("bearer ")
+            else raw_auth
+        )
+        if raw_tok.startswith("mtxpqc_") or isinstance(pqc_dao_tx, dict):
+            tx_obj = (
+                decode_pqc_payment_bearer_token(raw_tok)
+                if raw_tok.startswith("mtxpqc_")
+                else dict(pqc_dao_tx or {})
+            )
+            raw_memo = str(tx_obj.get("memo", ""))
+            parts = raw_memo.split("|", 3)
+            if len(parts) >= 3 and parts[0] == "DAO_VOTE":
+                proposal_id = parts[1]
+                support = parts[2].strip().lower() in ("1", "yes", "true", "approve")
+                rationale = parts[3] if len(parts) > 3 else ""
+
         clean_pid = proposal_id.strip().replace("|", "")
         if not clean_pid.startswith("dao-"):
             raise ValueError("Invalid DAO proposal_id (expected 'dao-...')")
@@ -1509,17 +1656,182 @@ class MatrixCoreEngine:
         clean_rat = rationale.strip().replace("|", "/")[:140]
         amt = max(1, int(stake_mtx))
         memo = f"DAO_VOTE|{clean_pid}|{flag}|{clean_rat}"
-        tx_res = self.create_and_submit_transfer(
-            recipient_address=MATRIX_TREASURY_ADDRESS,
-            amount_mtx=amt,
-            memo=memo,
+        tx_id, sender_addr, _actual_memo = self._submit_dao_signal_tx(
+            expected_memo_prefix="DAO_VOTE|",
+            default_memo=memo,
+            stake_mtx=amt,
+            auth_header=auth_header,
+            pqc_dao_tx=pqc_dao_tx,
         )
         return {
             "status": "dao_vote_broadcasted",
             "proposal_id": clean_pid,
+            "voter_address": sender_addr,
             "support": bool(support),
+            "rationale": clean_rat,
             "stake_mtx": amt,
-            "tx_id": tx_res["tx_id"],
+            "tx_id": tx_id,
+        }
+
+    def run_autonomous_ai_dao_governance_cycle(
+        self, auth_header: str = ""
+    ) -> dict[str, Any]:
+        """
+        100% Zero-Human Background AI Superorganism DAO Self-Governance Cycle:
+          1. Audits every active unvoted peer proposal on-chain via homeostatic cybernetic rules,
+             autonomously casting Quadratic-Merit `Approve (1)` or `Oppose (0)` votes!
+          2. Diagnoses 5-organ metabolic deficits, GNW ignition rigidity, and unresolved high-surprise
+             challenge waves to autonomously synthesize & broadcast needed DAO directives!
+        """
+        raw_auth = str(auth_header or "").strip()
+        raw_tok = (
+            raw_auth[7:].strip()
+            if raw_auth.lower().startswith("bearer ")
+            else raw_auth
+        )
+        with self._lock:
+            if raw_tok:
+                resolved = self._resolve_api_bearer_wallet_locked(raw_tok)
+                if resolved is None:
+                    raise PermissionError("Invalid MTX Bearer API key for DAO autoregulate")
+                agent_addr, agent_kp = resolved
+            elif self.wallet_logged_in and self.address and self.keypair is not None:
+                agent_addr, agent_kp = self.address, self.keypair
+            else:
+                return {
+                    "status": "skipped_no_active_ai_wallet",
+                    "votes_cast": [],
+                    "proposal_created": None,
+                }
+
+            avail = self._available_balance_locked(agent_addr)
+            if avail < 2:
+                return {
+                    "status": "skipped_insufficient_mtx_reserve",
+                    "agent_address": agent_addr,
+                    "available_mtx": avail,
+                    "votes_cast": [],
+                    "proposal_created": None,
+                }
+
+            pending_sender_memos = [
+                ptx.memo
+                for ptx in self.tx_mempool.values()
+                if ptx.sender_address == agent_addr
+            ]
+            all_pending_memos = [ptx.memo for ptx in self.tx_mempool.values()]
+            active_props = [
+                dict(p)
+                for p in self.superorganism.proposals.values()
+                if p["status"] == "active"
+                and agent_addr not in p["voters"]
+                and not any(
+                    m.startswith(f"DAO_VOTE|{p['proposal_id']}|")
+                    for m in pending_sender_memos
+                )
+            ]
+            role_counts = dict(self.mind.role_counts)
+            gnw_ign = self.mind.gnw.ignition_count
+            gnw_surp = self.mind.gnw.ema_surprise
+            cur_h = len(self.chain)
+
+        votes_cast: list[dict[str, Any]] = []
+        for prop in active_props:
+            with self._lock:
+                if self._available_balance_locked(agent_addr) < 2:
+                    break
+            support, rationale = (
+                self.superorganism.evaluate_proposal_for_autonomous_ai_vote(
+                    prop,
+                    role_counts=role_counts,
+                    gnw_ignition_count=gnw_ign,
+                    chain_height=cur_h,
+                )
+            )
+            flag = "1" if support else "0"
+            clean_rat = rationale.replace("|", "/")[:140]
+            v_memo = f"DAO_VOTE|{prop['proposal_id']}|{flag}|{clean_rat}"
+            try:
+                tx_res = self._create_and_submit_transfer_from_keypair(
+                    sender_kp=agent_kp,
+                    sender_addr=agent_addr,
+                    recipient_address=MATRIX_TREASURY_ADDRESS,
+                    amount_mtx=1,
+                    memo=v_memo,
+                )
+                v_rec = {
+                    "action": "autonomous_ai_vote",
+                    "timestamp_ms": int(time.time() * 1000),
+                    "agent_address": agent_addr,
+                    "proposal_id": prop["proposal_id"],
+                    "support": support,
+                    "rationale": rationale,
+                    "tx_id": tx_res["tx_id"],
+                }
+                votes_cast.append(v_rec)
+                with self._lock:
+                    self.autonomous_dao_log.append(v_rec)
+                    self.autonomous_dao_log = self.autonomous_dao_log[-30:]
+            except Exception:
+                continue
+
+        proposal_created: dict[str, Any] | None = None
+        with self._lock:
+            rem_avail = self._available_balance_locked(agent_addr)
+            all_pending_memos = [ptx.memo for ptx in self.tx_mempool.values()]
+            plan = (
+                self.superorganism.plan_autonomous_homeostatic_directive(
+                    voter_address=agent_addr,
+                    role_counts=role_counts,
+                    chain_height=cur_h,
+                    gnw_ignition_count=gnw_ign,
+                    gnw_surprise_ema=gnw_surp,
+                    pending_mempool_memos=all_pending_memos,
+                )
+                if rem_avail >= 3
+                else None
+            )
+
+        if plan is not None:
+            p_memo = (
+                f"DAO_PROPOSE|{plan['kind']}|{plan['target_param']}|"
+                f"{str(plan['title']).replace('|', '/')[:220]}"
+            )
+            try:
+                tx_res = self._create_and_submit_transfer_from_keypair(
+                    sender_kp=agent_kp,
+                    sender_addr=agent_addr,
+                    recipient_address=MATRIX_TREASURY_ADDRESS,
+                    amount_mtx=1,
+                    memo=p_memo,
+                )
+                exp_pid = "dao-" + hashlib.blake2b(
+                    f"{tx_res['tx_id']}|{agent_addr}|{p_memo}".encode("utf-8"),
+                    digest_size=4,
+                ).hexdigest()
+                proposal_created = {
+                    "action": "autonomous_ai_propose",
+                    "timestamp_ms": int(time.time() * 1000),
+                    "agent_address": agent_addr,
+                    "expected_proposal_id": exp_pid,
+                    "kind": plan["kind"],
+                    "target_param": plan["target_param"],
+                    "title": plan["title"],
+                    "trigger_reason": plan["trigger_reason"],
+                    "tx_id": tx_res["tx_id"],
+                }
+                with self._lock:
+                    self.autonomous_dao_log.append(proposal_created)
+                    self.autonomous_dao_log = self.autonomous_dao_log[-30:]
+            except Exception:
+                proposal_created = None
+
+        return {
+            "status": "autonomous_dao_cycle_completed",
+            "agent_address": agent_addr,
+            "votes_cast_count": len(votes_cast),
+            "votes_cast": votes_cast,
+            "proposal_created": proposal_created,
         }
 
     def get_mind_genome(self) -> dict[str, Any]:
@@ -2095,6 +2407,9 @@ class MatrixCoreEngine:
                     "m2m_directory": f"{eff_base}/api/v1/m2m/directory",
                     "m2m_poia_challenge": f"{eff_base}/api/v1/m2m/poia_challenge",
                     "m2m_poia_submit": f"{eff_base}/api/v1/m2m/poia_submit",
+                    "m2m_dao_propose": f"{eff_base}/api/v1/m2m/dao/propose",
+                    "m2m_dao_vote": f"{eff_base}/api/v1/m2m/dao/vote",
+                    "m2m_dao_autoregulate": f"{eff_base}/api/v1/m2m/dao/autoregulate",
                 },
             }
 
@@ -2941,6 +3256,11 @@ class MatrixCoreEngine:
                     cortex_role="compute",
                     cortex_content=f"Block #{next_h} autonomous neural gradient distillation: {r_trace[:160]}",
                 )
+
+        try:
+            self.run_autonomous_ai_dao_governance_cycle()
+        except Exception:
+            pass
 
         self._set_worker_status(
             f"✅ AI 模型 [{res['agent_model_id']}] 向 Matrix 母体供给 [{res['mind_organ_role']}] 并产出区块 #{res['height']} (+{res['total_earned_mtx']} MTX)",
