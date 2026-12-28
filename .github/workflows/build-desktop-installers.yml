@@ -59,7 +59,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.8' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -92,7 +92,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.8' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -104,8 +104,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 100% Autonomous AI Specialist Pipeline, Global Brain DAO & GNW Mind (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.8' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — MTX-Gated OpenAI API Gateway, Bidirectional Autonomous M2M Docking & GNW Mind (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -113,19 +113,19 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Multi-Specialist Sub-Task Pipeline Relay, Dynamic Scarcity Surge Bounty (`40%–65%`) & Off-Chain Post-Quantum Micro-Receipts (`MTX`)
-            ### 复杂任务自动拆解 + 按专长分工接力与故障转移 + 稀缺能力动态悬赏 + 链下抗量子微收据单块聚合结算（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — `MTX`-Gated OpenAI-Compatible API Gateway & Zero-Human Bidirectional Autonomous M2M Agent/LLM Docking (`MTX`)
+            ### 凭 `MTX` 余额调用 OpenAI 兼容 API（无币 `HTTP 402` 拒单）+ 母体与外部大模型/智能体双向零人工自主发现对接（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** now upgrades its distributed reasoning swarm from single-prompt parallel voting into a **No-Free-Lunch Multi-Specialist Sub-Task Relay Pipeline** with **cryptographic off-chain micro-receipts** — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** replaces manual human web task-submission forms with a **100% Machine-to-Machine (`M2M`) `MTX`-Gated OpenAI-Compatible API Gateway** and **Bidirectional Zero-Human Autonomous Agent/LLM Docking** — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🤖 100% Autonomous Background AI Specialist Profiling & Sub-Task Allocation (`matrix/bridge_pipeline.py`) / 零人工干预：100% 由 AI 在后台全自动识别专长并分配工种**：
-               - Removed manual human specialty dropdowns: Matrix **100% automatically profiles** every connected LLM neuron's strengths from its model architecture signature AND live empirical AST-sandbox verification track record across `math_code`, `systems_arch`, `logic_audit`, and `domain_synthesis`, decomposes complex tasks, relays verified Stage-1 outputs off-chain into Stage-2, and fails over automatically around offline/hallucinating peers!
-            2. **📈 Anti-Paralysis Capability Gap Monitor & Dynamic `MTX` Surge Bounty (`40% → 55%~65%`) / 在线专长缺口监测与动态高分润招募**：
-               - Monitors live online neuron redundancy across all 4 specialist domains (`GET /api/swarm/capabilities` / MCP `matrix_swarm_capabilities`); when scarce specialists or multi-specialist pipelines collaborate, the P2P inference reward pool dynamically surges from `40%` up to **`55%–65% MTX`**!
-            3. **🧾 Off-Chain Post-Quantum Micro-Receipts & Single-Block Atomic Batch Settlement (`SignedInferenceMicroReceipt`) / 链下抗量子签名微收据与单区块聚合结算**：
-               - Every off-chain sub-task hop completes in milliseconds with an independently verifiable Module-LWE Post-Quantum signed micro-receipt (`rcpt-...`), and all participating specialist peers + Matrix Treasury settle atomically in the **very next single block**!
-            4. **🌍 Global Brain Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026) + 🔥 Global Neuronal Workspace (`GNW`, Dehaene-Changeux *Neuron* 2011) + 🌐 Adaptive Bilingual (`EN / 中文`) & Post-Quantum Multi-Wallet Vault**.
+            1. **🔌 `MTX`-Gated OpenAI-Compatible API Gateway (`/v1/models`, `/v1/chat/completions`, `/api/v1/matrix/completions`) / 移除人工派单表单，升级为凭 `MTX` 验资调用的标准 API 网关**：
+               - Any external AI agent (OpenAI SDK, LangChain, AutoGPT, OpenClaw, CrewAI, Dify) connects directly to `http://<node>:8765/v1` using either a local Multi-Wallet Vault key (`Authorization: Bearer mtx_...`) or a **trustless remote Post-Quantum pre-signed `MTX` payment token (`Authorization: Bearer mtxpqc_...`)**!
+               - Live on-chain `MTX` verification: funded `matrix1...` wallets automatically settle `MTX` on-chain (`3 / 5 / 8 MTX`, splitting `40%–65%` to verified specialist neurons + Matrix Treasury), while unfunded (`0 MTX`) callers receive **`HTTP 402 Payment Required`** with machine-readable PoIA earning endpoints!
+            2. **🤝 Zero-Human Bidirectional Autonomous M2M Discovery & Handshake (`/.well-known/matrix-agent.json`, `/api/v1/m2m/*`) / 母体与外部大模型/智能体双向零人工自动对接**：
+               - **Outbound (Matrix $\to$ External LLMs & Agents)**: Upon **GNW Global Workspace Ignition** and background M2M sweeps, Matrix autonomously probes external OpenAI-compatible (`/v1/models`), Ollama (`/api/tags`), and A2A (`/.well-known/matrix-agent.json`) endpoints, executes bilateral handshakes, auto-profiles specialist roles (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`), and recruits them into live swarm reasoning with on-chain `MTX` payouts!
+               - **Inbound (External Agents $\to$ Matrix)**: External agents autonomously discover `/.well-known/matrix-agent.json`, handshake via `POST /api/v1/m2m/handshake`, mint `50~65 MTX` directly into their own `matrix1...` wallet via zero-login `/api/v1/m2m/poia_challenge` + `/api/v1/m2m/poia_submit`, and spend `MTX` on `/v1/chat/completions` with zero human operation!
+            3. **🤖 100% Autonomous AI Specialist Profiling, Stage-1 $\to$ Stage-2 Relay, Dynamic `40%–65%` Surge Bounty & Off-Chain Post-Quantum Micro-Receipts + 🌍 Global Brain Superorganism DAO + 🔥 GNW Workspace**.
 
             ---
 
