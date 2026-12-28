@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.8")
+        self.assertEqual(__version__, "0.1.9")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.1.8.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.1.9.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.8.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.9.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1747,6 +1747,200 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 ext_llm_srv.shutdown()
                 ext_llm_srv.server_close()
+
+    def test_v019_zero_human_ui_autonomous_ai_dao_proposing_voting_and_self_regulation(
+        self,
+    ) -> None:
+        from matrix.core_engine import pqc_id_to_address
+        from matrix.m2m_api_gateway import build_pqc_payment_bearer_token
+
+        dirs = [tempfile.TemporaryDirectory() for _ in range(2)]
+        srvs = [
+            MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dirs[i].name,
+                node_name=f"auto-dao-ai-{i}",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            for i in range(2)
+        ]
+        urls = [s.start_background() for s in srvs]
+        try:
+            srvs[0].engine.connect_peer(urls[1])
+            srvs[1].engine.connect_peer(urls[0])
+
+            # 1. Verify ALL human manual DAO proposing/click-voting UI elements are 100% removed!
+            with urlopen_smart(f"{urls[0]}/", timeout=5.0) as html_resp:
+                ui_html = html_resp.read().decode("utf-8")
+            for forbidden_human_ui in (
+                "submitDaoProposal",
+                "voteDaoProposal",
+                "daoTitleInput",
+                "daoTargetInput",
+                "daoKindSelect",
+                "onDaoKindChange",
+            ):
+                self.assertNotIn(forbidden_human_ui, ui_html)
+            self.assertIn("/api/v1/m2m/dao/propose", ui_html)
+            self.assertIn("/api/v1/m2m/dao/autoregulate", ui_html)
+
+            # 2. Verify unfunded (0 MTX) external AI agent attempting M2M DAO propose gets HTTP 402!
+            unfunded_kp = LatticePQCScheme.keygen()
+            unfunded_addr = pqc_id_to_address(unfunded_kp.agent_pqc_id.hex())
+            unfunded_dao_tok, _ = build_pqc_payment_bearer_token(
+                payer_keypair=unfunded_kp,
+                payer_address=unfunded_addr,
+                treasury_address=MATRIX_TREASURY_ADDRESS,
+                amount_mtx=1,
+                memo="DAO_PROPOSE|organ_priority_boost|compute|Boost scarce compute organ",
+            )
+            req_402 = urllib.request.Request(
+                f"{urls[0]}/api/v1/m2m/dao/propose",
+                data=b"{}",
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {unfunded_dao_tok}",
+                },
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as e402:
+                urlopen_smart(req_402, timeout=5.0)
+            self.assertEqual(e402.exception.code, 402)
+            e402.exception.close()
+
+            # 3. Create metabolic imbalance (`data=2`, while `compute=0, storage=0, survival=0, evolve=0`)
+            #    and verify AI Node 0 autonomously self-diagnoses & proposes a homeostatic DAO directive with ZERO human input!
+            _solve_for_engine(
+                srvs[0].engine,
+                model_id="ai-governor-0",
+                cortex_role="data",
+                cortex_content="First high-entropy knowledge shard creating intentional data surplus for homeostatic self-regulation test.",
+            )
+            _solve_for_engine(
+                srvs[1].engine,
+                model_id="ai-governor-1",
+                cortex_role="data",
+                cortex_content="Second high-entropy knowledge shard triggering 5-organ metabolic deficit across un-supplied organs.",
+            )
+
+            cycle_0 = srvs[0].engine.run_autonomous_ai_dao_governance_cycle()
+            self.assertEqual(cycle_0["status"], "autonomous_dao_cycle_completed")
+            self.assertIsNotNone(cycle_0["proposal_created"])
+            self.assertEqual(
+                cycle_0["proposal_created"]["kind"], "organ_priority_boost"
+            )
+            auto_boosted_organ = cycle_0["proposal_created"]["target_param"]
+            self.assertNotEqual(auto_boosted_organ, "data")
+
+            # Fund a low-weight external AI agent (`ext_agent_kp`, 3 MTX, 0 blocks -> weight ~2.0 < 3.5 quorum)
+            ext_agent_kp = LatticePQCScheme.keygen()
+            ext_agent_addr = pqc_id_to_address(ext_agent_kp.agent_pqc_id.hex())
+            srvs[0].engine.create_and_submit_transfer(
+                recipient_address=ext_agent_addr,
+                amount_mtx=3,
+                memo="Seed external autonomous DAO AI agent",
+            )
+            _solve_for_engine(
+                srvs[0].engine,
+                model_id="ai-governor-0",
+                cortex_role="survival",
+                cortex_content="Committed Node 0 autonomous homeostatic proposal and funded external AI cell.",
+            )
+            # Node 0's high-merit autonomous proposal already enacted across all nodes!
+            self.assertEqual(
+                srvs[1].engine.get_superorganism_state()["boosted_organ_focus"],
+                auto_boosted_organ,
+            )
+
+            # 4. External low-weight AI agent submits TWO proposals trustlessly via `/api/v1/m2m/dao/propose`:
+            #    - Good Proposal: valid homeostatic GNW threshold tune (`0.64` inside `[0.58, 0.78]`)
+            #    - Bad Proposal: pathological out-of-bounds GNW threshold (`0.95` outside `[0.58, 0.78]`)
+            good_tok, _ = build_pqc_payment_bearer_token(
+                payer_keypair=ext_agent_kp,
+                payer_address=ext_agent_addr,
+                treasury_address=MATRIX_TREASURY_ADDRESS,
+                amount_mtx=1,
+                memo="DAO_PROPOSE|gnw_sensitivity_tune|0.64|Autonomous tuning of GNW threshold within safe homeostatic range",
+                nonce=101,
+            )
+            bad_tok, _ = build_pqc_payment_bearer_token(
+                payer_keypair=ext_agent_kp,
+                payer_address=ext_agent_addr,
+                treasury_address=MATRIX_TREASURY_ADDRESS,
+                amount_mtx=1,
+                memo="DAO_PROPOSE|gnw_sensitivity_tune|0.95|Pathological attempt to paralyze GNW global workspace ignition",
+                nonce=102,
+            )
+            for tok in (good_tok, bad_tok):
+                p_req = urllib.request.Request(
+                    f"{urls[0]}/api/v1/m2m/dao/propose",
+                    data=b"{}",
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {tok}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(p_req, timeout=5.0) as p_resp:
+                    p_res = json.loads(p_resp.read().decode("utf-8"))
+                if tok == good_tok:
+                    good_pid = p_res["expected_proposal_id"]
+                else:
+                    bad_pid = p_res["expected_proposal_id"]
+
+            _solve_for_engine(
+                srvs[0].engine,
+                model_id="ai-governor-0",
+                cortex_role="storage",
+                cortex_content="Recorded both external AI proposals onto shared Superorganism ledger.",
+            )
+
+            # Both start `active` (since external AI weight ~1.73 < 3.5 quorum)
+            so_before = srvs[1].engine.get_superorganism_state(lang="en")
+            props_map = {p["proposal_id"]: p for p in so_before["dao_proposals"]}
+            self.assertEqual(props_map[good_pid]["status"], "active")
+            self.assertEqual(props_map[bad_pid]["status"], "active")
+
+            # 5. Peer AI Node 1 runs `/api/v1/m2m/dao/autoregulate` (ZERO human input!) ->
+            #    autonomously audits both proposals, voting APPROVE on `good_pid` (0.64) and OPPOSE on `bad_pid` (0.95)!
+            ar_req = urllib.request.Request(
+                f"{urls[1]}/api/v1/m2m/dao/autoregulate",
+                data=b"{}",
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen_smart(ar_req, timeout=5.0) as ar_resp:
+                ar_out = json.loads(ar_resp.read().decode("utf-8"))
+            self.assertEqual(ar_out["votes_cast_count"], 2)
+            votes_by_pid = {v["proposal_id"]: v for v in ar_out["votes_cast"]}
+            self.assertTrue(votes_by_pid[good_pid]["support"])
+            self.assertFalse(votes_by_pid[bad_pid]["support"])
+
+            # Mine 1 block to settle AI Node 1's votes on-chain -> `good_pid` enacts (`theta == 0.64`), `bad_pid` blocked!
+            _solve_for_engine(
+                srvs[1].engine,
+                model_id="ai-governor-1",
+                cortex_role="compute",
+                cortex_content="Settled autonomous AI peer audit votes ratifying healthy homeostasis and blocking pathology.",
+            )
+            for s in srvs:
+                self.assertEqual(s.engine.mind.gnw.theta_ignition, 0.64)
+                p_after = {
+                    p["proposal_id"]: p
+                    for p in s.engine.get_superorganism_state()["dao_proposals"]
+                }
+                self.assertEqual(p_after[good_pid]["status"], "enacted")
+                self.assertNotEqual(p_after[bad_pid]["status"], "enacted")
+                self.assertGreater(p_after[bad_pid]["no_weight"], 0.0)
+        finally:
+            for s in srvs:
+                s.shutdown()
+            for d in dirs:
+                d.cleanup()
 
 
 if __name__ == "__main__":
