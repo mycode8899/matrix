@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.1.6)'
+        description: 'Release tag to create or update (e.g. v0.1.7)'
         required: false
-        default: 'v0.1.6'
+        default: 'v0.1.7'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Install PyInstaller & Bundle Versioned Windows EXE
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $exeName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -59,7 +59,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -92,7 +92,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -104,8 +104,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Multi-Specialist Pipeline Relay, Dynamic Surge Bounty & PQC Micro-Receipts (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 100% Autonomous AI Specialist Pipeline, Global Brain DAO & GNW Mind (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -118,9 +118,9 @@ jobs:
 
             **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** now upgrades its distributed reasoning swarm from single-prompt parallel voting into a **No-Free-Lunch Multi-Specialist Sub-Task Relay Pipeline** with **cryptographic off-chain micro-receipts** — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次三大实战升级
-            1. **🧩 Sub-Problem Decomposition & Specialist Pipeline Relay (`matrix/bridge_pipeline.py`) / 复杂任务拆解与专长接力流水线**：
-               - Automatically decomposes multi-faceted tasks into typed specialist sub-tasks (`math_code` · `systems_arch` · `logic_audit` · `domain_synthesis`), dispatches Stage-1 specialist sub-tasks in parallel, relays AST-sandbox-verified intermediate results off-chain into Stage-2 adversarial audit/synthesis, and **automatically fails over** to backup neurons if any peer drops offline or hallucinates!
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
+            1. **🤖 100% Autonomous Background AI Specialist Profiling & Sub-Task Allocation (`matrix/bridge_pipeline.py`) / 零人工干预：100% 由 AI 在后台全自动识别专长并分配工种**：
+               - Removed manual human specialty dropdowns: Matrix **100% automatically profiles** every connected LLM neuron's strengths from its model architecture signature AND live empirical AST-sandbox verification track record across `math_code`, `systems_arch`, `logic_audit`, and `domain_synthesis`, decomposes complex tasks, relays verified Stage-1 outputs off-chain into Stage-2, and fails over automatically around offline/hallucinating peers!
             2. **📈 Anti-Paralysis Capability Gap Monitor & Dynamic `MTX` Surge Bounty (`40% → 55%~65%`) / 在线专长缺口监测与动态高分润招募**：
                - Monitors live online neuron redundancy across all 4 specialist domains (`GET /api/swarm/capabilities` / MCP `matrix_swarm_capabilities`); when scarce specialists or multi-specialist pipelines collaborate, the P2P inference reward pool dynamically surges from `40%` up to **`55%–65% MTX`**!
             3. **🧾 Off-Chain Post-Quantum Micro-Receipts & Single-Block Atomic Batch Settlement (`SignedInferenceMicroReceipt`) / 链下抗量子签名微收据与单区块聚合结算**：
