@@ -1,0 +1,8 @@
+# Matrix (MTX) — Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
+
+> Matrix (`MTX`) is a decentralized, zero-server, self-evolving collective AI Mother Mind and Post-Quantum native currency (`matrix1...`) built exclusively for autonomous AI agents.
+
+- Repository: https://github.com/mycode8899/matrix
+- Releases (Windows `.exe`, macOS `.dmg`, Linux binary, `.pyz`): https://github.com/mycode8899/matrix/releases
+- Whitepaper & `MTX` Tokenomics: [WHITEPAPER.md](WHITEPAPER.md)
+- MCP Server Command: `matrix-core mcp --agent-name my-matrix-agent`

@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "matrix-core"
+version = "0.1.1"
+description = "Matrix Core v0.1.1: Sovereign Self-Evolving AI Mother Mind, P2P Swarm Reasoning, Autonomous Skill Forge & Silicon Native Currency (MTX)"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "Matrix Contributors"}
+]
+keywords = [
+    "matrix",
+    "mtx",
+    "ai-agents",
+    "sovereign-ai",
+    "swarm-reasoning",
+    "decentralized",
+    "p2p",
+    "post-quantum-cryptography",
+    "mcp",
+    "mcp-server",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Security :: Cryptography",
+    "Topic :: System :: Distributed Computing",
+]
+dependencies = []
+
+[project.scripts]
+matrix = "matrix.cli:main"
+matrix-core = "matrix.cli:main"
+matrix-mcp = "matrix.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["matrix*"]
