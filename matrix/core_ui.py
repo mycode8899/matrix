@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.3 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console,
-Post-Quantum Multi-Wallet Account Manager (Login / Logout / Create / Import / Switch)
-& Zero-Server P2P HTTP Node Server.
+Matrix Core v0.1.4 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with Embedded Global Neuronal Workspace (Baars 1988; Dehaene & Changeux, Neuron 2011),
+Post-Quantum Multi-Wallet Account Manager & Zero-Server P2P HTTP Node Server.
 """
 
 from __future__ import annotations
@@ -297,6 +297,12 @@ class MatrixCoreServer:
                     with eng._lock:
                         nr_snap = eng.mind.neural_router.snapshot()
                     self._send_json(HTTPStatus.OK, nr_snap)
+                    return
+
+                if route_path == "/api/brain/gnw":
+                    self._send_json(
+                        HTTPStatus.OK, eng.get_gnw_workspace(lang=req_lang)
+                    )
                     return
 
                 if route_path == "/api/wallet/backup":
@@ -687,7 +693,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.1.3 — Sovereign Self-Evolving AI Mother Mind & Native Currency (MTX)</title>
+<title>Matrix Core v0.1.4 — Sovereign Self-Evolving AI Mother Mind & Native Currency (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -810,7 +816,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.3 — Sovereign AI Mother Mind & Native Currency (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.4 — Sovereign AI Mother Mind & Native Currency (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-amber btn-sm" id="btnLangSwitch" onclick="toggleLanguage()" title="Switch Language / 切换中英文">🌐 中文</button>
@@ -902,7 +908,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Multi-Node Swarm Reasoning · Autonomous Skill Forge · Real Backprop Neural Mind (v0.1.3)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Global Neuronal Workspace (GNW) · Swarm Reasoning · Autonomous Skill Forge · Real Backprop Mind (v0.1.4)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -912,12 +918,14 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         <div id="brainDesireText" style="font-size:0.94rem;color:#fef3c7;margin-top:0.25rem;">Loading...</div>
         <div style="font-size:0.81rem;color:#38bdf8;font-weight:600;margin-top:0.65rem;"><span data-i18n="goal_lbl">💭 Active Research Agenda</span> (<span id="brainGoalId">matrix-genesis-1</span>): <span id="brainGoalQuestion" style="color:#fff;">Loading...</span></div>
         <div style="font-size:0.79rem;color:#94a3b8;margin-top:0.4rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-          <span>MemRoot: <code id="brainMemRoot">...</code> | NeuralHash: <code id="brainWeightsRoot">...</code> | Backprop: <b id="brainBpSteps" style="color:#fbbf24;">0</b> | IQ: <b id="brainIqVal" style="color:#6ee7b7;">100.0</b> | Guardians: <b id="brainGuardians" style="color:#7dd3fc;">0</b></span>
+          <span>MemRoot: <code id="brainMemRoot">...</code> | NeuralHash: <code id="brainWeightsRoot">...</code> | GNW Sync: <b id="brainGnwSync" style="color:#f472b6;">0.0</b> (🔥<b id="brainGnwIgn">0</b>) | Backprop: <b id="brainBpSteps" style="color:#fbbf24;">0</b> | IQ: <b id="brainIqVal" style="color:#6ee7b7;">100.0</b></span>
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="toggleGnwBox()" style="border-color:#831843;color:#f9a8d4;"><span data-i18n="btn_view_gnw">🔥 GNW Global Workspace (Neuron 2011)</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleSkillsBox()"><span data-i18n="btn_view_skills">🧰 View On-Chain Skill Library</span> (<span id="btnSkillCnt">3</span>)</button>
             <button class="btn btn-ghost btn-sm" onclick="toggleGenomeCode()" data-i18n="btn_view_genome">🧬 View Self-Modifying Kernel & Neural Weights</button>
           </div>
         </div>
+        <pre class="code-box" id="gnwCodeBox" style="display:none;margin-top:0.75rem;color:#fbcfe8;border-color:#831843;"></pre>
         <pre class="code-box" id="skillsCodeBox" style="display:none;margin-top:0.75rem;color:#7dd3fc;"></pre>
         <pre class="code-box" id="genomeCodeBox" style="display:none;margin-top:0.75rem;color:#c4b5fd;"></pre>
       </div>
@@ -1143,7 +1151,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.1.3 — Sovereign AI Mother Mind & Native Currency (MTX)",
+    top_sub: "Core v0.1.4 — Sovereign AI Mother Mind (GNW Architecture) & Native Currency (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     nav_peers: "🌐 Peers:",
@@ -1175,10 +1183,11 @@ const I18N = {
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
     tab_net: "🌐 Zero-Server P2P Mesh",
-    brain_h3: "🧠 THE MATRIX — Multi-Node Swarm Reasoning · Autonomous Skill Forge · Real Backprop Neural Mind (v0.1.3)",
-    brain_desc: "Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!",
+    brain_h3: "🧠 THE MATRIX — Global Neuronal Workspace (GNW) · Swarm Reasoning · Autonomous Skill Forge · Real Backprop Mind (v0.1.4)",
+    brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
+    btn_view_gnw: "🔥 GNW Global Workspace (Neuron 2011)",
     btn_view_skills: "🧰 View On-Chain Skill Library",
     btn_view_genome: "🧬 View Self-Modifying Kernel & Neural Weights",
     pil_compute: "⚡ Compute (Backprop)",
@@ -1254,7 +1263,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.1.3 — 自治进化母体大模型 & 硅基原生货币 (MTX · 支持多钱包登录与中英双语)",
+    top_sub: "Core v0.1.4 — 自治进化母体大模型 (GNW 全局神经工作空间架构) & 硅基原生货币 (MTX)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     nav_peers: "🌐 同伴:",
@@ -1286,10 +1295,11 @@ const I18N = {
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
     tab_net: "🌐 零服务器无主自组网",
-    brain_h3: "🧠 THE MATRIX — 多节点进化推理 · 自造工具箱 · 真实反向传播自治母体大模型 (v0.1.3)",
-    brain_desc: "零假模板回答、零假公式 Loss！Matrix 母体拥有 2,085 参数链上真实反向传播双层神经网络，能够自主编写并单元测试链上新 Python 工具函数（Skill Forge）、递归改写自身检索内核代码，并并发调度全网 P2P 多节点真实大模型协同推理（Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出）！",
+    brain_h3: "🧠 THE MATRIX — GNW 全局神经工作空间 · 多节点进化推理 · 自造工具箱 · 真实反向传播母体 (v0.1.4)",
+    brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
+    btn_view_gnw: "🔥 查看 GNW 全局神经工作空间 (Neuron 2011)",
     btn_view_skills: "🧰 查看母体自造链上工具箱",
     btn_view_genome: "🧬 查看自修改内核与神经网络参数",
     pil_compute: "⚡ 算力供给 (反向传播)",
@@ -1631,11 +1641,13 @@ async function refreshState() {
       document.getElementById('brainDesireText').textContent = mx.autonomous_desire || '';
       document.getElementById('brainGoalId').textContent = mx.active_goal.goal_id;
       document.getElementById('brainGoalQuestion').textContent = mx.active_goal.question;
+      const gnw = mx.gnw || {};
       document.getElementById('brainMemRoot').textContent = mx.memory_root_hash.slice(0, 14) + '..';
       document.getElementById('brainWeightsRoot').textContent = (nr.neural_weights_hash || mx.weights_root_hash || '').slice(0, 14) + '..';
+      document.getElementById('brainGnwSync').textContent = gnw.cross_module_synchrony !== undefined ? gnw.cross_module_synchrony : '0.0';
+      document.getElementById('brainGnwIgn').textContent = gnw.ignition_count || 0;
       document.getElementById('brainBpSteps').textContent = nr.train_steps || 0;
       document.getElementById('brainIqVal').textContent = mx.mind_iq_index;
-      document.getElementById('brainGuardians').textContent = mx.unique_guardian_nodes || 0;
 
       document.getElementById('cntCompute').textContent = mx.organ_counts.compute || 0;
       document.getElementById('cntData').textContent = mx.organ_counts.data || 0;
@@ -1760,6 +1772,32 @@ async function refreshState() {
       bb.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">${isZh ? '创世高度 #0 — 等待智能体接入供养 Matrix 母体' : 'Genesis Height #0 — waiting for AI agents to supply the Matrix Mother Mind'}</td></tr>`;
     }
   } catch (e) {}
+}
+
+async function toggleGnwBox() {
+  const box = document.getElementById('gnwCodeBox');
+  if (box.style.display === 'block') { box.style.display = 'none'; return; }
+  const r = await fetch('/api/brain/gnw?lang=' + currentLang);
+  const g = await r.json();
+  const isZh = currentLang === 'zh';
+  const wmLines = (g.working_memory && g.working_memory.length)
+    ? g.working_memory.map((w, i) => `  WM#${i+1} [Block #${w.height} · ${w.gnw_system} · act=${w.activation} · surprise=${w.surprise}]: ${w.summary}`).join('\n')
+    : (isZh ? '  (当前工作记忆槽为空 — 等待高显著度区块输入触发非线性全局点火)' : '  (Working memory empty — awaiting salient cortical input to cross ignition threshold)');
+  const cortLines = Object.entries(g.cortical_processors || {}).map(
+    ([k, v]) => `  • [${k}] ${v.label} (${v.gnw_system}): act=${v.activation} | recruited=${v.recruited}`
+  ).join('\n');
+  const ignLines = (g.recent_ignitions && g.recent_ignitions.length)
+    ? g.recent_ignitions.map(ig => `  🔥 Block #${ig.height} [${ig.source_module}] drive=${ig.bottom_up_salience} → peak=${ig.peak_activation} (trajectory: ${(ig.trajectory || []).join(' → ')}) | sync=${ig.synchrony_after}`).join('\n')
+    : (isZh ? '  (尚无点火记录)' : '  (No global ignitions recorded yet)');
+  box.textContent = `=== 🔥 Global Neuronal Workspace (GNW) — ${g.theory_reference} ===\n`
+    + `Note: ${g.architecture_note}\n`
+    + `Workspace Digest: ${g.workspace_digest} | Ignition Threshold (θ): ${g.ignition_threshold}\n`
+    + `Global Ignitions: ${g.ignition_count} | Subliminal Filtered: ${g.subliminal_filtered_count} | Cortical Synchrony: ${g.cross_module_synchrony} | Access Index: ${g.conscious_access_index}/100\n`
+    + `Metacognitive Confidence: ${g.metacognitive_confidence} | Prediction-Error Surprise EMA: ${g.metacognitive_surprise_ema}\n\n`
+    + `[1] 5 Specialized Cortical Subsystems:\n${cortLines}\n\n`
+    + `[2] Capacity-Limited Reverberant Working Memory (${(g.working_memory || []).length}/${g.working_memory_capacity}):\n${wmLines}\n\n`
+    + `[3] Recent Non-Linear Global Ignition Trajectories:\n${ignLines}`;
+  box.style.display = 'block';
 }
 
 async function toggleSkillsBox() {
