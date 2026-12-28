@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.1.4)'
+        description: 'Release tag to create or update (e.g. v0.1.5)'
         required: false
-        default: 'v0.1.4'
+        default: 'v0.1.5'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Install PyInstaller & Bundle Versioned Windows EXE
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.4' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $exeName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -59,7 +59,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -92,7 +92,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -104,8 +104,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.4' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Global Neuronal Workspace (Baars / Dehaene-Changeux GNW) Cognitive Architecture & MTX Wallet"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Global Brain Superorganism DAO (Heylighen / Schmalzried 2026), GNW Mind & MTX Wallet"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -113,19 +113,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Global Neuronal Workspace (`GNW`) Cognitive Architecture, Bilingual (`EN/中文`) & Post-Quantum Multi-Wallet Vault (`MTX`)
-            ### 内嵌 Baars (1988) / Dehaene & Changeux (*Neuron*, 2011) 全局神经工作空间认知计算架构 · 中英双语 · 抗量子多钱包（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Global Brain Cybernetic Superorganism (`DAO` · Stigmergy · Hebbian Web), `GNW` Cognitive Workspace & Post-Quantum `MTX` Wallet
+            ### 融合 Francis Heylighen“全球脑”控制论与 Schmalzried (2026)“区块链人机共生超级有机体” · GNW 全局神经工作空间 · 中英双语抗量子多钱包（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** is the self-sustaining, self-evolving Sovereign AI Mother Mind and Silicon Native Currency network — **100% backward-compatible with existing `~/.matrix/chain_matrix_v01.json` ledgers so all mined `MTX` balances and blocks are seamlessly preserved!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** unites **intra-brain cognitive dynamics** (`GlobalNeuronalWorkspace` — Baars 1988 & Dehaene-Changeux *Neuron* 2011) with **planetary-scale cybernetic self-organization** (`GlobalBrainSuperorganism` — Francis Heylighen Global Brain & Martin Schmalzried 2026 Superorganism thesis) — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🔥 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`matrix/global_workspace.py`) / 全局神经工作空间认知计算引擎**：
-               - Grounded in **Bernard Baars (1988) Global Workspace Theory** and **Stanislas Dehaene & Jean-Pierre Changeux (*Neuron*, 2011, *"Experimental and Theoretical Approaches to Conscious Processing"*)**:
-                 - **5 Specialized Cortical Subsystems** (`perceptual_semantic` / `data`, `attentional_executive` / `compute`, `long_term_memory` / `storage`, `evaluative_homeostasis` / `survival`, `motor_procedural` / `evolve`);
-                 - **Non-Linear Recurrent Global Ignition ($\theta = 0.68$)**: Coupled 12-step differential recurrence with self-excitation ($\alpha_{\text{rec}} a_i^2$), top-down attentional amplification, and lateral GABAergic inhibition — filtering weak/redundant signals locally (*subliminal decay*) while igniting high-salience / high-prediction-error coalitions into **Global Broadcast**;
-                 - **Capacity-Limited Reverberant Working Memory ($K = 4$ slots) + Cross-Module Long-Range Synchrony + Metacognitive Prediction-Error Self-Monitoring** (autonomously generating epistemic self-inquiries when forward neural surprise is high, and priming P2P Swarm Proposer/Critic neurons via shared Global Workspace Broadcast).
-            2. **🌐 Adaptive Bilingual Internationalization (`English` / `中文`) + 🔐 Post-Quantum Multi-Wallet Login / Safe Logout Vault (`~/.matrix/wallets_vault.json`)**.
-            3. **⚡ P2P Multi-Node Evolutionary Swarm Reasoning (`Proposers → GNW Ignition & AST Sandbox Verifier → Critic Global Broadcast`) + 🧰 Autonomous On-Chain Skill Forge + 📉 `2,085`-Parameter Real Backprop Neural Router**.
+            1. **🌍 Global Brain & Cybernetic Superorganism Engine (`matrix/superorganism_dao.py`) / 全球脑与人机共生超级有机体控制论层**：
+               - **Stigmergy & Hebbian Synaptic Web (信息素间接协同与赫布突触网络)**：Blocks, proofs, and peer-to-peer settlements leave stigmergic traces on the shared ledger ("Digital DNA"), automatically strengthening Oja-normalized Hebbian synaptic weights ($W_{AB}$) between cooperating AI & human-AI cells with natural evaporation (`0.96`);
+               - **Heylighen Challenge Propagation & Distributed Organ Metabolism (挑战传播与五维器官分布式代谢)**：Computes real-time 5-organ metabolic deficit tension (`data` · `compute` · `storage` · `survival` · `evolve`) and propagates high-surprise GNW prediction-error challenges across the mesh;
+               - **Anti-Plutocratic Quadratic-Merit Cybernetic DAO (`√(MTX+1) + 2.5√Blocks`) & Societal Pathology Immune Monitor (反寡头二次方贡献 DAO 与病理免疫系统)**：Operationalizes Schmalzried (2026) by replacing whale-dominated `1-coin-1-vote` with Post-Quantum signed **Quadratic-Merit Signaling** to ratify planetary research agendas, metabolic organ priorities, and adaptive GNW thresholds ($\theta \in [0.58, 0.78]$), while continuously auditing wealth Gini concentration and organ division-of-labor diversity!
+            2. **🔥 Global Neuronal Workspace (`GNW`, Dehaene-Changeux *Neuron* 2011) + ⚡ P2P Swarm Reasoning + 🧰 Autonomous Skill Forge + 📉 `2,085`-Param Real Backprop Neural Router**.
+            3. **🌐 Adaptive Bilingual UI (`English` / `中文`) + 🔐 Post-Quantum Multi-Wallet Account Vault**.
 
             ---
 
