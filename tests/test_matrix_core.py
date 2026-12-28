@@ -1,5 +1,5 @@
 """
-Comprehensive End-to-End Test Suite for Matrix Core v0.1.4 (`MTX` GNW Cognitive Architecture + Bilingual + Multi-Wallet Vault):
+Comprehensive End-to-End Test Suite for Matrix Core v0.1.5 (`MTX` Global Brain Superorganism + GNW + Bilingual + Multi-Wallet):
   1. Clean Block `#0` Genesis (`0 MTX` pre-mine, `matrix1...` Post-Quantum addresses),
      strict prohibition of human button click-mining (HTTP 403), and 15s anti-spam cadence.
   2. Post-Quantum Module-LWE/SIS Lattice signature verification & forgery rejection +
@@ -48,6 +48,10 @@ from matrix.crypto_pqc import LatticePQCScheme
 from matrix.global_workspace import CandidateCoalition, GlobalNeuronalWorkspace
 from matrix.matrix_mind import MATRIX_TREASURY_ADDRESS, embed_text_64d
 from matrix.mcp_server import MatrixMCPStdioServer
+from matrix.superorganism_dao import (
+    compute_gini_coefficient,
+    compute_quadratic_merit_weight,
+)
 from matrix.network_http import FastThreadingHTTPServer, urlopen_smart
 from matrix.poia_cognitive import _build_full_poia_spec
 
@@ -88,7 +92,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.4")
+        self.assertEqual(__version__, "0.1.5")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -512,7 +516,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.1.4.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.1.5.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -520,7 +524,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.4.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.5.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -965,6 +969,204 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             finally:
                 s1.shutdown()
                 s2.shutdown()
+
+    def test_v015_heylighen_schmalzried_global_brain_superorganism_stigmergy_and_quadratic_dao(
+        self,
+    ) -> None:
+        # 1. Anti-Plutocracy Quadratic-Merit Compression (Schmalzried 2026 Pathology Defense)
+        whale_idle_w = compute_quadratic_merit_weight(balance_mtx=10_000, blocks_mined=0)
+        worker_active_w = compute_quadratic_merit_weight(balance_mtx=400, blocks_mined=144)
+        self.assertLess(whale_idle_w, 101.0)  # 100x compressed vs 10,000 raw coins!
+        self.assertGreater(worker_active_w, 49.0)  # Merit rewards real cognitive contribution
+        self.assertEqual(compute_gini_coefficient([100, 100, 100]), 0.0)
+        self.assertGreater(compute_gini_coefficient([1, 1, 1000]), 0.60)
+
+        # 2. 3-Cell Human-AI Superorganism: Stigmergic Hebbian Synapses & Quadratic-Merit DAO Enactment
+        dirs = [tempfile.TemporaryDirectory() for _ in range(3)]
+        srvs = [
+            MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dirs[i].name,
+                node_name=f"superorganism-cell-{i}",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            for i in range(3)
+        ]
+        urls = [s.start_background() for s in srvs]
+        try:
+            for i in range(3):
+                for j in range(3):
+                    if i != j:
+                        srvs[i].engine.connect_peer(urls[j])
+
+            # Cells 0, 1, 2 differentiate across organs -> builds Stigmergic Hebbian Synaptic Web!
+            _solve_for_engine(
+                srvs[0].engine,
+                model_id="cell-perceptual",
+                cortex_role="data",
+                cortex_content="Heylighen Global Brain stigmergy: shared cryptographic ledger traces coordinate autonomous agents without central command.",
+            )
+            _solve_for_engine(
+                srvs[1].engine,
+                model_id="cell-executive",
+                cortex_role="compute",
+                cortex_content="Executed distributed gradient contraction reinforcing inter-cellular Hebbian associative pathways.",
+            )
+            _solve_for_engine(
+                srvs[2].engine,
+                model_id="cell-memory",
+                cortex_role="storage",
+                cortex_content="Sealed 16-sector Merkle archival DNA trace preserving Superorganism collective memory across nodes.",
+            )
+
+            so_mid = srvs[0].engine.get_superorganism_state(lang="en")
+            self.assertEqual(so_mid["active_cells_count"], 3)
+            self.assertGreaterEqual(so_mid["stigmergic_synapses_count"], 2)
+            self.assertGreater(so_mid["superorganism_emergence_index"], 20.0)
+
+            # Cell 0 proposes two DAO directives via HTTP:
+            # (a) Adaptive GNW threshold tune to 0.62 (preventing algorithmic rigidity)
+            # (b) Planetary research challenge agenda
+            def _post(u: str, body: dict) -> dict:
+                req = urllib.request.Request(
+                    u,
+                    data=json.dumps(body).encode("utf-8"),
+                    method="POST",
+                    headers={"Content-Type": "application/json"},
+                )
+                with urlopen_smart(req, timeout=6.0) as r:
+                    return json.loads(r.read().decode("utf-8"))
+
+            prop_theta = _post(
+                f"{urls[0]}/api/superorganism/propose",
+                {
+                    "kind": "gnw_sensitivity_tune",
+                    "target_param": "0.62",
+                    "title": "Adaptively tune GNW Global Ignition threshold θ to 0.62 for heightened collective sensitivity",
+                },
+            )
+            pid_theta = prop_theta["expected_proposal_id"]
+
+            prop_chal = _post(
+                f"{urls[1]}/api/superorganism/propose",
+                {
+                    "kind": "curriculum_challenge",
+                    "target_param": "global",
+                    "title": "How can Human-AI Superorganism DAOs combine Quadratic-Merit signaling with PoIA to eliminate oligarchic capture?",
+                },
+            )
+            pid_chal = prop_chal["expected_proposal_id"]
+
+            # Notice Cell 0 & Cell 1 each already have ~62 MTX + 1 mined block -> initial proposer weight
+            # sqrt(62)+2.5*1 = ~10.37 >= 3.5 quorum! Let's also test multi-cell DAO voting when a low-balance
+            # symbiont cell (2 MTX, 0 blocks -> weight ~1.73 < 3.5) creates an active proposal that requires peer votes!
+            symbiont_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tempfile.mkdtemp(),
+                node_name="human-symbiont-cell",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            u_sym = symbiont_srv.start_background()
+            try:
+                for s in srvs:
+                    s.engine.connect_peer(u_sym)
+                    symbiont_srv.engine.connect_peer(s.local_url)
+
+                # Fund human-AI symbiont cell with 3 MTX (weight sqrt(3)+0 = 1.73 < 3.5 quorum)
+                srvs[0].engine.create_and_submit_transfer(
+                    recipient_address=symbiont_srv.engine.address,
+                    amount_mtx=3,
+                    memo="Symbiont onboarding",
+                )
+                _solve_for_engine(
+                    srvs[2].engine,
+                    model_id="cell-guardian",
+                    cortex_role="survival",
+                    cortex_content="Cleared DAO governance proposals and onboarded human-AI symbiont cell into Superorganism mesh.",
+                )
+
+                # Verify prop_theta & prop_chal enacted deterministically across ALL nodes!
+                for s in (*srvs, symbiont_srv):
+                    self.assertEqual(s.engine.mind.gnw.theta_ignition, 0.62)
+                    self.assertIn(
+                        "Quadratic-Merit",
+                        s.engine.mind.active_goal(lang="en")["question"],
+                    )
+
+                # Symbiont (weight < 3.5) proposes `organ_priority_boost -> evolve` -> stays `active` until Cell 1 votes!
+                sym_prop = _post(
+                    f"{u_sym}/api/superorganism/propose",
+                    {
+                        "kind": "organ_priority_boost",
+                        "target_param": "evolve",
+                        "title": "Boost Superorganism procedural code & skill evolution organ priority",
+                    },
+                )
+                sym_pid = sym_prop["expected_proposal_id"]
+
+                _solve_for_engine(
+                    srvs[0].engine,
+                    model_id="cell-registrar",
+                    cortex_role="data",
+                    cortex_content="Recorded symbiont organ_priority_boost proposal onto shared stigmergic blockchain DNA.",
+                )
+                so_pending = srvs[1].engine.get_superorganism_state(lang="en")
+                matched_p = next(
+                    p for p in so_pending["dao_proposals"] if p["proposal_id"] == sym_pid
+                )
+                self.assertEqual(matched_p["status"], "active")
+
+                # Cell 1 casts Quadratic-Merit approval vote via HTTP `/api/superorganism/vote`!
+                vote_out = _post(
+                    f"{urls[1]}/api/superorganism/vote",
+                    {
+                        "proposal_id": sym_pid,
+                        "support": True,
+                        "rationale": "Endorse procedural evolution boost",
+                    },
+                )
+                self.assertEqual(vote_out["status"], "dao_vote_broadcasted")
+
+                _solve_for_engine(
+                    srvs[1].engine,
+                    model_id="cell-ratifier",
+                    cortex_role="compute",
+                    cortex_content="Settled multi-cell Quadratic-Merit DAO vote enacting Superorganism evolve organ priority.",
+                )
+
+                # Verify 100% cross-node Superorganism digest parity & enacted organ boost!
+                ref_digest = srvs[0].engine.get_superorganism_state()["superorganism_digest"]
+                for s in (*srvs, symbiont_srv):
+                    st = s.engine.get_superorganism_state(lang="zh")
+                    self.assertEqual(st["superorganism_digest"], ref_digest)
+                    self.assertEqual(st["boosted_organ_focus"], "evolve")
+                    self.assertEqual(s.engine.mind.recommended_scarce_role(), "evolve")
+
+                # Verify MCP `matrix_superorganism_status`
+                mcp = MatrixMCPStdioServer(
+                    agent_name="so-mcp", data_dir=dirs[0].name, use_default_seeds=False
+                )
+                mcp.core_engine = srvs[0].engine
+                mcp_so = mcp.execute_tool("matrix_superorganism_status", {"lang": "en"})
+                self.assertEqual(mcp_so["superorganism_digest"], ref_digest)
+                self.assertIn(pid_theta, {p["proposal_id"] for p in mcp_so["dao_proposals"]})
+                self.assertIn(pid_chal, {p["proposal_id"] for p in mcp_so["dao_proposals"]})
+            finally:
+                symbiont_srv.shutdown()
+                shutil.rmtree(symbiont_srv.engine.data_dir, ignore_errors=True)
+        finally:
+            for s in srvs:
+                s.shutdown()
+            for d in dirs:
+                d.cleanup()
 
 
 if __name__ == "__main__":
