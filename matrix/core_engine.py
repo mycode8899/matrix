@@ -50,6 +50,14 @@ from matrix.poia_cognitive import (
     generate_public_poia_challenge,
     normalize_lang,
 )
+from matrix.bridge_pipeline import (
+    SPECIALIST_CAPABILITIES,
+    SignedInferenceMicroReceipt,
+    build_capability_gap_report,
+    compute_dynamic_fee_allocation,
+    infer_node_capabilities,
+    normalize_specialty,
+)
 from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_inference import (
     generate_node_critic_crossover,
@@ -329,7 +337,7 @@ class MatrixBlock:
 
 
 class MatrixCoreEngine:
-    """Core Sovereign Engine for Matrix (`MTX`) v0.1.5."""
+    """Core Sovereign Engine for Matrix (`MTX`) v0.1.6."""
 
     def __init__(
         self,
@@ -780,6 +788,7 @@ class MatrixCoreEngine:
             "model_name": "qwen2.5:7b",
             "api_key": "",
             "organ_role": "auto",
+            "specialty": "auto",
         }
         if self.llm_config_path.exists():
             try:
@@ -798,10 +807,12 @@ class MatrixCoreEngine:
         model_name: str,
         api_key: str = "",
         organ_role: str = "auto",
+        specialty: str = "auto",
     ) -> dict[str, Any]:
         clean_organ = organ_role.strip().lower()
         if clean_organ not in ("auto", *MIND_ROLES):
             clean_organ = "auto"
+        clean_spec = normalize_specialty(specialty)
         clean_prov = provider.strip().lower() or "ollama"
         clean_model = model_name.strip()
         clean_url = api_base_url.strip()
@@ -818,6 +829,7 @@ class MatrixCoreEngine:
                 "model_name": clean_model,
                 "api_key": keep_key,
                 "organ_role": clean_organ,
+                "specialty": clean_spec,
             }
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
@@ -834,6 +846,8 @@ class MatrixCoreEngine:
             "api_base_url": self.llm_config["api_base_url"],
             "model_name": self.llm_config["model_name"],
             "organ_role": self.llm_config["organ_role"],
+            "specialty": self.llm_config["specialty"],
+            "capabilities": infer_node_capabilities(self.llm_config),
             "has_api_key": bool(self.llm_config["api_key"]),
         }
 
@@ -848,6 +862,7 @@ class MatrixCoreEngine:
                 "model_name": "",
                 "api_key": "",
                 "organ_role": "auto",
+                "specialty": "auto",
             }
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
@@ -1120,6 +1135,8 @@ class MatrixCoreEngine:
                 timeout=22.0,
                 lang=req_lang,
                 gnw_context=str(payload.get("gnw_context", "")),
+                subtask_spec=payload.get("subtask_spec"),
+                upstream_relay_context=str(payload.get("upstream_relay_context", "")),
             )
             return {"status": "proposal_generated", "proposal": prop}
         except Exception as exc:
@@ -1148,6 +1165,52 @@ class MatrixCoreEngine:
             return {"status": "critic_synthesized", "critic": critic_out}
         except Exception as exc:
             return {"status": "no_live_llm", "error": str(exc)}
+
+    def get_node_capability_manifest(self) -> dict[str, Any]:
+        with self._lock:
+            cfg = dict(self.llm_config)
+            live = is_llm_potentially_configured(cfg)
+            caps = infer_node_capabilities(cfg) if live else []
+            return {
+                "node_name": self.node_name,
+                "miner_address": self.address,
+                "live_llm": live,
+                "model_name": cfg.get("model_name", ""),
+                "declared_specialty": normalize_specialty(cfg.get("specialty", "auto")),
+                "capabilities": caps,
+                "chain_height": len(self.chain),
+            }
+
+    def get_swarm_capabilities_status(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            local_manifest = self.get_node_capability_manifest()
+            peers_list = sorted(self.peers)[:8]
+
+        peer_manifests: list[dict[str, Any]] = []
+        for p_u in peers_list:
+            try:
+                pm = self._fetch_peer_json(
+                    f"{p_u.rstrip('/')}/core/capabilities", timeout=2.0
+                )
+                if isinstance(pm, dict):
+                    peer_manifests.append(dict(pm, peer_url=p_u))
+            except Exception:
+                continue
+
+        report = build_capability_gap_report(
+            local_capabilities=list(local_manifest["capabilities"]),
+            local_llm_online=bool(local_manifest["live_llm"]),
+            peer_capability_manifests=peer_manifests,
+            lang=eff_lang,
+        )
+        return {
+            "local_node": local_manifest,
+            "online_peers_probed": len(peer_manifests),
+            "peer_manifests": peer_manifests,
+            "specialist_capabilities": list(SPECIALIST_CAPABILITIES),
+            **report,
+        }
 
     def query_matrix_mind(self, query: str, lang: str = "") -> dict[str, Any]:
         clean_q = query.strip()
@@ -1186,6 +1249,7 @@ class MatrixCoreEngine:
             lang=eff_lang,
             gnw=self.mind.gnw,
             embed_fn=embed_text_64d,
+            fetch_peer_fn=self._fetch_peer_json,
         )
 
         with self._lock:
@@ -1205,6 +1269,9 @@ class MatrixCoreEngine:
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "subtasks_plan": swarm_out.get("subtasks_plan", []),
+            "capability_gap_report": swarm_out.get("capability_gap_report", {}),
+            "failover_events": swarm_out.get("failover_events", []),
             "evolution_generation": evo_gen,
             "kernel_version": k_ver,
             "kernel_fitness_score": k_fit,
@@ -1339,7 +1406,7 @@ class MatrixCoreEngine:
 
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
-            self._require_logged_in_locked()
+            payer_kp = self._require_logged_in_locked()
             payer_addr = self.address
             avail = self._available_balance_locked(payer_addr)
             if amt > avail:
@@ -1378,43 +1445,86 @@ class MatrixCoreEngine:
             lang=eff_lang,
             gnw=self.mind.gnw,
             embed_fn=embed_text_64d,
+            fetch_peer_fn=self._fetch_peer_json,
         )
 
-        external_contributors = [
-            c
-            for c in swarm_out["contributing_peer_miners"]
-            if c.get("miner_address")
-            and c["miner_address"] != payer_addr
-            and c["miner_address"] != MATRIX_TREASURY_ADDRESS
-        ]
-        peer_reward_mtx = 0
-        peer_reward_tx_id = ""
-        rewarded_peer_address = ""
-        if external_contributors and amt >= 2:
-            candidate_addr = str(external_contributors[0]["miner_address"])
+        valid_external_contribs: list[dict[str, Any]] = []
+        for c in swarm_out["contributing_peer_miners"]:
+            c_addr = str(c.get("miner_address", "")).strip()
+            if (
+                not c_addr
+                or c_addr == payer_addr
+                or c_addr == MATRIX_TREASURY_ADDRESS
+            ):
+                continue
             try:
-                address_to_pqc_id(candidate_addr)
-                peer_reward_mtx = max(1, (amt * 40) // 100)
-                peer_tx = self.create_and_submit_transfer(
-                    recipient_address=candidate_addr,
-                    amount_mtx=peer_reward_mtx,
-                    memo=f"SWARM_PEER_INFER|{clean_mode}|{clean_prompt[:140]}",
-                )
-                peer_reward_tx_id = peer_tx["tx_id"]
-                rewarded_peer_address = candidate_addr
+                address_to_pqc_id(c_addr)
+                valid_external_contribs.append(c)
             except Exception:
-                peer_reward_mtx = 0
+                continue
 
+        cap_cov = (swarm_out.get("capability_gap_report") or {}).get(
+            "coverage_counts", {}
+        )
+        fee_alloc = compute_dynamic_fee_allocation(
+            total_fee_mtx=amt,
+            external_contributions=valid_external_contribs,
+            coverage_counts=cap_cov,
+        )
+
+        job_nonce_seed = f"{payer_addr}|{int(time.time() * 1000)}|{clean_prompt[:120]}"
+        job_id = "job-" + hashlib.blake2b(
+            job_nonce_seed.encode("utf-8"), digest_size=6
+        ).hexdigest()
+
+        # 1. Issue Off-Chain Post-Quantum Signed Micro-Receipts for every verified sub-task hop!
+        micro_receipts: list[dict[str, Any]] = []
+        for contrib_alloc in fee_alloc["per_contribution_mtx"]:
+            rcpt = SignedInferenceMicroReceipt.issue(
+                payer_keypair=payer_kp,
+                payer_address=payer_addr,
+                job_id=job_id,
+                subtask_id=str(contrib_alloc.get("subtask_id", "sub-1")),
+                capability=str(contrib_alloc.get("capability", "domain_synthesis")),
+                worker_address=str(contrib_alloc["miner_address"]),
+                agent_model_id=str(contrib_alloc.get("agent_model_id", "")),
+                output_text=str(contrib_alloc.get("answer_excerpt", clean_prompt[:120])),
+                sandbox_verified=bool(contrib_alloc.get("sandbox_passed", False)),
+                allocated_mtx=int(contrib_alloc["allocated_mtx"]),
+            )
+            micro_receipts.append(rcpt.to_dict())
+
+        # 2. Atomic Single-Block Batch Settlement across unique winning specialist peers!
+        peer_settlement_tx_ids: dict[str, str] = {}
+        actual_peer_paid = 0
+        for p_addr, p_amt in fee_alloc["aggregated_peer_payouts"].items():
+            if p_amt <= 0:
+                continue
+            try:
+                p_rcpt_cnt = sum(
+                    1 for r in micro_receipts if r["worker_address"] == p_addr
+                )
+                p_tx = self.create_and_submit_transfer(
+                    recipient_address=p_addr,
+                    amount_mtx=int(p_amt),
+                    memo=f"SWARM_PEER_INFER|{clean_mode}|{job_id}|rcpts={p_rcpt_cnt}|{clean_prompt[:90]}",
+                )
+                peer_settlement_tx_ids[p_addr] = p_tx["tx_id"]
+                actual_peer_paid += int(p_amt)
+            except Exception:
+                continue
+
+        peer_reward_mtx = actual_peer_paid
+        rewarded_peer_address = next(iter(peer_settlement_tx_ids.keys()), "")
+        peer_reward_tx_id = next(iter(peer_settlement_tx_ids.values()), "")
         treasury_fee_mtx = amt - peer_reward_mtx
+
         memo = f"MIND_JOB|{clean_mode}|{clean_prompt[:180]}"
         pay_res = self.create_and_submit_transfer(
             recipient_address=MATRIX_TREASURY_ADDRESS,
             amount_mtx=treasury_fee_mtx,
             memo=memo,
         )
-        job_id = "job-" + hashlib.blake2b(
-            f"{pay_res['tx_id']}|{clean_prompt}".encode("utf-8"), digest_size=6
-        ).hexdigest()
 
         with self._lock:
             rem_avail = self._available_balance_locked(payer_addr)
@@ -1430,6 +1540,11 @@ class MatrixCoreEngine:
             "fee_paid_mtx": amt,
             "treasury_fee_mtx": treasury_fee_mtx,
             "peer_inference_reward_mtx": peer_reward_mtx,
+            "peer_share_pct": fee_alloc["peer_share_pct"],
+            "surge_reason": fee_alloc["surge_reason"],
+            "aggregated_peer_payouts": fee_alloc["aggregated_peer_payouts"],
+            "peer_settlement_tx_ids": peer_settlement_tx_ids,
+            "micro_receipts": micro_receipts,
             "rewarded_peer_address": rewarded_peer_address,
             "peer_reward_tx_id": peer_reward_tx_id,
             "payment_tx_id": pay_res["tx_id"],
@@ -1441,6 +1556,9 @@ class MatrixCoreEngine:
             "sandbox_rejected_count": swarm_out["sandbox_rejected_count"],
             "critic_summary": swarm_out["critic_summary"],
             "proposers_trace": swarm_out["proposers_trace"],
+            "subtasks_plan": swarm_out.get("subtasks_plan", []),
+            "capability_gap_report": swarm_out.get("capability_gap_report", {}),
+            "failover_events": swarm_out.get("failover_events", []),
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
@@ -2550,6 +2668,8 @@ class MatrixCoreEngine:
                     "api_base_url": self.llm_config["api_base_url"],
                     "model_name": self.llm_config["model_name"],
                     "organ_role": self.llm_config.get("organ_role", "auto"),
+                    "specialty": self.llm_config.get("specialty", "auto"),
+                    "capabilities": infer_node_capabilities(self.llm_config),
                     "has_api_key": bool(self.llm_config["api_key"]),
                     "cooldown_remaining_sec": round(cd_ms / 1000.0, 1),
                     "min_block_interval_sec": round(
