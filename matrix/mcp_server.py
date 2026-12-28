@@ -1,5 +1,5 @@
 """
-Matrix Core v0.1.1 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
+Matrix Core v0.1.8 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
 
 Pure, Focused `MTX` & Sovereign Matrix Mind MCP Protocol (Zero Legacy Barter Clutter):
   Every external AI Agent (Claude Desktop, Cursor, Windsurf, Cline, Antigravity, OpenClaw)
@@ -86,6 +86,33 @@ class MatrixMCPStdioServer:
                     "storage redundancy %, survival vitality %, and scarcest bonus pillar."
                 ),
                 "inputSchema": {"type": "object", "properties": {}},
+            },
+            {
+                "name": "matrix_m2m_gateway_status",
+                "description": (
+                    "Inspect Matrix's `MTX`-Gated OpenAI-Compatible API Gateway (`/v1/chat/completions`), "
+                    "active wallet `Bearer mtx_...` API key, `/.well-known/matrix-agent.json` M2M manifest, "
+                    "and all bidirectional autonomously docked external LLMs & AI agents."
+                ),
+                "inputSchema": {"type": "object", "properties": {}},
+            },
+            {
+                "name": "matrix_m2m_autodock",
+                "description": (
+                    "Trigger zero-human outbound M2M discovery & bilateral handshake across candidate "
+                    "external OpenAI-compatible (`/v1/models`), Ollama (`/api/tags`), and A2A "
+                    "(`/.well-known/matrix-agent.json`) endpoints to recruit external LLMs/agents into Matrix's swarm."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "candidate_urls": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Optional external LLM or AI agent HTTP base URLs to probe & dock",
+                        }
+                    },
+                },
             },
             {
                 "name": "matrix_swarm_capabilities",
@@ -426,6 +453,17 @@ class MatrixMCPStdioServer:
                 treasury_balance_mtx=int(
                     eng.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                 )
+            )
+
+        if name == "matrix_m2m_gateway_status":
+            eng.sync_all_peers_once()
+            st = eng.full_dashboard_state()
+            return st["m2m_gateway"]
+
+        if name == "matrix_m2m_autodock":
+            return eng.autodock_external_agents_and_llms(
+                candidate_urls=list(args.get("candidate_urls") or []),
+                trigger_source="mcp_m2m_autodock",
             )
 
         if name == "matrix_swarm_capabilities":

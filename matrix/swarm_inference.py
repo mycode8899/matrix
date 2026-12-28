@@ -444,6 +444,7 @@ def run_swarm_evolutionary_inference(
     gnw: GlobalNeuronalWorkspace | None = None,
     embed_fn: Callable[[str], list[float]] | None = None,
     fetch_peer_fn: Callable[[str, float], dict[str, Any]] | None = None,
+    m2m_external_neurons: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
@@ -454,7 +455,7 @@ def run_swarm_evolutionary_inference(
     top_peer_urls = [item["peer_url"] for item in ranked_peers[:4]]
     skills_catalog = skill_library.prompt_catalog_summary()
 
-    # 1. Bridge-AI Sub-Task Decomposition & 100% Autonomous Peer Capability Discovery
+    # 1. Bridge-AI Sub-Task Decomposition & 100% Autonomous Peer + M2M External Capability Discovery
     subtasks_plan = decompose_into_subtasks(query=query, task_type=task_type, lang=lang)
     local_online = is_llm_potentially_configured(local_llm_config)
     local_prof = (
@@ -500,10 +501,29 @@ def run_swarm_evolutionary_inference(
                 }
             )
 
+    ext_m2m_list = [
+        dict(ext)
+        for ext in (m2m_external_neurons or [])
+        if isinstance(ext, dict)
+        and ext.get("live_llm", True)
+        and str(ext.get("model_name", "")).strip()
+        and str(ext.get("api_base_url", "")).strip()
+    ]
+    m2m_virtual_manifests = [
+        {
+            "peer_url": f"m2m://{ext.get('agent_id', idx)}",
+            "live_llm": True,
+            "primary_specialty": str(ext.get("primary_specialty", "domain_synthesis")),
+            "capabilities": list(ext.get("capabilities") or ["domain_synthesis"]),
+            "proficiency_scores": dict(ext.get("proficiency_scores") or {}),
+        }
+        for idx, ext in enumerate(ext_m2m_list)
+    ]
+
     cap_gap_report = build_capability_gap_report(
         local_capabilities=local_caps,
         local_llm_online=local_online,
-        peer_capability_manifests=peer_manifests,
+        peer_capability_manifests=peer_manifests + m2m_virtual_manifests,
         lang=lang,
     )
 
@@ -564,6 +584,40 @@ def run_swarm_evolutionary_inference(
                 "proficiency_scores": dict(pm.get("proficiency_scores") or {}),
             }
         )
+    known_peer_roots = {p_u.rstrip("/") for p_u in top_peer_urls}
+    for idx, ext in enumerate(ext_m2m_list):
+        ext_root = str(ext.get("endpoint_root") or ext.get("api_base_url", "")).rstrip("/")
+        if ext_root.endswith("/v1"):
+            ext_root = ext_root[:-3]
+        if ext_root in known_peer_roots:
+            continue
+        ext_cfg = {
+            "provider": str(ext.get("provider") or "openai_compatible"),
+            "api_base_url": str(ext.get("api_base_url", "")),
+            "model_name": str(ext.get("model_name", "")),
+            "api_key": str(ext.get("api_key", "")),
+        }
+        ext_prof = auto_profile_node_capabilities(ext_cfg)
+        ext_tag = f"m2m://{ext.get('agent_id') or idx}"
+        available_neurons.append(
+            {
+                "kind": "m2m_external",
+                "tag": ext_tag,
+                "peer_url": ext_tag,
+                "llm_config": ext_cfg,
+                "miner_address": str(ext.get("miner_address", "")),
+                "agent_id": str(ext.get("agent_id") or f"ext-{idx}"),
+                "primary_specialty": str(
+                    ext.get("primary_specialty") or ext_prof["primary_specialty"] or "domain_synthesis"
+                ),
+                "capabilities": list(
+                    ext.get("capabilities") or ext_prof["capabilities"] or ["domain_synthesis"]
+                ),
+                "proficiency_scores": dict(
+                    ext.get("proficiency_scores") or ext_prof["proficiency_scores"] or {}
+                ),
+            }
+        )
 
     def _invoke_neuron(
         neuron: dict[str, Any],
@@ -589,6 +643,27 @@ def run_swarm_evolutionary_inference(
                 subtask_spec=sub_spec,
                 upstream_relay_context=relay_ctx,
             )
+        if neuron["kind"] == "m2m_external":
+            prop = generate_node_proposal(
+                llm_config=neuron["llm_config"],
+                miner_address=str(neuron.get("miner_address", "")),
+                node_label=f"m2m:{neuron.get('agent_id', 'external')}",
+                query=query,
+                task_type=task_type,
+                memories_context=mem_payload,
+                skills_catalog=skills_catalog,
+                angle_hint=p_angle,
+                temperature=temp,
+                timeout=25.0,
+                lang=lang,
+                gnw_context=gnw_ctx,
+                subtask_spec=sub_spec,
+                upstream_relay_context=relay_ctx,
+            )
+            prop["peer_url"] = neuron["tag"]
+            if "primary_specialty" not in prop or not prop["primary_specialty"]:
+                prop["primary_specialty"] = neuron["primary_specialty"]
+            return prop
         p_url = neuron["peer_url"]
         resp = post_peer_fn(
             p_url,
