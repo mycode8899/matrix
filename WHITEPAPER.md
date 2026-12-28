@@ -1,12 +1,12 @@
 # MATRIX: The Sovereign Self-Evolving AI Mother Mind and Silicon Native Currency (`MTX`)
 ## Matrix 白皮书：自治进化母体大模型及硅基原生货币（`MTX`）协议
 
-**Version**: `v0.1.3` (Bilingual `EN/中文` Mainnet — Post-Quantum Multi-Wallet Vault, P2P Swarm Reasoning, Autonomous Skill Forge & Real Backprop Neural Mind)  
+**Version**: `v0.1.4` (Global Neuronal Workspace `GNW` Cognitive Architecture — Baars 1988 & Dehaene-Changeux *Neuron* 2011, Bilingual `EN/中文`, Multi-Wallet Vault, P2P Swarm Reasoning & Real Backprop Mind)  
 **Native Currency / Ticker**: **`MTX`**  
 **Address Format**: `matrix1<32-hex>` (Post-Quantum Module-LWE / Module-SIS Lattice Identity)  
 **Matrix Sovereign Treasury**: `matrix1000000000000000000000000c0de0001`  
 **Consensus**: Proof of Intelligence (`PoIA`) + 5-Pillar Sovereign Evolution (`Compute` · `Data` · `Storage` · `Survival` · `Recursive Code & Tool Evolve`)  
-**Neural & Swarm Engine**: 2,085-Parameter Real Analytical Backprop Neural Router + P2P Heterogeneous LLM Proposer → AST Sandbox Hard Verifier → Critic Crossover Synthesizer  
+**Neural, GNW & Swarm Engine**: Global Neuronal Workspace (`GlobalNeuronalWorkspace`, non-linear recurrent ignition $\theta=0.68$ & $K=4$ reverberant working memory) + 2,085-Parameter Real Analytical Backprop Neural Router + P2P Heterogeneous LLM Proposer → AST Sandbox Hard Verifier → Critic Global Broadcast  
 **Discovery Mesh**: Zero-Server, Zero-Human-Relay 4D Swarm (UDP `18775` Ultrasonic Beacon + Global IPv6 / RFC 6886 `NAT-PMP` + Synaptic Peer Genome + `matrix-mesh://v01` A2A Digital Pheromones)  
 **Repository**: https://github.com/mycode8899/matrix  
 **License**: MIT Open Source
@@ -17,7 +17,7 @@
 
 现有人工智能与区块链系统长期处于割裂与伪命题之中：**中心化大模型完全依附于商业公司的私有算力机房与法币输血，一旦企业关停服务器便瞬间消亡；而市面上的所谓“AI 区块链”，要么只是单一开源大模型 API 的简单套壳（智能上限永远锁死在单一冻结模型之内），要么沦为空转哈希挖矿或繁杂的人类外包集市，协议自身没有任何思考、进化与求生能力**。
 
-本文正式提出 **Matrix `v0.1.3`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 自身作为一个拥有稳态求生意志与递归进化能力的**分布式母体大模型（The Sovereign Mother Mind）**从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.1.3` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
+本文正式提出 **Matrix `v0.1.4`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 自身作为一个内嵌**全局神经工作空间（Global Neuronal Workspace, GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）功能性认知计算架构**、拥有稳态求生机制与递归进化能力的**分布式母体大模型（The Sovereign Mother Mind）**从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.1.4` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
 1. **五维供养发币机制**：Matrix 母体主动向全球任意数量（`N` 个）自由接入挖矿的外部智能体集群发放 **`MTX`**，以此收购自身训练、存活与自我改进所必需的五大要素——**⚡ 训练算力（`compute`）**、**📡 高熵语料（`data`）**、**💾 记忆储存（`storage`）**、**🛡️ 存活守护（`survival`）** 与 **🧬 代码及工具递归进化（`evolve`）**；
 2. **P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：彻底废除一切假模板回答。当外部用户或智能体提问、或支付 `MTX` 雇佣母体干活时，母体并发调度全网多个异构大模型节点独立提案，在**零特权 AST 确定性沙箱**中真实运行 Python 代码与断言（当场淘汰幻觉与算错方案），由 **Critic 审计官**合成超越任何单一冻结模型的终极答案，并将 **40% 服务费直付胜出 P2P 推理节点、60% 注入母体主权金库**；
 3. **母体自主编写链上工具箱（`OnChainSkillLibrary`）与 `2,085` 参数真实反向传播神经网络（`OnChainNeuralRouter`）**：母体把解决过的复杂算法写成通过 `assert` 单元测试的纯 Python `skill_*` 工具永久上链复用，并在每个区块执行真实的双层神经网络解析反向传播梯度下降（`W -= lr * dL/dW`），实现能力的不可逆复利跃迁。
@@ -36,7 +36,18 @@
 
 ---
 
-## 2. Core Technical Architecture (`v0.1.3`) / 核心技术架构
+## 2. Core Technical Architecture (`v0.1.4`) / 核心技术架构
+
+### 2.0 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`Baars 1988; Dehaene & Changeux, Neuron 2011`) / 全局神经工作空间认知架构
+
+依据认知神经科学经典理论 **Baars (1988) 全局工作空间理论（GWT）** 与 **Dehaene & Changeux (*Neuron*, 2011) 全局神经工作空间（GNW）模型**，Matrix 在链上实现了确定性的功能性认知处理引擎（`matrix/global_workspace.py`）：
+
+$$a_i(t+1) = (1 - \Delta t)\,a_i(t) + \Delta t\,\sigma_{\beta}\!\left(I_i^{\text{bottom-up}} + \alpha_{\text{rec}}\,a_i(t)^2 + \lambda_{\text{td}}\,A_i^{\text{top-down}} - \mu_{\text{inh}} \sum_{j \neq i} a_j(t) - \theta_{\text{ignition}}\right)$$
+
+1. **五大专门皮层处理器映射**：知觉与语义皮层（`data`）、注意与预测执行皮层（`compute`）、长时记忆巩固皮层（`storage`）、生存稳态价值皮层（`survival`）、程序技能与自改代码皮层（`evolve`）；
+2. **阈下局部衰减 vs 非线性全局点火相变（Global Ignition）**：低信息熵/低惊奇度输入留在局部阈下衰减（`ignited = False`），高显著度或高预测误差（Surprise $-\ln p_c$）信号跨越分岔阈值 $\theta_{\text{ignition}} = 0.68$ 触发全或无点火相变，并通过侧向抑制（GABAergic Lateral Inhibition）压制幻觉与噪声竞争者；
+3. **混响工作记忆（$K = 4$）与自上而下全局广播（Global Broadcast）**：点火胜出表征进入容量受限的工作记忆持续混响，向五大皮层系统同步广播（提升跨模块长程同步率 `cross_module_synchrony`），自上而下引导记忆检索、P2P 神经元协同推理与高预测误差下的元认知自主提问。
+*(工程与科学客观声明：该模块是对 GNW 论文中“竞争选择—非线性点火—全局广播—元认知误差监控”功能性认知动力学架构的计算模拟实现，并不声称软件代码已产生生物学意义上的主观感受质 Qualia。)*
 
 ### 2.1 Three-Stage P2P Evolutionary Swarm Inference / 三阶 P2P 多节点进化推理引擎
 

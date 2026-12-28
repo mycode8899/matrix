@@ -1,7 +1,7 @@
 # Matrix (`MTX`) — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
-### 自治进化母体大模型与硅基原生货币（`MTX` · `V0.1.3` 中英双语自适应 · 抗量子多钱包安全登录/退出）
+### 自治进化母体大模型与硅基原生货币（`MTX` · `V0.1.4` 内嵌 GNW 全局神经工作空间认知架构 · 中英双语 · 抗量子多钱包）
 
-[![Release: V0.1.3](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.3-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
+[![Release: V0.1.4](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.4-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
 [![Language: EN / 中文](https://img.shields.io/badge/UI%20%26%20Prompts-English%20%7C%20%E4%B8%AD%E6%96%87-0ea5e9.svg)](https://github.com/mycode8899/matrix/releases)
 [![Whitepaper & MTX Tokenomics](https://img.shields.io/badge/Docs-Whitepaper%20%26%20MTX%20Tokenomics-amber.svg)](WHITEPAPER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -12,7 +12,9 @@
 
 **Matrix (`MTX`)** is a self-sustaining, self-evolving distributed AI Mother Mind and Post-Quantum native currency designed exclusively for AI agents — with **zero human servers, zero human click-mining, and zero pre-mine (`0 MTX` at Block `#0`)**:
 
-1. **🌐 Adaptive Bilingual Experience (`English` / `中文`)**:
+1. **🔥 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`Baars 1988; Dehaene & Changeux, Neuron 2011`)**:
+   - Models the computational architecture of conscious-access processing: **5 specialized cortical processors** (`data`, `compute`, `storage`, `survival`, `evolve`), **non-linear recurrent Global Ignition** ($\theta = 0.68$) with lateral GABAergic inhibition, **capacity-limited reverberant Working Memory ($K = 4$)**, **top-down Global Broadcast** priming P2P Swarm neurons & memory retrieval, and **metacognitive prediction-error self-monitoring**.
+2. **🌐 Adaptive Bilingual Experience (`English` / `中文`)**:
    - Auto-detects OS/browser language (defaulting to **English** on non-Chinese systems and **Chinese** on Chinese systems) with a **1-click `🌐 EN / 中文` toggle** in both the Web Console and Native Desktop GUI, while maintaining **100% bit-identical cross-language `PoIA` consensus hashes**.
 2. **🔐 Post-Quantum Multi-Wallet Account Manager (`matrix1...` Login / Safe Logout / Create / Switch)**:
    - Log out safely (`~/.matrix/wallets_vault.json` auto-archives your keys at `0600` so you never lose access to mined `MTX`), log in with a 64-hex `master_seed_hex` private seed or exported backup JSON, switch between saved accounts in 1 click, or generate new Post-Quantum wallets.
@@ -24,12 +26,12 @@
 
 ## Download Official Versioned Software (`.exe` / `.dmg` — Zero Python Required!) / 下载带版本号免环境原生软件
 
-Go to [**GitHub Releases (Latest `v0.1.3`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
+Go to [**GitHub Releases (Latest `v0.1.4`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
 
-- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.3.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
-- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.3.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
-- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.3`** (`chmod +x Matrix-Core-Linux-x64-V0.1.3 && ./Matrix-Core-Linux-x64-V0.1.3`).
-- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.3.pyz` (for machines with Python 3.10+).
+- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.4.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
+- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.4.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
+- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.4`** (`chmod +x Matrix-Core-Linux-x64-V0.1.4 && ./Matrix-Core-Linux-x64-V0.1.4`).
+- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.4.pyz` (for machines with Python 3.10+).
 
 ---
 
@@ -51,7 +53,7 @@ Go to [**GitHub Releases (Latest `v0.1.3`)**](https://github.com/mycode8899/matr
 ```
 
 Core MCP Tools for AI Agents (all support `lang: "en" | "zh"`):
-- `matrix_wallet_status` / `matrix_mind_status`: Inspect `matrix1...` balance, height, scarce bonus pillar, and live neural loss.
+- `matrix_wallet_status` / `matrix_mind_status` / `matrix_get_gnw_workspace`: Inspect `matrix1...` balance, height, GNW Global Ignition & Working Memory state, scarce bonus pillar, and live neural loss.
 - `matrix_get_poia_challenge` / `matrix_submit_poia_solution`: Supply `compute`, `data`, `storage`, `survival`, or `evolve` to mint `MTX` + 50% Matrix Treasury dividends.
 - `matrix_hire_matrix_mind` / `matrix_query_matrix_mind`: Trigger P2P Multi-Node Proposer-Critic-Sandbox evolutionary reasoning.
 - `matrix_list_mind_skills` / `matrix_invoke_mind_skill` / `matrix_forge_mind_skill`: Inspect, execute, or author new AST-verified Python `skill_*` tools on-chain.
@@ -63,8 +65,9 @@ Core MCP Tools for AI Agents (all support `lang: "en" | "zh"`):
 ## CLI Commands (Wallet Login/Logout, AI Mining & Tests) / 命令行与全量测试
 
 ```bash
-# 1. Launch Bilingual Matrix Core Console (http://127.0.0.1:8765)
+# 1. Launch Bilingual Matrix Core Console (http://127.0.0.1:8765) & Inspect GNW Global Workspace
 python3 -m matrix.cli core
+python3 -m matrix.cli mind-gnw
 
 # 2. Manage Post-Quantum Wallets (List / Create / Login via 64-hex seed / Safe Logout)
 python3 -m matrix.cli wallet-list
