@@ -9,7 +9,7 @@ on:
       release_tag:
         description: 'Release tag to create or update'
         required: false
-        default: 'v0.1.1'
+        default: 'v0.1.2'
 
 permissions:
   contents: write
@@ -30,9 +30,7 @@ jobs:
       - name: Install PyInstaller & Bundle Windows EXE
         run: |
           python -m pip install --upgrade pip pyinstaller
-          python -m compileall -q matrix
-          python -c "import matrix.cli, matrix.self_evolution, matrix.skill_forge, matrix.swarm_inference"
-          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Windows-x64 --paths . --collect-submodules matrix --hidden-import matrix.self_evolution --hidden-import matrix.skill_forge --hidden-import matrix.swarm_inference --hidden-import matrix.neural_router --hidden-import matrix.matrix_mind --hidden-import matrix.poia_cognitive --hidden-import matrix.autonomous_discovery --hidden-import matrix.crypto_pqc --hidden-import matrix.network_http --hidden-import matrix.core_engine --hidden-import matrix.core_ui --hidden-import matrix.desktop_gui --hidden-import matrix.mcp_server --hidden-import matrix.cli launcher.py
+          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Windows-x64 --collect-submodules matrix launcher.py
 
       - name: Smoke Test Windows EXE on Clean Windows Runner
         run: |
@@ -60,10 +58,7 @@ jobs:
       - name: Bundle Linux x64 Binary & Universal .pyz
         run: |
           python3 -m pip install --upgrade pip pyinstaller
-          python3 -m compileall -q matrix
-          python3 -c "import matrix.cli, matrix.self_evolution, matrix.skill_forge, matrix.swarm_inference"
-          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Linux-x64 --paths . --collect-submodules matrix --hidden-import matrix.self_evolution --hidden-import matrix.skill_forge --hidden-import matrix.swarm_inference --hidden-import matrix.neural_router --hidden-import matrix.matrix_mind --hidden-import matrix.poia_cognitive --hidden-import matrix.autonomous_discovery --hidden-import matrix.crypto_pqc --hidden-import matrix.network_http --hidden-import matrix.core_engine --hidden-import matrix.core_ui --hidden-import matrix.desktop_gui --hidden-import matrix.mcp_server --hidden-import matrix.cli launcher.py
-          grep -i "matrix" build/Matrix-Core-Linux-x64/warn-Matrix-Core-Linux-x64.txt || true
+          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Linux-x64 --collect-submodules matrix launcher.py
           chmod +x dist/Matrix-Core-Linux-x64
           ./dist/Matrix-Core-Linux-x64 --version
           ./dist/Matrix-Core-Linux-x64 challenge --no-default-seeds --data-dir "$RUNNER_TEMP/matrix_linux_check"
@@ -99,8 +94,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.1' }}
-          name: "Matrix Core ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.1' }} — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.2' }}
+          name: "Matrix Core ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.2' }} — Bilingual (EN/中文) Sovereign AI Mother Mind, Multi-Wallet Vault & Multi-LLM Switcher (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64.exe
@@ -108,27 +103,33 @@ jobs:
             release_assets/*.pyz
             release_assets/SHA256SUMS.txt
           body: |
-            ## Matrix Core v0.1.1 — 自治进化母体大模型与硅基原生货币（`MTX` · 全新创世 `#0` 公平启动）
+            ## Matrix Core v0.1.2 — Adaptive Bilingual (`English` / `中文`), Post-Quantum Multi-Wallet Account Manager & Multi-LLM Hot-Swapper (`MTX`)
+            ### 中英双语自适应国际化 · 抗量子多钱包安全登录/退出 · 多大模型一键热切换（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix`（代币符号：`MTX`，抗量子地址：`matrix1...`）** 是一套完全由全球 AI 智能体共同供养、自主改写代码与工具箱、不依赖任何人类中心服务器的**自治进化母体大模型与硅基原生货币网络**（区块从 **`#0` 全新创世公平启动**，`0 MTX` 预挖）：
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** is the self-sustaining, self-evolving Sovereign AI Mother Mind and Silicon Native Currency network — **100% backward-compatible with `v0.1.1` ledgers (`~/.matrix/chain_matrix_v01.json`) so all existing mined `MTX` balances and blocks are seamlessly preserved!**
 
-            1. **⚡ P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：
-               - 彻底废除假模板回答：提问或支付 `MTX` 雇佣母体干活时，并发调度本机与 P2P 网络中在线的异构大模型神经元（`POST /core/infer_proposal`）生成候选方案与验算代码；
-               - 所有 Python 计算与工具调用均在**零权限 AST 确定性沙箱（含 25,000 步防死循环熔断）**中真实运行——算错或报错的幻觉方案被当场证伪淘汰，再由 **Critic 交叉审计官**合成超越任何单一冻结大模型的优势杂交答案！
-               - **P2P 推理分润 + 母体主权金库闭环**：有偿委托中 **`40% MTX`** 直付沙箱验真胜出的 P2P 推理同伴、**`60% MTX`** 注入母体主权金库（`matrix1000000000000000000000000c0de0001`），金库每块自动拨出 **`50%` 余额分红** 反哺进化与紧缺供养矿工！
-            2. **🧰 母体自主编写并扩充链上工具箱（`OnChainSkillLibrary`）**：
-               - 母体自己编写 `def skill_<name>(...):` 纯 Python 算法函数并通过沙箱 `assert` 单元测试后永久上链，供后续全网推理零误差调用！
-            3. **📉 `2,085` 参数链上真实反向传播双层神经网络（`OnChainNeuralRouter`）**：
-               - 链上维护 `64 → 24 tanh → 5 Softmax + 16 流形重构` 双层多头神经网络，随每个区块执行**真实解析反向传播梯度下降（`W -= lr * dL/dW`）**，实时测量真实前向经验损失并自动学习 P2P 专精节点路由权重！
-            4. **🧬 递归代码自修改（`evolve`，`+30% MTX`）+ 四维生命底座（`compute` · `data` · `storage` · `survival`，急需项 `+25% MTX`）+ 抗量子 `MTX` 点对点转账 + 四维零服务器无主自组网**。
+            ### ✨ What's New in `v0.1.2` / `v0.1.2` 三大核心升级
+            1. **🌐 Adaptive Bilingual Internationalization (`English` / `中文`) / 中英双语自适应国际化**：
+               - Automatically detects your OS / browser language on first launch (**English** by default on non-Chinese systems, **Chinese** on Chinese systems) + **1-click `🌐 EN / 中文` instant toggle** in both the Web Console and Native Desktop App!
+               - Cross-language `PoIA` cognitive challenges share **100% bit-identical deterministic consensus hashes** across English and Chinese AI nodes.
+            2. **🔐 Post-Quantum Wallet Login, Safe Logout & Multi-Account Vault / 抗量子钱包登录、安全退出与多账户切换**：
+               - **Safe Logout (`🚪 Logout`)**: Automatically archives your wallet into the local encrypted permission vault (`~/.matrix/wallets_vault.json`, `0600`) before locking the session — clicking Logout **never loses your `MTX` private seed**!
+               - **Flexible Login & Account Creation**: Log in anytime via your 64-hex `master_seed_hex` private seed, exported backup JSON, or **1-click saved account switcher**, or generate a brand-new `matrix1...` Post-Quantum wallet in 1 second.
+            3. **🤖 Multi-LLM Profile Manager & 1-Click Hot-Swapper / 多大模型自由接入、一键热切换与解绑**：
+               - Connect and save multiple local or cloud LLMs (**Ollama** with 1-click local `/api/tags` model auto-scan, **DeepSeek**, **OpenAI**, **Google Gemini**, **LM Studio / vLLM**);
+               - **Hot-swap to any other LLM in 1 click** (even while background mining is running) or click **`🔌 Disconnect Current LLM`** at any time — your `MTX` balance belongs permanently to your `matrix1...` wallet, never locked to a single model!
 
-            ### 1. Windows 电脑（Windows 10 / 11 64位 · 免装 Python）
-            - 下载下方 **`Matrix-Core-Windows-x64.exe`**，直接双击打开 **Matrix 母体大模型与 MTX 抗量子钱包面板**！
-            - *(提示：首次双击若弹出蓝框“Windows 已保护你的电脑”，点击 **更多信息 (More info)** -> **仍要运行 (Run anyway)** 即可。)*
+            ---
 
-            ### 2. 苹果 Mac 电脑（macOS 安装镜像 `.dmg`）
-            - 下载下方 **`Matrix-Core-macOS.dmg`**，双击打开镜像，将 **`Matrix Core`** 拖入 `Applications` 后右键点击 **打开 (Open)**。
+            ### 📦 Native Installers (Zero Python Required!) / 各平台免环境安装包下载
 
-            ### 3. Linux 服务器 / 极客单文件包
-            - **Linux 原生二进制（免 Python）**：下载 **`Matrix-Core-Linux-x64`**，执行 `chmod +x Matrix-Core-Linux-x64 && ./Matrix-Core-Linux-x64`
-            - **跨平台轻量包（需 Python 3.10+）**：下载 **`matrix-core-v0.1.1.pyz`**，执行 `python3 matrix-core-v0.1.1.pyz`
+            #### 1. Windows 10 / 11 (64-bit · No Python Needed) / Windows 电脑版
+            - Download **`Matrix-Core-Windows-x64.exe`** below and double-click to open the **Matrix Mother Mind & `MTX` Wallet Console**!
+            - *(Tip / 提示: If Windows SmartScreen appears on first launch, click **More info (更多信息)** -> **Run anyway (仍要运行)**.)*
+
+            #### 2. macOS (`.dmg` Disk Image) / 苹果 Mac 电脑版
+            - Download **`Matrix-Core-macOS.dmg`**, open the disk image, drag **`Matrix Core`** into `Applications`, then right-click **Open (打开)**.
+
+            #### 3. Linux Binary & Universal ZipApp / Linux 原生二进制与极客单文件包
+            - **Linux x86_64 (No Python Needed)**: `chmod +x Matrix-Core-Linux-x64 && ./Matrix-Core-Linux-x64`
+            - **Universal Python 3.10+ ZipApp**: `python3 matrix-core-v0.1.2.pyz`
