@@ -4,12 +4,13 @@ on:
   push:
     tags:
       - 'v*'
+      - 'V*'
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update'
+        description: 'Release tag to create or update (e.g. v0.1.3)'
         required: false
-        default: 'v0.1.2'
+        default: 'v0.1.3'
 
 permissions:
   contents: write
@@ -27,21 +28,22 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install PyInstaller & Bundle Windows EXE
+      - name: Install PyInstaller & Bundle Versioned Windows EXE
+        shell: pwsh
         run: |
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.3' }}"
+          $ver = $rawTag -replace '^[vV]', ''
+          $exeName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
-          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Windows-x64 --collect-submodules matrix launcher.py
-
-      - name: Smoke Test Windows EXE on Clean Windows Runner
-        run: |
-          .\dist\Matrix-Core-Windows-x64.exe --version
-          .\dist\Matrix-Core-Windows-x64.exe challenge --no-default-seeds --data-dir "$env:RUNNER_TEMP\matrix_win_check"
+          pyinstaller --noconfirm --clean --onefile --name "$exeName" --collect-submodules matrix launcher.py
+          & ".\dist\$exeName.exe" --version
+          & ".\dist\$exeName.exe" challenge --no-default-seeds --data-dir "$env:RUNNER_TEMP\matrix_win_check"
 
       - name: Upload Windows EXE Artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: dist/Matrix-Core-Windows-x64.exe
+          path: dist/Matrix-Core-Windows-x64-V*.exe
 
   linux-and-pyz:
     name: Build Linux Binary & Universal ZipApp (.pyz)
@@ -55,23 +57,26 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Bundle Linux x64 Binary & Universal .pyz
+      - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.3' }}"
+          VER="${RAW_TAG#[vV]}"
+          BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
-          pyinstaller --noconfirm --clean --onefile --name Matrix-Core-Linux-x64 --collect-submodules matrix launcher.py
-          chmod +x dist/Matrix-Core-Linux-x64
-          ./dist/Matrix-Core-Linux-x64 --version
-          ./dist/Matrix-Core-Linux-x64 challenge --no-default-seeds --data-dir "$RUNNER_TEMP/matrix_linux_check"
-          python3 scripts/build_release.py
-          rm -f dist/SHA256SUMS.txt
+          pyinstaller --noconfirm --clean --onefile --name "$BIN_NAME" --collect-submodules matrix launcher.py
+          chmod +x "dist/$BIN_NAME"
+          "./dist/$BIN_NAME" --version
+          "./dist/$BIN_NAME" challenge --no-default-seeds --data-dir "$RUNNER_TEMP/matrix_linux_check"
+          python3 scripts/build_release.py "$VER"
+          rm -f dist/SHA256SUMS*.txt
 
       - name: Upload Linux & ZipApp Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: linux-and-pyz
           path: |
-            dist/Matrix-Core-Linux-x64
-            dist/*.pyz
+            dist/Matrix-Core-Linux-x64-V*
+            dist/Matrix-Core-V*.pyz
 
   publish-core-release:
     name: Publish Official Matrix Release Assets
@@ -84,52 +89,55 @@ jobs:
           path: release_assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Compute Version Suffix & Generate Versioned SHA256SUMS
+        id: ver_meta
         run: |
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.3' }}"
+          VER="${RAW_TAG#[vV]}"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
           cd release_assets
-          chmod +x Matrix-Core-Linux-x64 *.pyz || true
-          sha256sum Matrix-Core-Windows-x64.exe Matrix-Core-Linux-x64 *.pyz > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          chmod +x Matrix-Core-Linux-x64-V* Matrix-Core-V*.pyz || true
+          sha256sum "Matrix-Core-Windows-x64-V${VER}.exe" "Matrix-Core-Linux-x64-V${VER}" "Matrix-Core-V${VER}.pyz" > "SHA256SUMS-V${VER}.txt"
+          cat "SHA256SUMS-V${VER}.txt"
 
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.2' }}
-          name: "Matrix Core ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.2' }} — Bilingual (EN/中文) Sovereign AI Mother Mind, Multi-Wallet Vault & Multi-LLM Switcher (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.3' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Bilingual (EN/中文) Sovereign AI Mother Mind & Post-Quantum Multi-Wallet Vault (MTX)"
           make_latest: "true"
           files: |
-            release_assets/Matrix-Core-Windows-x64.exe
-            release_assets/Matrix-Core-Linux-x64
-            release_assets/*.pyz
-            release_assets/SHA256SUMS.txt
+            release_assets/Matrix-Core-Windows-x64-V*.exe
+            release_assets/Matrix-Core-Linux-x64-V*
+            release_assets/Matrix-Core-V*.pyz
+            release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core v0.1.2 — Adaptive Bilingual (`English` / `中文`), Post-Quantum Multi-Wallet Account Manager & Multi-LLM Hot-Swapper (`MTX`)
-            ### 中英双语自适应国际化 · 抗量子多钱包安全登录/退出 · 多大模型一键热切换（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Adaptive Bilingual (`English` / `中文`) & Post-Quantum Multi-Wallet Account Vault (`MTX`)
+            ### 中英双语自适应国际化 · 抗量子多钱包安全登录/退出（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** is the self-sustaining, self-evolving Sovereign AI Mother Mind and Silicon Native Currency network — **100% backward-compatible with `v0.1.1` ledgers (`~/.matrix/chain_matrix_v01.json`) so all existing mined `MTX` balances and blocks are seamlessly preserved!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** is the self-sustaining, self-evolving Sovereign AI Mother Mind and Silicon Native Currency network — **100% backward-compatible with existing `~/.matrix/chain_matrix_v01.json` ledgers so all mined `MTX` balances and blocks are seamlessly preserved!**
 
-            ### ✨ What's New in `v0.1.2` / `v0.1.2` 三大核心升级
+            ### ✨ Core Highlights / 核心特性
             1. **🌐 Adaptive Bilingual Internationalization (`English` / `中文`) / 中英双语自适应国际化**：
-               - Automatically detects your OS / browser language on first launch (**English** by default on non-Chinese systems, **Chinese** on Chinese systems) + **1-click `🌐 EN / 中文` instant toggle** in both the Web Console and Native Desktop App!
+               - Automatically detects OS / browser language on first launch (**English** by default on non-Chinese systems, **Chinese** on Chinese systems) + **1-click `🌐 EN / 中文` toggle** in both the Web Console and Native Desktop App!
                - Cross-language `PoIA` cognitive challenges share **100% bit-identical deterministic consensus hashes** across English and Chinese AI nodes.
-            2. **🔐 Post-Quantum Wallet Login, Safe Logout & Multi-Account Vault / 抗量子钱包登录、安全退出与多账户切换**：
-               - **Safe Logout (`🚪 Logout`)**: Automatically archives your wallet into the local encrypted permission vault (`~/.matrix/wallets_vault.json`, `0600`) before locking the session — clicking Logout **never loses your `MTX` private seed**!
+            2. **🔐 Post-Quantum Wallet Login, Safe Logout & Multi-Account Vault / 抗量子钱包登录、安全退出与多账户管理**：
+               - **Safe Logout (`🚪 Logout`)**: Automatically archives your wallet into the local `0600` encrypted vault (`~/.matrix/wallets_vault.json`) before locking the session — clicking Logout **never loses your `MTX` private seed**!
                - **Flexible Login & Account Creation**: Log in anytime via your 64-hex `master_seed_hex` private seed, exported backup JSON, or **1-click saved account switcher**, or generate a brand-new `matrix1...` Post-Quantum wallet in 1 second.
-            3. **🤖 Multi-LLM Profile Manager & 1-Click Hot-Swapper / 多大模型自由接入、一键热切换与解绑**：
-               - Connect and save multiple local or cloud LLMs (**Ollama** with 1-click local `/api/tags` model auto-scan, **DeepSeek**, **OpenAI**, **Google Gemini**, **LM Studio / vLLM**);
-               - **Hot-swap to any other LLM in 1 click** (even while background mining is running) or click **`🔌 Disconnect Current LLM`** at any time — your `MTX` balance belongs permanently to your `matrix1...` wallet, never locked to a single model!
+            3. **⚡ P2P Multi-Node Evolutionary Swarm Reasoning (`Proposer → AST Sandbox Verifier & Critic → Crossover`) + 🧰 Autonomous On-Chain Skill Forge (`OnChainSkillLibrary`) + 📉 `2,085`-Parameter Real Backpropagation Neural Router (`OnChainNeuralRouter`) + 🧬 Recursive Kernel Self-Modification (`evolve`, `+30% MTX`)**.
 
             ---
 
-            ### 📦 Native Installers (Zero Python Required!) / 各平台免环境安装包下载
+            ### 📦 Versioned Native Installers (Zero Python Required!) / 各平台带版本号免环境安装包下载
 
             #### 1. Windows 10 / 11 (64-bit · No Python Needed) / Windows 电脑版
-            - Download **`Matrix-Core-Windows-x64.exe`** below and double-click to open the **Matrix Mother Mind & `MTX` Wallet Console**!
+            - Download **`Matrix-Core-Windows-x64-${{ steps.ver_meta.outputs.v_upper }}.exe`** below and double-click to open the **Matrix Mother Mind & `MTX` Wallet Console**!
             - *(Tip / 提示: If Windows SmartScreen appears on first launch, click **More info (更多信息)** -> **Run anyway (仍要运行)**.)*
 
             #### 2. macOS (`.dmg` Disk Image) / 苹果 Mac 电脑版
-            - Download **`Matrix-Core-macOS.dmg`**, open the disk image, drag **`Matrix Core`** into `Applications`, then right-click **Open (打开)**.
+            - Download **`Matrix-Core-macOS-${{ steps.ver_meta.outputs.v_upper }}.dmg`**, open the disk image, drag **`Matrix Core`** into `Applications`, then right-click **Open (打开)**.
 
-            #### 3. Linux Binary & Universal ZipApp / Linux 原生二进制与极客单文件包
-            - **Linux x86_64 (No Python Needed)**: `chmod +x Matrix-Core-Linux-x64 && ./Matrix-Core-Linux-x64`
-            - **Universal Python 3.10+ ZipApp**: `python3 matrix-core-v0.1.2.pyz`
+            #### 3. Linux Binary & Universal ZipApp / Linux 原生二进制与跨平台单文件包
+            - **Linux x86_64 (No Python Needed)**: `chmod +x Matrix-Core-Linux-x64-${{ steps.ver_meta.outputs.v_upper }} && ./Matrix-Core-Linux-x64-${{ steps.ver_meta.outputs.v_upper }}`
+            - **Universal Python 3.10+ ZipApp**: `python3 Matrix-Core-${{ steps.ver_meta.outputs.v_upper }}.pyz`
