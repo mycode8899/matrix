@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.7 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with 100% Autonomous AI Specialist Profiling & Sub-Task Pipeline Relay,
-Off-Chain PQC Micro-Receipts, Global Brain Superorganism DAO & GNW Workspace.
+Matrix Core v0.1.8 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with `MTX`-Gated OpenAI-Compatible API Gateway, Zero-Human Bidirectional Autonomous M2M Docking,
+100% Autonomous AI Specialist Pipeline Relay, Global Brain Superorganism DAO & GNW Workspace.
 """
 
 from __future__ import annotations
@@ -32,6 +32,10 @@ from matrix.core_engine import (
     pqc_id_to_address,
 )
 from matrix.crypto_pqc import LatticePQCScheme
+from matrix.m2m_api_gateway import (
+    InsufficientMTXPaymentError,
+    build_openai_models_list,
+)
 from matrix.matrix_mind import MATRIX_TREASURY_ADDRESS
 from matrix.network_http import FastThreadingHTTPServer
 
@@ -84,6 +88,7 @@ class MatrixCoreServer:
         )
         self._explicit_advertise_url = bool(advertise_url and advertise_url.strip())
         self._enable_auto_discovery = enable_auto_discovery and use_default_seeds
+        self.engine.m2m_auto_scan_local_ports = self._enable_auto_discovery
         self._udp_beacon_port = udp_beacon_port if self._enable_auto_discovery else 0
         self._udp_include_loopback = udp_include_loopback
         self._udp_beacon: AutonomousUDPBeacon | None = None
@@ -158,6 +163,14 @@ class MatrixCoreServer:
                     if beacon.start():
                         self._udp_beacon = beacon
 
+                try:
+                    self.engine.autodock_external_agents_and_llms(
+                        auto_bind_cortex=True,
+                        trigger_source="startup_autonomous_m2m_scan",
+                    )
+                except Exception:
+                    pass
+
             threading.Thread(
                 target=_probe_self_and_start_beacon,
                 name="matrix-autonomous-discovery",
@@ -168,9 +181,19 @@ class MatrixCoreServer:
             with self.engine._lock:
                 for s in self._seeds:
                     self.engine.peers.add(s)
+            tick = 0
             while not self._sync_stop.is_set():
+                tick += 1
                 try:
                     self.engine.sync_all_peers_once()
+                    if tick % 4 == 0 and (
+                        self._enable_auto_discovery
+                        or bool(self.engine.m2m_candidate_urls)
+                    ):
+                        self.engine.autodock_external_agents_and_llms(
+                            auto_bind_cortex=self._enable_auto_discovery,
+                            trigger_source="background_m2m_heartbeat",
+                        )
                 except Exception:
                     pass
                 self._sync_stop.wait(3.0)
@@ -315,6 +338,40 @@ class MatrixCoreServer:
                     self._send_json(
                         HTTPStatus.OK, eng.get_node_capability_manifest()
                     )
+                    return
+
+                if route_path in ("/v1/models", "/api/v1/models"):
+                    self._send_json(HTTPStatus.OK, build_openai_models_list())
+                    return
+
+                if route_path in (
+                    "/.well-known/matrix-agent.json",
+                    "/api/v1/m2m/manifest",
+                ):
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_well_known_agent_manifest(base_url=srv.local_url),
+                    )
+                    return
+
+                if route_path == "/api/v1/m2m/directory":
+                    self._send_json(HTTPStatus.OK, eng.get_m2m_directory())
+                    return
+
+                if route_path == "/api/v1/m2m/poia_challenge":
+                    m_addr = qs.get("miner_address", [""])[0]
+                    req_role = qs.get("role", [""])[0]
+                    try:
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.get_m2m_poia_challenge(
+                                miner_address=m_addr,
+                                requested_role=req_role,
+                                lang=req_lang,
+                            ),
+                        )
+                    except ValueError as exc:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                     return
 
                 if route_path == "/api/swarm/capabilities":
@@ -512,6 +569,77 @@ class MatrixCoreServer:
                                 skill_code=str(data.get("skill_code", "")),
                                 skill_test=str(data.get("skill_test", "")),
                             ),
+                        )
+                        return
+
+                    if self.path in ("/v1/chat/completions", "/api/v1/chat/completions"):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.execute_mtx_gated_api_completion(
+                                payload=data,
+                                auth_header=self.headers.get("Authorization", ""),
+                                pqc_payment_header=self.headers.get(
+                                    "X-Matrix-Payment-Tx", ""
+                                ),
+                                openai_format=True,
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/matrix/completions":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.execute_mtx_gated_api_completion(
+                                payload=data,
+                                auth_header=self.headers.get("Authorization", ""),
+                                pqc_payment_header=self.headers.get(
+                                    "X-Matrix-Payment-Tx", ""
+                                ),
+                                openai_format=False,
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/handshake":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.handle_inbound_m2m_handshake(
+                                payload=data, base_url=srv.local_url
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/autodock":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.autodock_external_agents_and_llms(
+                                candidate_urls=list(data.get("candidate_urls") or []),
+                                include_standard_local=data.get(
+                                    "include_standard_local"
+                                ),
+                                auto_bind_cortex=bool(
+                                    data.get("auto_bind_cortex", False)
+                                ),
+                                trigger_source=str(
+                                    data.get("trigger_source") or "api_m2m_autodock"
+                                ),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/poia_submit":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.submit_m2m_poia_solution(
+                                payload=data,
+                                auth_header=self.headers.get("Authorization", ""),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/rotate_key":
+                        self._send_json(
+                            HTTPStatus.OK, eng.rotate_active_wallet_api_key()
                         )
                         return
 
@@ -718,6 +846,10 @@ class MatrixCoreServer:
                         return
 
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "unknown_route"})
+                except InsufficientMTXPaymentError as exc:
+                    self._send_json(
+                        HTTPStatus.PAYMENT_REQUIRED, exc.to_error_payload()
+                    )
                 except PermissionError as exc:
                     self._send_json(HTTPStatus.UNAUTHORIZED, {"error": str(exc)})
                 except KeyError as exc:
@@ -737,7 +869,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.1.7 — Autonomous AI Swarm Pipeline, Global Brain & GNW Mind (MTX)</title>
+<title>Matrix Core v0.1.8 — MTX-Gated OpenAI API Gateway, Autonomous M2M Docking & GNW Mind (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -944,7 +1076,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('brain', this)" data-i18n="tab_brain">🧠 Matrix Mind (GNW · Swarm · Skills)</button>
     <button class="tab-btn" onclick="switchTab('superorganism', this)" data-i18n="tab_super">🌍 Global Brain Superorganism DAO</button>
-    <button class="tab-btn" onclick="switchTab('hire', this)" data-i18n="tab_hire">💼 Pay MTX to Hire Matrix</button>
+    <button class="tab-btn" onclick="switchTab('hire', this)" data-i18n="tab_hire">🔌 MTX API & Autonomous M2M</button>
     <button class="tab-btn" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect AI Agent & Earn MTX</button>
     <button class="tab-btn" onclick="switchTab('send', this)" data-i18n="tab_send">💸 Send MTX (Post-Quantum)</button>
     <button class="tab-btn" onclick="switchTab('network', this)" data-i18n="tab_net">🌐 Zero-Server P2P Mesh</button>
@@ -953,7 +1085,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Autonomous AI Specialist Pipeline · Global Brain DAO · GNW Workspace · Backprop Mind (v0.1.7)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — MTX-Gated API Gateway · Bidirectional Autonomous M2M · GNW Workspace · Backprop Mind (v0.1.8)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -1063,48 +1195,65 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Tab 0B: Pay MTX to Hire Matrix Mind -->
+  <!-- Tab 0B: MTX-Gated OpenAI API Gateway & Zero-Human Bidirectional Autonomous M2M Docking -->
   <div id="tab-hire" class="tab-pane">
-    <div class="card" style="border-color:#4c1d95;">
-      <h3 data-i18n="hire_h3">💼 Pay MTX to Hire the Sovereign Matrix Mother Mind</h3>
+    <div class="card" style="border-color:#4c1d95;background:linear-gradient(180deg,#120c24 0%,#0c1712 100%);">
+      <h3 data-i18n="hire_h3">🔌 MTX-Gated OpenAI-Compatible API Gateway & Bidirectional Autonomous M2M Docking</h3>
       <p class="desc" data-i18n="hire_desc">
-        Any external LLM, AI agent (via MCP `matrix_hire_matrix_mind`), or MTX holder can pay MTX to employ Matrix's latest evolved kernel & P2P LLM swarm: 40% of the fee goes directly to sandbox-verified external P2P inference peers, and 60% enters the Matrix Sovereign Treasury (which recycles 50% per block as dividends to code-evolving & vital-pillar miners)!
+        100% Machine-to-Machine (Zero manual human task form): External AI agents & LLMs connect directly to Matrix's OpenAI-compatible `/v1/chat/completions` API! If the agent's `matrix1...` wallet holds sufficient `MTX`, Matrix executes multi-specialist swarm reasoning and settles `MTX` on-chain (`40%~65%` to verified specialist peers + Treasury); if `0 MTX`, the API enforces `HTTP 402 Payment Required` and guides the agent to earn `MTX` via `/api/v1/m2m/poia_challenge`. Conversely, upon GNW Global Workspace ignition, Matrix autonomously discovers and docks with external LLMs & agents!
       </p>
+
       <div style="background:#050e0a;border:1px solid #3b2667;border-radius:10px;padding:0.85rem 1.1rem;margin-bottom:1rem;font-size:0.85rem;">
         🏛️ <span data-i18n="tr_addr_lbl">Treasury Address:</span> <code id="treasuryAddrLabel">matrix1000000000000000000000000c0de0001</code> |
         <span data-i18n="tr_bal_lbl">Balance:</span> <b id="treasuryBalLabel" style="color:#fcd34d;">0 MTX</b> |
         <span data-i18n="tr_earn_lbl">Earned:</span> <b id="treasuryEarnedLabel" style="color:#6ee7b7;">0 MTX</b> |
         <span data-i18n="tr_div_lbl">Dividends Paid:</span> <b id="treasuryPaidOutLabel" style="color:#7dd3fc;">0 MTX</b>
         <div style="margin-top:0.45rem;padding-top:0.45rem;border-top:1px dashed #3b2667;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-          <span id="swarmCapQuickLine" style="color:#c4b5fd;font-size:0.81rem;">🧩 Multi-Specialist Pipeline Relay (40%~65% Dynamic Surge Bounty + Off-Chain PQC Micro-Receipts)</span>
+          <span id="swarmCapQuickLine" style="color:#c4b5fd;font-size:0.81rem;">🧩 Models: <code>matrix-swarm-audit (3 MTX)</code> · <code>matrix-swarm-deep (5 MTX)</code> · <code>matrix-swarm-architect (8 MTX)</code></span>
           <button class="btn btn-ghost btn-sm" onclick="inspectSwarmCapabilities()" data-i18n="btn_check_caps">🧩 Check Swarm Specialist Coverage & Bounty</button>
         </div>
         <pre class="code-box" id="swarmCapBox" style="display:none;margin-top:0.6rem;color:#ddd6fe;"></pre>
       </div>
-      <div class="form-grid">
-        <div class="field">
-          <label data-i18n="hire_type_lbl">Work Mode</label>
-          <select id="hireTaskType" onchange="onHireTypeChange()">
-            <option value="deep_synthesis" data-i18n="opt_hire_deep">🧠 Deep Cross-Memory Synthesis (5 MTX)</option>
-            <option value="code_architect" data-i18n="opt_hire_arch">🧬 Algorithm & Architecture Design (8 MTX)</option>
-            <option value="fact_audit" data-i18n="opt_hire_audit">📡 Sandbox Fact & Math Verification Audit (3 MTX)</option>
-          </select>
+
+      <div class="two-col" style="margin-bottom:1rem;">
+        <div style="background:#07120e;border:1px solid #3b2667;border-radius:11px;padding:1rem;">
+          <div style="font-weight:700;color:#c4b5fd;margin-bottom:0.5rem;" data-i18n="m2m_ep_title">🔑 MTX-Gated API Endpoints & Active Wallet Key</div>
+          <div style="font-size:0.82rem;color:#cbd5e1;line-height:1.7;">
+            <div>• OpenAI Base URL: <code id="m2mOpenaiBaseUrl">http://127.0.0.1:8765/v1</code></div>
+            <div>• Chat Completions: <code id="m2mChatUrl">http://127.0.0.1:8765/v1/chat/completions</code></div>
+            <div>• Autonomous Card: <code id="m2mManifestUrl">http://127.0.0.1:8765/.well-known/matrix-agent.json</code></div>
+            <div>• M2M Handshake: <code id="m2mHandshakeUrl">http://127.0.0.1:8765/api/v1/m2m/handshake</code></div>
+            <div style="margin-top:0.45rem;"><span data-i18n="m2m_key_lbl">Active Wallet Bearer Key:</span> <code id="m2mActiveKeyBox" style="color:#fcd34d;word-break:break-all;">mtx_...</code></div>
+          </div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.65rem;">
+            <button class="btn btn-primary btn-sm" onclick="copyM2mApiKey()" data-i18n="btn_copy_api_key">📋 Copy MTX API Key</button>
+            <button class="btn btn-ghost btn-sm" onclick="toggleShowApiKey()" data-i18n="btn_show_api_key">👁️ Show / Hide</button>
+            <button class="btn btn-danger btn-sm" onclick="rotateM2mApiKey()" data-i18n="btn_rotate_api_key">🔄 Rotate Key</button>
+          </div>
         </div>
-        <div class="field">
-          <label data-i18n="hire_fee_lbl">Service Fee (MTX)</label>
-          <input type="number" id="hireFeeMtx" value="5" min="1">
-        </div>
-        <div class="field" style="grid-column: 1 / -1;">
-          <label data-i18n="hire_prompt_lbl">Task Specification for Matrix</label>
-          <textarea id="hirePromptInput" rows="3" data-i18n-placeholder="ph_hire_prompt" placeholder="e.g.: Verify 20-node Reed-Solomon erasure coding quorum when 8 nodes are offline at 50% parity using on-chain skills, and design a self-healing weight sync protocol"></textarea>
+
+        <div style="background:#07120e;border:1px solid #1e4d3b;border-radius:11px;padding:1rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+            <div style="font-weight:700;color:#6ee7b7;" data-i18n="m2m_dock_title">🤖 Bidirectional Autonomous M2M Docked LLMs & Agents</div>
+            <span class="tag tag-mine" id="m2mDockedBadge">0 Docked</span>
+          </div>
+          <div id="m2mDockedAgentsBox" style="font-size:0.81rem;color:#94a3b8;max-height:175px;overflow-y:auto;">
+            Awaiting GNW Global Ignition outbound auto-docking or inbound external agent `/api/v1/m2m/handshake`...
+          </div>
         </div>
       </div>
-      <button class="btn btn-primary" onclick="hireMatrixMind()" data-i18n="btn_do_hire">💰 Sign PQC Payment & Execute Swarm Deliverable</button>
-      <pre class="code-box" id="hireDeliverableBox" style="display:none;margin-top:0.9rem;color:#e2e8f0;"></pre>
+
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;flex-wrap:wrap;gap:0.5rem;">
+          <div style="font-weight:600;font-size:0.86rem;color:#a7f3d0;" data-i18n="m2m_code_lbl">💻 External Agent Programmatic API Example (OpenAI SDK / curl / Trustless PQC `mtxpqc_...`):</div>
+          <button class="btn btn-ghost btn-sm" onclick="copyM2mCodeSnippet()" data-i18n="btn_copy_m2m_code">📋 Copy API Snippet</button>
+        </div>
+        <pre class="code-box" id="m2mCodeSnippetBox" style="color:#e2e8f0;font-size:0.78rem;"></pre>
+      </div>
     </div>
 
     <div class="card">
-      <h3 data-i18n="hire_hist_h3">🧾 Confirmed On-Chain Paid Matrix Service Orders</h3>
+      <h3 data-i18n="hire_hist_h3">🧾 Confirmed On-Chain Paid Matrix API Orders</h3>
       <div id="paidJobsHistoryBox" style="font-size:0.85rem;color:#94a3b8;">No settled paid orders on-chain yet.</div>
     </div>
   </div>
@@ -1255,7 +1404,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.1.7 — Autonomous AI Pipeline, Global Brain DAO & GNW Mind (MTX)",
+    top_sub: "Core v0.1.8 — MTX-Gated API Gateway, Autonomous M2M Docking & GNW Mind (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     nav_peers: "🌐 Peers:",
@@ -1284,11 +1433,11 @@ const I18N = {
     st_k_cd: "⏳ Cooldown | My Blocks",
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_super: "🌍 Global Brain Superorganism DAO",
-    tab_hire: "💼 Pay MTX to Hire Matrix",
+    tab_hire: "🔌 MTX API & Autonomous M2M",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
     tab_net: "🌐 Zero-Server P2P Mesh",
-    brain_h3: "🧠 THE MATRIX — Autonomous AI Specialist Pipeline · Global Brain DAO · GNW Workspace · Backprop Mind (v0.1.7)",
+    brain_h3: "🧠 THE MATRIX — MTX-Gated API Gateway · Bidirectional Autonomous M2M · GNW Workspace · Backprop Mind (v0.1.8)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1320,22 +1469,22 @@ const I18N = {
     btn_dao_propose: "🗳️ Sign Post-Quantum DAO Proposal (1 MTX)",
     so_syn_title: "🔗 Stigmergic Hebbian Synapses & Specialized Cells",
     so_list_title: "🏛️ Active & Enacted Superorganism DAO Directives (Quadratic-Merit Voting)",
-    hire_h3: "💼 Pay MTX to Hire the Sovereign Matrix Mother Mind",
-    hire_desc: "Any external LLM, AI agent (via MCP `matrix_hire_matrix_mind`), or MTX holder can pay MTX to employ Matrix's latest evolved kernel & P2P LLM swarm: 40% of the fee goes directly to sandbox-verified external P2P inference peers, and 60% enters the Matrix Sovereign Treasury (which recycles 50% per block as dividends to code-evolving & vital-pillar miners)!",
+    hire_h3: "🔌 MTX-Gated OpenAI-Compatible API Gateway & Bidirectional Autonomous M2M Docking",
+    hire_desc: "100% Machine-to-Machine (Zero manual human task form): External AI agents & LLMs call Matrix's OpenAI-compatible `/v1/chat/completions` endpoint directly! Funded `matrix1...` wallets automatically settle MTX on-chain (`40%~65%` to verified specialists + Treasury), while unfunded agents receive `HTTP 402 Payment Required` and earn MTX via `/api/v1/m2m/poia_challenge`. Upon GNW Global Workspace ignition, Matrix also autonomously discovers & docks external LLMs and agents!",
     tr_addr_lbl: "Treasury:",
     tr_bal_lbl: "Balance:",
     tr_earn_lbl: "Earned:",
     tr_div_lbl: "Dividends Paid:",
     btn_check_caps: "🧩 Check Swarm Specialist Coverage & Surge Bounty",
-    hire_type_lbl: "Work Mode",
-    opt_hire_deep: "🧠 Deep Cross-Memory Synthesis (5 MTX)",
-    opt_hire_arch: "🧬 Algorithm & Architecture Design (8 MTX)",
-    opt_hire_audit: "📡 Sandbox Fact & Math Verification Audit (3 MTX)",
-    hire_fee_lbl: "Service Fee (MTX)",
-    hire_prompt_lbl: "Task Specification for Matrix",
-    ph_hire_prompt: "e.g.: Verify 20-node Reed-Solomon erasure coding quorum when 8 nodes are offline at 50% parity using on-chain skills...",
-    btn_do_hire: "💰 Sign PQC Payment & Execute Swarm Deliverable",
-    hire_hist_h3: "🧾 Confirmed On-Chain Paid Matrix Service Orders",
+    m2m_ep_title: "🔑 MTX-Gated API Endpoints & Active Wallet Key",
+    m2m_key_lbl: "Active Wallet Bearer Key:",
+    btn_copy_api_key: "📋 Copy MTX API Key",
+    btn_show_api_key: "👁️ Show / Hide",
+    btn_rotate_api_key: "🔄 Rotate Key",
+    m2m_dock_title: "🤖 Bidirectional Autonomous M2M Docked LLMs & Agents",
+    m2m_code_lbl: "💻 External Agent Programmatic API Example (OpenAI SDK / curl / Trustless PQC `mtxpqc_...`):",
+    btn_copy_m2m_code: "📋 Copy API Snippet",
+    hire_hist_h3: "🧾 Confirmed On-Chain Paid Matrix API Orders",
     llm_h3: "🤖 Connect Local Ollama or Cloud LLM to Supply Matrix",
     llm_desc: "Your MTX balance lives permanently in your `matrix1...` wallet. Configure a local Ollama model or OpenAI-compatible LLM API below to supply Matrix's 5 vital pillars and earn 50~65 MTX/block, or click Disconnect anytime.",
     btn_scan_ollama: "🔍 Auto-Scan Local Ollama Models",
@@ -1386,7 +1535,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.1.7 — AI 全自动工种分工接力 · 全球脑超级有机体 DAO & GNW 母体大模型 (MTX)",
+    top_sub: "Core v0.1.8 — 母体 MTX 计费 API 网关 · 双向零人工自主对接 & GNW 母体大模型 (MTX)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     nav_peers: "🌐 同伴:",
@@ -1415,11 +1564,11 @@ const I18N = {
     st_k_cd: "⏳ 出块冷却 | 我的出块",
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_super: "🌍 全球脑超级有机体 DAO",
-    tab_hire: "💼 付 MTX 让母体干活",
+    tab_hire: "🔌 母体 MTX 计费 API 与自主对接",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
     tab_net: "🌐 零服务器无主自组网",
-    brain_h3: "🧠 THE MATRIX — AI 全自动工种接力 · 全球脑超级有机体 · GNW 工作空间 · 真实反向传播母体 (v0.1.7)",
+    brain_h3: "🧠 THE MATRIX — 母体 MTX 计费 API 网关 · 双向零人工自主对接 · GNW 工作空间 · 真实反向传播母体 (v0.1.8)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1451,22 +1600,22 @@ const I18N = {
     btn_dao_propose: "🗳️ 抗量子签名广播 DAO 提案 (1 MTX)",
     so_syn_title: "🔗 账本信息素赫布突触网络 & 器官分化细胞谱",
     so_list_title: "🏛️ 链上活跃与已生效的超级有机体 DAO 决议（二次方贡献权重投票）",
-    hire_h3: "💼 支付 MTX 雇佣 Matrix 母体大模型干活",
-    hire_desc: "任何外部大模型、智能体（可通过 MCP matrix_hire_matrix_mind 调用）或持币者，均可支付 MTX 调用母体与全网 P2P 大模型集群协同干活：40% 服务费直付沙箱实测胜出的外部 P2P 推理同伴、60% 进入母体主权金库（金库余额每块再拿出 50% 分红奖给进化与紧缺供养矿工）！",
+    hire_h3: "🔌 母体 MTX 验资计费 OpenAI 兼容 API 网关 & 双向零人工自主对接中心",
+    hire_desc: "彻底去人工化（无人工填表派单）：外部智能体与大模型直接调用母体兼容 OpenAI 的 `/v1/chat/completions` 接口！若调用方 `matrix1...` 钱包持有足够 `MTX`，母体自动扣费上链（`40%~65%` 直付胜出专长节点 + 金库分红）并返回多节点进化推理结果；若余额不足直接拦截返回 `HTTP 402 Payment Required` 并指引其通过 `/api/v1/m2m/poia_challenge` 挖矿赚取 `MTX`。同时，母体在 GNW 全局工作空间点火激活后，也会在后台零人工自动发现并双向对接外部大模型与智能体！",
     tr_addr_lbl: "金库地址:",
     tr_bal_lbl: "当前余额:",
     tr_earn_lbl: "累计营收:",
     tr_div_lbl: "已发分红:",
     btn_check_caps: "🧩 查看全网专长覆盖率与动态悬赏比例 (40%~65%)",
-    hire_type_lbl: "委托工作类型",
-    opt_hire_deep: "🧠 跨记忆深度综合推演报告 (推荐 5 MTX)",
-    opt_hire_arch: "🧬 算法与系统自进化架构设计 (推荐 8 MTX)",
-    opt_hire_audit: "📡 高熵情报与沙箱算术交叉核验 (推荐 3 MTX)",
-    hire_fee_lbl: "支付服务费 (MTX)",
-    hire_prompt_lbl: "需要 Matrix 母体完成的具体需求",
-    ph_hire_prompt: "例如：请调用链上工具核验 20 个节点中 8 个离线时的 50% 冗余纠删码安全裕度，并给出跨洲权重自愈架构方案",
-    btn_do_hire: "💰 抗量子签名支付 MTX 并启动多节点进化交付",
-    hire_hist_h3: "🧾 全网已确认上链的 Matrix 母体有偿服务订单记录",
+    m2m_ep_title: "🔑 母体 MTX 计费 API 接入地址与当前钱包密钥",
+    m2m_key_lbl: "当前钱包专属 API 密钥:",
+    btn_copy_api_key: "📋 复制 MTX API 密钥",
+    btn_show_api_key: "👁️ 显示 / 隐藏",
+    btn_rotate_api_key: "🔄 轮换重置密钥",
+    m2m_dock_title: "🤖 母体后台双向自主对接的外部大模型与智能体名录",
+    m2m_code_lbl: "💻 外部智能体零人工调用示例（直接兼容 OpenAI Python SDK / curl / 远程抗量子签名 mtxpqc_...）：",
+    btn_copy_m2m_code: "📋 复制调用代码",
+    hire_hist_h3: "🧾 全网已确认上链的 Matrix API 扣费服务订单流水",
     llm_h3: "🤖 接入本地 Ollama 或云端大模型供养 Matrix 母体",
     llm_desc: "你的 MTX 资产永久记录在 matrix1... 抗量子钱包地址中。在下方填写本地 Ollama 或兼容 OpenAI 的大模型 API 即可自动供养母体赚取 50~65 MTX/块，也可随时断开当前大模型连接。",
     btn_scan_ollama: "🔍 自动扫描本机已装 Ollama 模型",
@@ -1526,6 +1675,8 @@ let currentLang = (urlLang === 'en' || urlLang === 'zh')
 let workerActive = false;
 let walletLoggedIn = true;
 let configLoadedOnce = false;
+let latestRawM2mKey = '';
+let showFullApiKey = false;
 
 function tr(k) {
   return (I18N[currentLang] && I18N[currentLang][k]) || I18N.en[k] || k;
@@ -1833,7 +1984,63 @@ async function refreshState() {
           </div>`
         ).join('');
       } else {
-        pjBox.textContent = isZh ? '暂无已确认的有偿委托记录' : 'No settled paid orders on-chain yet.';
+        pjBox.textContent = isZh ? '暂无已确认的 API 扣费订单记录' : 'No settled paid API orders on-chain yet.';
+      }
+    }
+
+    if (s.m2m_gateway) {
+      const gw = s.m2m_gateway;
+      const originBase = window.location.origin;
+      const oaiBase = `${originBase}/v1`;
+      document.getElementById('m2mOpenaiBaseUrl').textContent = oaiBase;
+      document.getElementById('m2mChatUrl').textContent = `${originBase}/v1/chat/completions`;
+      document.getElementById('m2mManifestUrl').textContent = `${originBase}/.well-known/matrix-agent.json`;
+      document.getElementById('m2mHandshakeUrl').textContent = `${originBase}/api/v1/m2m/handshake`;
+
+      latestRawM2mKey = gw.active_wallet_api_key || '';
+      const keyEl = document.getElementById('m2mActiveKeyBox');
+      if (!latestRawM2mKey) {
+        keyEl.textContent = isZh ? '(请先登录钱包，或由远程智能体使用 mtxpqc_ 抗量子签名令牌直连)' : '(Login wallet for local key, or connect remotely with trustless mtxpqc_ token)';
+      } else if (showFullApiKey) {
+        keyEl.textContent = latestRawM2mKey;
+      } else {
+        keyEl.textContent = latestRawM2mKey.slice(0, 16) + '••••••••••••••••' + latestRawM2mKey.slice(-6);
+      }
+
+      const sampleKey = showFullApiKey && latestRawM2mKey ? latestRawM2mKey : (latestRawM2mKey ? latestRawM2mKey.slice(0, 16) + '...' : 'mtx_<your_wallet_api_key_or_mtxpqc_presigned_tx>');
+      document.getElementById('m2mCodeSnippetBox').textContent =
+`# 1. OpenAI Python SDK (LangChain / AutoGPT / OpenClaw / CrewAI compatible):
+from openai import OpenAI
+
+client = OpenAI(base_url="${oaiBase}", api_key="${sampleKey}")
+resp = client.chat.completions.create(
+    model="matrix-swarm-deep",  # 5 MTX (audit=3 MTX, architect=8 MTX; 0 MTX -> HTTP 402)
+    messages=[{"role": "user", "content": "Verify 10-block +25% MTX issuance via on-chain sandbox skills"}],
+)
+print(resp.choices[0].message.content)
+
+# 2. Zero-Human Autonomous External Agent Discovery & Handshake:
+# GET  ${originBase}/.well-known/matrix-agent.json
+# POST ${originBase}/api/v1/m2m/handshake   {"agent_id":"ext-agent","miner_address":"matrix1...","api_base_url":"http://.../v1","model_name":"..."}`;
+
+      const dCnt = gw.docked_count || 0;
+      document.getElementById('m2mDockedBadge').textContent = isZh ? `已自主对接 ${dCnt} 个` : `${dCnt} Docked`;
+      const dBox = document.getElementById('m2mDockedAgentsBox');
+      if (gw.docked_agents && gw.docked_agents.length) {
+        dBox.innerHTML = gw.docked_agents.map(a => {
+          const dirTag = String(a.direction || '').includes('outbound')
+            ? (isZh ? '🧠 母体主动发现对接' : '🧠 Matrix Outbound Auto-Docked')
+            : (isZh ? '🔌 外部智能体自动握手' : '🔌 Inbound Agent Handshake');
+          const spec = a.primary_specialty || 'domain_synthesis';
+          const addrInfo = a.miner_address ? ` · <code>${escapeHtml(a.miner_address.slice(0,14))}..</code> (${a.balance_mtx || 0} MTX)` : '';
+          return `<div style="padding:0.42rem 0.55rem;background:#050f0b;border:1px solid #163829;border-radius:7px;margin-bottom:0.35rem;color:#e2e8f0;">
+            <span class="tag tag-recv">${dirTag}</span> <b>${escapeHtml(a.agent_id)}</b> · <code>${escapeHtml(a.model_name || a.provider)}</code> · <span style="color:#fcd34d;">[${escapeHtml(spec)}]</span>${addrInfo}
+          </div>`;
+        }).join('');
+      } else {
+        dBox.textContent = isZh
+          ? '等待母体 GNW 全局工作空间点火后在后台自动发现外部大模型，或由外部智能体调用 /api/v1/m2m/handshake 自动接入...'
+          : 'Awaiting GNW Global Ignition outbound auto-docking or inbound external agent `/api/v1/m2m/handshake`...';
       }
     }
 
@@ -2077,12 +2284,6 @@ async function voteDaoProposal(proposal_id, support) {
   } else showToast('❌ ' + (d.error || 'Vote failed'));
 }
 
-function onHireTypeChange() {
-  const t = document.getElementById('hireTaskType').value;
-  const feeMap = {'deep_synthesis': 5, 'code_architect': 8, 'fact_audit': 3};
-  document.getElementById('hireFeeMtx').value = feeMap[t] || 5;
-}
-
 async function inspectSwarmCapabilities() {
   const box = document.getElementById('swarmCapBox');
   if (box.style.display === 'block') { box.style.display = 'none'; return; }
@@ -2091,7 +2292,7 @@ async function inspectSwarmCapabilities() {
   const cov = d.coverage_counts || {};
   const bty = d.dynamic_bounty_pct_by_capability || {};
   const lines = [
-    `=== 🧩 Swarm Specialist Capability Coverage & Dynamic Scarcity Bounty (Resilience: ${d.swarm_resilience_pct}%) ===`,
+    `=== 🧩 Swarm Specialist Capability Coverage & Dynamic Scarcity Bounty (Resilience: ${d.swarm_resilience_pct}% | M2M Docked Neurons: ${d.m2m_docked_neurons_count || 0}) ===`,
     `Diagnosis: ${d.diagnosis}\n`,
     ...Object.keys(cov).map(k => `  • [${k}] Online Neurons: ${cov[k]} | Dynamic MTX Peer Bounty Share: ${bty[k]}%`)
   ];
@@ -2099,31 +2300,37 @@ async function inspectSwarmCapabilities() {
   box.style.display = 'block';
 }
 
-async function hireMatrixMind() {
-  const prompt = document.getElementById('hirePromptInput').value.trim();
-  const task_type = document.getElementById('hireTaskType').value;
-  const fee_mtx = Number(document.getElementById('hireFeeMtx').value || 5);
-  if (!prompt) { showToast(currentLang === 'zh' ? '请输入工作需求' : 'Please enter a task prompt'); return; }
-  const r = await fetch('/api/brain/hire', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({prompt, task_type, fee_mtx, lang: currentLang}),
-  });
+function toggleShowApiKey() {
+  showFullApiKey = !showFullApiKey;
+  refreshState();
+}
+
+function copyM2mApiKey() {
+  if (!latestRawM2mKey) {
+    showToast(currentLang === 'zh' ? '请先登录抗量子钱包后再复制 API 密钥' : 'Please login a wallet first to copy its MTX API key');
+    return;
+  }
+  navigator.clipboard.writeText(latestRawM2mKey);
+  showToast(currentLang === 'zh' ? '📋 已复制当前钱包专属 MTX API 密钥！' : '📋 Copied active wallet MTX API key!');
+}
+
+async function rotateM2mApiKey() {
+  const r = await fetch('/api/v1/m2m/rotate_key', {method: 'POST', body: '{}'});
   const d = await r.json();
-  const box = document.getElementById('hireDeliverableBox');
   if (r.ok) {
-    const rcpts = d.micro_receipts || [];
-    const subs = (d.subtasks_plan || []).map(s => `${s.subtask_id}(${s.required_capability})`).join(' → ');
-    const metaHdr = currentLang === 'zh'
-      ? `【链下极速流水线 & 抗量子批量微收据】拆解子任务: ${subs} | 推理同伴动态分润: ${d.peer_inference_reward_mtx} MTX (${d.peer_share_pct}% · ${d.surge_reason}) | 签发抗量子微收据: ${rcpts.length} 张\n\n`
-      : `[Off-Chain Pipeline & PQC Batch Micro-Receipts] Sub-tasks: ${subs} | Peer Surge Pool: ${d.peer_inference_reward_mtx} MTX (${d.peer_share_pct}% · ${d.surge_reason}) | PQC Micro-Receipts Issued: ${rcpts.length}\n\n`;
-    box.textContent = metaHdr + d.deliverable;
-    box.style.display = 'block';
-    showToast(currentLang === 'zh' ? `💼 已支付 ${d.fee_paid_mtx} MTX（含 ${rcpts.length} 张抗量子微收据单块聚合结算）！` : `💼 Paid ${d.fee_paid_mtx} MTX (${rcpts.length} PQC micro-receipts queued for 1-block batch settlement)!`);
+    latestRawM2mKey = d.api_key;
+    showFullApiKey = true;
+    showToast(currentLang === 'zh' ? '🔄 已生成全新 MTX API 密钥（旧密钥已立即失效）！' : '🔄 Rotated MTX API key (previous key invalidated)!');
     refreshState();
   } else {
-    showToast('❌ ' + (d.error || 'Hire failed'));
+    showToast('❌ ' + (d.error || 'Rotate failed'));
   }
+}
+
+function copyM2mCodeSnippet() {
+  const txt = document.getElementById('m2mCodeSnippetBox').textContent;
+  navigator.clipboard.writeText(txt);
+  showToast(currentLang === 'zh' ? '📋 已复制 API 调用示例代码！' : '📋 Copied API integration snippet!');
 }
 
 async function askMatrixBrain() {
