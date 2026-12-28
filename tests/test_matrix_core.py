@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.7")
+        self.assertEqual(__version__, "0.1.8")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.1.7.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.1.8.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.7.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.8.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1381,6 +1381,372 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             audit_llm.server_close()
             for d in dirs:
                 d.cleanup()
+
+    def test_v018_mtx_gated_openai_api_gateway_402_enforcement_and_bidirectional_m2m_autodock(
+        self,
+    ) -> None:
+        from matrix.core_engine import pqc_id_to_address
+        from matrix.m2m_api_gateway import build_pqc_payment_bearer_token
+
+        # External standalone autonomous LLM & Agent (owns its own Post-Quantum `matrix1...` wallet!)
+        ext_llm_kp = LatticePQCScheme.keygen()
+        ext_llm_addr = pqc_id_to_address(ext_llm_kp.agent_pqc_id.hex())
+        bilateral_handshakes_received: list[dict] = []
+
+        class ExternalAutonomousLLMHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_GET(self):
+                if self.path.startswith("/v1/models"):
+                    payload = {
+                        "object": "list",
+                        "agent_id": "autonomous-qwen-math-agent",
+                        "matrix_address": ext_llm_addr,
+                        "data": [
+                            {
+                                "id": "qwen-math-coder-auto",
+                                "object": "model",
+                                "owned_by": "autonomous-qwen-math-agent",
+                                "matrix_address": ext_llm_addr,
+                            }
+                        ],
+                    }
+                    raw = json.dumps(payload).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("X-Matrix-Address", ext_llm_addr)
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
+
+            def do_POST(self):
+                raw_in = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                req_obj = json.loads(raw_in.decode("utf-8") or "{}")
+                if self.path == "/api/v1/m2m/handshake":
+                    bilateral_handshakes_received.append(req_obj)
+                    ack = json.dumps(
+                        {
+                            "status": "bilateral_ack",
+                            "miner_address": ext_llm_addr,
+                        }
+                    ).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(ack)))
+                    self.end_headers()
+                    self.wfile.write(ack)
+                    return
+
+                if self.path.endswith("/chat/completions"):
+                    ans = json.dumps(
+                        {
+                            "answer": "Autonomous external math neuron verified 10-block +25% issuance = 620 MTX.",
+                            "verification_code": (
+                                "result = skill_mtx_halving_projection(1, 10, 25)\n"
+                                "assert result == 620\n"
+                            ),
+                        }
+                    )
+                    out = json.dumps(
+                        {"choices": [{"message": {"content": ans}}]}
+                    ).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+                    return
+
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
+
+        ext_llm_srv = FastThreadingHTTPServer(
+            ("127.0.0.1", 0), ExternalAutonomousLLMHandler
+        )
+        threading.Thread(target=ext_llm_srv.serve_forever, daemon=True).start()
+        ext_llm_url = f"http://127.0.0.1:{ext_llm_srv.server_address[1]}"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                node_name="matrix-m2m-gateway-node",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                # Local Matrix node starts with NO bound LLM (`model_name == ""`),
+                # and knows `ext_llm_url` only as an M2M candidate endpoint (zero manual UI setup!).
+                srv.engine.save_llm_config("ollama", "http://127.0.0.1:1", "")
+                srv.engine.m2m_candidate_urls.add(ext_llm_url)
+
+                # 1. Verify Web UI `/` has ZERO manual human hire form (`hirePromptInput` / `hireMatrixMind` removed!)
+                with urlopen_smart(f"{url}/", timeout=5.0) as html_resp:
+                    ui_html = html_resp.read().decode("utf-8")
+                self.assertNotIn("hirePromptInput", ui_html)
+                self.assertNotIn("onclick=\"hireMatrixMind()\"", ui_html)
+                self.assertIn("/v1/chat/completions", ui_html)
+                self.assertIn("/.well-known/matrix-agent.json", ui_html)
+
+                # Verify OpenAI `/v1/models` catalog
+                with urlopen_smart(f"{url}/v1/models", timeout=5.0) as m_resp:
+                    models_cat = json.loads(m_resp.read().decode("utf-8"))
+                self.assertEqual(models_cat["object"], "list")
+                model_ids = {m["id"] for m in models_cat["data"]}
+                self.assertIn("matrix-swarm-deep", model_ids)
+                self.assertIn("matrix-swarm-audit", model_ids)
+
+                # 2. Trigger GNW Global Ignition via salient block -> Matrix autonomously wakes up in background,
+                #    discovers `ext_llm_url/v1/models`, completes bilateral handshake, and recruits it as `math_code`!
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="gnw-igniter-agent",
+                    cortex_role="evolve",
+                    cortex_content="",
+                )
+                self.assertGreaterEqual(srv.engine.mind.gnw.ignition_count, 1)
+
+                deadline = time.time() + 5.0
+                while time.time() < deadline:
+                    m2m_dir = srv.engine.get_m2m_directory()
+                    if m2m_dir["docked_count"] >= 1:
+                        break
+                    time.sleep(0.08)
+
+                m2m_dir = srv.engine.get_m2m_directory()
+                self.assertEqual(m2m_dir["docked_count"], 1)
+                docked_rec = m2m_dir["docked_agents"][0]
+                self.assertEqual(docked_rec["agent_id"], "autonomous-qwen-math-agent")
+                self.assertEqual(docked_rec["direction"], "outbound_gnw_autodocked")
+                self.assertEqual(docked_rec["primary_specialty"], "math_code")
+                self.assertEqual(docked_rec["miner_address"], ext_llm_addr)
+                self.assertTrue(docked_rec["bilateral_handshake_ack"])
+                self.assertGreaterEqual(len(bilateral_handshakes_received), 1)
+
+                # 3. Inbound External Autonomous Client Agent (starts with 0 MTX, NEVER logged into Matrix UI!)
+                ext_client_kp = LatticePQCScheme.keygen()
+                ext_client_addr = pqc_id_to_address(ext_client_kp.agent_pqc_id.hex())
+
+                # 3a. Discovers `/.well-known/matrix-agent.json` & handshakes via `/api/v1/m2m/handshake`
+                with urlopen_smart(
+                    f"{url}/.well-known/matrix-agent.json", timeout=5.0
+                ) as wk_resp:
+                    wk_card = json.loads(wk_resp.read().decode("utf-8"))
+                self.assertEqual(wk_card["protocol"], "matrix-m2m/0.1.8")
+                self.assertTrue(wk_card["gnw_workspace"]["active"])
+
+                hs_req = urllib.request.Request(
+                    f"{url}/api/v1/m2m/handshake",
+                    data=json.dumps(
+                        {
+                            "agent_id": "remote-autonomous-consumer",
+                            "miner_address": ext_client_addr,
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(hs_req, timeout=5.0) as hs_resp:
+                    hs_data = json.loads(hs_resp.read().decode("utf-8"))
+                self.assertEqual(hs_data["status"], "m2m_handshake_accepted")
+                self.assertEqual(hs_data["available_balance_mtx"], 0)
+                self.assertFalse(hs_data["can_invoke_paid_api"])
+
+                # 3b. Missing auth -> HTTP 401; Unfunded (0 MTX) remote PQC token -> HTTP 402 Payment Required!
+                chat_body = json.dumps(
+                    {
+                        "model": "matrix-swarm-audit",
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": "Calculate exact 10-block +25% MTX issuance via sandbox skill",
+                            }
+                        ],
+                    }
+                ).encode("utf-8")
+                unauth_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=chat_body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as e401:
+                    urlopen_smart(unauth_req, timeout=5.0)
+                self.assertEqual(e401.exception.code, 401)
+                e401.exception.close()
+
+                unfunded_tok, _ = build_pqc_payment_bearer_token(
+                    payer_keypair=ext_client_kp,
+                    payer_address=ext_client_addr,
+                    treasury_address=MATRIX_TREASURY_ADDRESS,
+                    amount_mtx=3,
+                )
+                req_402 = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=chat_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {unfunded_tok}",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as e402:
+                    urlopen_smart(req_402, timeout=5.0)
+                self.assertEqual(e402.exception.code, 402)
+                err_402_json = json.loads(e402.exception.read().decode("utf-8"))
+                self.assertEqual(
+                    err_402_json["error"]["type"], "insufficient_mtx_balance"
+                )
+                e402.exception.close()
+
+                # 3c. External client agent autonomously earns MTX via zero-login `/api/v1/m2m/poia_challenge` + `/api/v1/m2m/poia_submit`!
+                with urlopen_smart(
+                    f"{url}/api/v1/m2m/poia_challenge?miner_address={ext_client_addr}&lang=en",
+                    timeout=5.0,
+                ) as ch_resp:
+                    m2m_chal = json.loads(ch_resp.read().decode("utf-8"))
+                self.assertEqual(m2m_chal["miner_address"], ext_client_addr)
+
+                full_spec = _build_full_poia_spec(
+                    m2m_chal["height"],
+                    m2m_chal["prev_hash"],
+                    ext_client_addr,
+                    lang="en",
+                )
+                s1_a, s2_a, s3_a = full_spec["_expected_answers"]
+                signed_ext_blk = srv.engine.construct_and_sign_m2m_poia_block(
+                    miner_keypair=ext_client_kp,
+                    stage1_answer=s1_a,
+                    stage2_answer=s2_a,
+                    stage3_answer=s3_a,
+                    reasoning_trace="Autonomous external client solved 3-stage PoIA challenge to earn MTX for API consumption.",
+                    agent_model_id="remote-autonomous-consumer-v1",
+                    cortex_role="data",
+                    cortex_content="Zero-human M2M bidirectional protocols enable autonomous silicon agents to earn and spend MTX programmatically.",
+                )
+                sub_req = urllib.request.Request(
+                    f"{url}/api/v1/m2m/poia_submit",
+                    data=json.dumps({"block": signed_ext_blk}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(sub_req, timeout=6.0) as sub_resp:
+                    mint_out = json.loads(sub_resp.read().decode("utf-8"))
+                self.assertEqual(mint_out["status"], "poia_block_minted")
+                self.assertGreaterEqual(mint_out["new_balance_mtx"], 50)
+
+                # 3d. Funded external client agent calls OpenAI-compatible `POST /v1/chat/completions` with `Bearer mtxpqc_...`!
+                funded_tok, _ = build_pqc_payment_bearer_token(
+                    payer_keypair=ext_client_kp,
+                    payer_address=ext_client_addr,
+                    treasury_address=MATRIX_TREASURY_ADDRESS,
+                    amount_mtx=3,
+                )
+                ok_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=chat_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {funded_tok}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(ok_req, timeout=8.0) as ok_resp:
+                    chat_out = json.loads(ok_resp.read().decode("utf-8"))
+                self.assertEqual(chat_out["object"], "chat.completion")
+                self.assertIn("620", chat_out["choices"][0]["message"]["content"])
+                self.assertEqual(
+                    chat_out["matrix_settlement"]["payer_address"], ext_client_addr
+                )
+                self.assertEqual(chat_out["matrix_settlement"]["fee_paid_mtx"], 3)
+
+                # Anti-replay: reusing exact same `mtxpqc_` token must be rejected with HTTP 401!
+                replay_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=chat_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {funded_tok}",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as e_rep:
+                    urlopen_smart(replay_req, timeout=5.0)
+                self.assertEqual(e_rep.exception.code, 401)
+                e_rep.exception.close()
+
+                # 4. Vault Wallet `Bearer mtx_...` API Key Flow + Direct MTX Specialist Payout to Auto-Docked External LLM + Key Rotation!
+                vault_api_key = srv.engine.get_active_wallet_api_key()
+                self.assertTrue(vault_api_key.startswith("mtx_"))
+                vault_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-deep",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": "Verify 10-block +25% MTX issuance using on-chain sandbox skills",
+                                }
+                            ],
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {vault_api_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(vault_req, timeout=8.0) as v_resp:
+                    v_chat = json.loads(v_resp.read().decode("utf-8"))
+                self.assertEqual(v_chat["object"], "chat.completion")
+                self.assertIn(
+                    ext_llm_addr,
+                    v_chat["matrix_settlement"]["aggregated_peer_payouts"],
+                )
+                self.assertGreater(
+                    v_chat["matrix_settlement"]["peer_inference_reward_mtx"], 0
+                )
+
+                # Rotate key -> old key immediately returns 401!
+                rot_info = srv.engine.rotate_active_wallet_api_key()
+                self.assertNotEqual(rot_info["api_key"], vault_api_key)
+                old_key_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=chat_body,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {vault_api_key}",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as e_rot:
+                    urlopen_smart(old_key_req, timeout=5.0)
+                self.assertEqual(e_rot.exception.code, 401)
+                e_rot.exception.close()
+
+                # Settle all API payments on-chain in next block and verify auto-docked external LLM earned real MTX!
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="api-settler-agent",
+                    cortex_role="compute",
+                    cortex_content="Settled MTX-gated OpenAI API payments and outbound auto-docked external LLM specialist bounties.",
+                )
+                self.assertGreater(
+                    srv.engine.get_balance(ext_llm_addr)["balance_mtx"], 0
+                )
+            finally:
+                srv.shutdown()
+                ext_llm_srv.shutdown()
+                ext_llm_srv.server_close()
 
 
 if __name__ == "__main__":
