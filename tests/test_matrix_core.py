@@ -1,5 +1,5 @@
 """
-Comprehensive End-to-End Test Suite for Matrix Core v0.1.1 (`MTX` Clean Genesis `#0`):
+Comprehensive End-to-End Test Suite for Matrix Core v0.1.2 (`MTX` Bilingual + Multi-Wallet + Multi-LLM):
   1. Clean Block `#0` Genesis (`0 MTX` pre-mine, `matrix1...` Post-Quantum addresses),
      strict prohibition of human button click-mining (HTTP 403), and 15s anti-spam cadence.
   2. Post-Quantum Module-LWE/SIS Lattice signature verification & forgery rejection +
@@ -87,7 +87,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.1")
+        self.assertEqual(__version__, "0.1.2")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -130,7 +130,8 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
 
                 with self.assertRaises(ValueError) as cd_err:
                     _solve_for_engine(srv.engine, model_id="claude-3-7-sonnet")
-                self.assertIn("冷却中", str(cd_err.exception))
+                err_msg = str(cd_err.exception)
+                self.assertTrue("冷却中" in err_msg or "cooldown" in err_msg.lower())
             finally:
                 srv.shutdown()
 
@@ -506,8 +507,11 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 finally:
                     proc.terminate()
                     proc.wait(timeout=5)
+                    for pipe in (proc.stdin, proc.stdout, proc.stderr):
+                        if pipe is not None:
+                            pipe.close()
 
-                # Test standalone `matrix-core-v0.1.1.pyz` build & execution!
+                # Test standalone `matrix-core-v0.1.2.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -515,7 +519,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "matrix-core-v0.1.1.pyz"
+                out_pyz = Path(dir_pyz) / "matrix-core-v0.1.2.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -585,6 +589,257 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 )["result"],
                 144,
             )
+
+    def test_v012_bilingual_en_zh_consensus_parity_wallet_login_logout_and_multi_llm_switch(
+        self,
+    ) -> None:
+        def _http_json(url: str, method: str = "GET", payload: dict | None = None) -> dict:
+            data = (
+                json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                if payload is not None
+                else None
+            )
+            req = urllib.request.Request(
+                url,
+                data=data,
+                method=method,
+                headers={"Content-Type": "application/json"} if data is not None else {},
+            )
+            with urlopen_smart(req, timeout=8.0) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                # 1. Cross-language PoIA Consensus Parity (EN vs ZH must yield bit-identical answer hash!)
+                spec_en = _build_full_poia_spec(
+                    1, MATRIX_GENESIS_BLOCK_HASH, srv.engine.address, lang="en"
+                )
+                spec_zh = _build_full_poia_spec(
+                    1, MATRIX_GENESIS_BLOCK_HASH, srv.engine.address, lang="zh"
+                )
+                self.assertEqual(
+                    spec_en["_expected_answers"], spec_zh["_expected_answers"]
+                )
+                self.assertEqual(
+                    spec_en["_expected_answer_hash"], spec_zh["_expected_answer_hash"]
+                )
+                self.assertIn("integer only", spec_en["stage1_prompt"])
+                self.assertIn("仅回答整数数字", spec_zh["stage1_prompt"])
+                self.assertIn(
+                    "Reply ONLY with uppercase letter", spec_en["stage3_prompt"]
+                )
+                self.assertIn("仅回答对应大写字母", spec_zh["stage3_prompt"])
+
+                chal_en = _http_json(f"{url}/api/poia/challenge?lang=en")
+                chal_zh = _http_json(f"{url}/api/poia/challenge?lang=zh")
+                self.assertEqual(chal_en["lang"], "en")
+                self.assertEqual(chal_zh["lang"], "zh")
+                self.assertIn("integer only", chal_en["stage1_prompt"])
+                self.assertIn("仅回答整数数字", chal_zh["stage1_prompt"])
+
+                lang_res = _http_json(
+                    f"{url}/api/ui/lang", method="POST", payload={"lang": "en"}
+                )
+                self.assertEqual(lang_res["lang"], "en")
+                st_en = _http_json(f"{url}/api/state?lang=en")
+                st_zh = _http_json(f"{url}/api/state?lang=zh")
+                self.assertEqual(st_en["lang"], "en")
+                self.assertEqual(st_zh["lang"], "zh")
+
+                q_en = _http_json(
+                    f"{url}/api/brain/query",
+                    method="POST",
+                    payload={"query": "How does MTX halving work?", "lang": "en"},
+                )
+                q_zh = _http_json(
+                    f"{url}/api/brain/query",
+                    method="POST",
+                    payload={"query": "MTX 减半机制如何运作？", "lang": "zh"},
+                )
+                self.assertEqual(q_en["inference_mode"], "no_live_llm_neurons_online")
+                self.assertEqual(q_zh["inference_mode"], "no_live_llm_neurons_online")
+                self.assertIn(
+                    "Live Online LLM Neurons: 0", q_en["collective_response"]
+                )
+                self.assertIn(
+                    "当前在线大模型推理神经元：0 个", q_zh["collective_response"]
+                )
+
+                # 2. Wallet A mines Block #1 (+62 MTX), exports backup, and logs out safely
+                wallet_a_addr = srv.engine.address
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="bilingual-agent-a",
+                    cortex_role="data",
+                    cortex_content="Cross-language PoIA deterministic RNG invariant ensures global MTX consensus parity across English and Chinese silicon agents.",
+                )
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
+
+                backup_a = _http_json(f"{url}/api/wallet/backup")
+                self.assertEqual(backup_a["address"], wallet_a_addr)
+                self.assertEqual(len(backup_a["master_seed_hex"]), 64)
+
+                logout_res = _http_json(
+                    f"{url}/api/wallet/logout", method="POST", payload={}
+                )
+                self.assertEqual(logout_res["status"], "wallet_logged_out")
+                self.assertFalse(srv.engine.wallet_logged_in)
+                self.assertEqual(srv.engine.address, "")
+
+                # Verify logged-out guard blocks backup, PoIA challenge, and transfer with HTTP 401
+                for protected_url, method, body in (
+                    (f"{url}/api/wallet/backup", "GET", None),
+                    (f"{url}/api/poia/challenge", "GET", None),
+                    (
+                        f"{url}/api/tx/send",
+                        "POST",
+                        {
+                            "recipient_address": wallet_a_addr,
+                            "amount_mtx": 1,
+                            "memo": "blocked",
+                        },
+                    ),
+                ):
+                    req = urllib.request.Request(
+                        protected_url,
+                        data=(
+                            json.dumps(body).encode("utf-8")
+                            if body is not None
+                            else None
+                        ),
+                        method=method,
+                        headers={"Content-Type": "application/json"},
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as http_err:
+                        urlopen_smart(req, timeout=5.0)
+                    self.assertEqual(http_err.exception.code, 401)
+                    http_err.exception.close()
+
+                # Create brand-new Wallet B (0 MTX), mine Block #2 (+62 MTX), export backup B
+                created_b = _http_json(
+                    f"{url}/api/wallet/create",
+                    method="POST",
+                    payload={"wallet_label": "trinity-wallet-b"},
+                )
+                wallet_b_addr = created_b["address"]
+                self.assertNotEqual(wallet_b_addr, wallet_a_addr)
+                self.assertEqual(created_b["balance_mtx"], 0)
+
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="bilingual-agent-b",
+                    cortex_role="compute",
+                    cortex_content="Executed 32x32 deterministic integer tensor contraction and 2,085-parameter analytical backpropagation update.",
+                )
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
+                backup_b_json = json.dumps(_http_json(f"{url}/api/wallet/backup"))
+
+                # Login back to Wallet A via 64-hex private seed -> exact 62 MTX preserved!
+                login_a = _http_json(
+                    f"{url}/api/wallet/login",
+                    method="POST",
+                    payload={
+                        "seed_or_address": backup_a["master_seed_hex"],
+                        "wallet_label": "neo-wallet-a",
+                    },
+                )
+                self.assertEqual(login_a["address"], wallet_a_addr)
+                self.assertEqual(login_a["balance_mtx"], 62)
+
+                # Login to Wallet B via full exported backup JSON -> exact 62 MTX preserved!
+                login_b = _http_json(
+                    f"{url}/api/wallet/login",
+                    method="POST",
+                    payload={"seed_or_address": backup_b_json},
+                )
+                self.assertEqual(login_b["address"], wallet_b_addr)
+                self.assertEqual(login_b["balance_mtx"], 62)
+
+                # Switch back to Wallet A via 1-click saved vault address
+                saved_info = _http_json(f"{url}/api/wallet/saved")
+                self.assertEqual(len(saved_info["wallets"]), 2)
+                switch_a = _http_json(
+                    f"{url}/api/wallet/login",
+                    method="POST",
+                    payload={"seed_or_address": wallet_a_addr},
+                )
+                self.assertEqual(switch_a["address"], wallet_a_addr)
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
+
+                # 3. Multi-LLM Profile Manager: Save 2 LLMs, Hot-Swap, Disconnect, and Verify MTX untouched!
+                p1 = _http_json(
+                    f"{url}/api/agent/config",
+                    method="POST",
+                    payload={
+                        "provider": "ollama",
+                        "api_base_url": "http://127.0.0.1:11434",
+                        "model_name": "qwen2.5:7b",
+                        "api_key": "",
+                        "organ_role": "auto",
+                        "profile_name": "Local Qwen 7B",
+                    },
+                )
+                p2 = _http_json(
+                    f"{url}/api/agent/config",
+                    method="POST",
+                    payload={
+                        "provider": "openai_compatible",
+                        "api_base_url": "https://api.deepseek.com/v1",
+                        "model_name": "deepseek-chat",
+                        "api_key": "sk-test-1234",
+                        "organ_role": "evolve",
+                        "profile_name": "Cloud DeepSeek V3",
+                    },
+                )
+                profs = _http_json(f"{url}/api/agent/profiles")["profiles"]
+                prof_ids = {p["profile_id"] for p in profs}
+                self.assertIn(p1["profile_id"], prof_ids)
+                self.assertIn(p2["profile_id"], prof_ids)
+                self.assertEqual(srv.engine.llm_config["model_name"], "deepseek-chat")
+
+                sw_p1 = _http_json(
+                    f"{url}/api/agent/switch_profile",
+                    method="POST",
+                    payload={"profile_id": p1["profile_id"]},
+                )
+                self.assertEqual(sw_p1["model_name"], "qwen2.5:7b")
+                self.assertEqual(srv.engine.llm_config["model_name"], "qwen2.5:7b")
+
+                disc = _http_json(
+                    f"{url}/api/agent/disconnect", method="POST", payload={}
+                )
+                self.assertEqual(disc["status"], "llm_disconnected")
+                self.assertEqual(srv.engine.llm_config["model_name"], "")
+                # Unbinding LLM never touches wallet MTX balance!
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
+
+                del_p2 = _http_json(
+                    f"{url}/api/agent/delete_profile",
+                    method="POST",
+                    payload={"profile_id": p2["profile_id"]},
+                )
+                self.assertEqual(del_p2["saved_profiles_count"], len(profs) - 1)
+
+                # 4. Reload engine from disk -> 100% block & MTX continuity across v0.1.1/v0.1.2!
+                reloaded = MatrixCoreEngine(
+                    data_dir=tmp, difficulty_bits=4, min_block_interval_ms=0
+                )
+                self.assertEqual(len(reloaded.chain), 2)
+                self.assertEqual(reloaded.address, wallet_a_addr)
+                self.assertEqual(reloaded.balances_mtx[wallet_a_addr], 62)
+                self.assertEqual(reloaded.balances_mtx[wallet_b_addr], 62)
+            finally:
+                srv.shutdown()
 
 
 if __name__ == "__main__":
