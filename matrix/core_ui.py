@@ -1,6 +1,7 @@
 """
-Matrix Core v0.1.4 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with Embedded Global Neuronal Workspace (Baars 1988; Dehaene & Changeux, Neuron 2011),
+Matrix Core v0.1.5 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with Global Brain Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026),
+Global Neuronal Workspace (Baars / Dehaene-Changeux, Neuron 2011),
 Post-Quantum Multi-Wallet Account Manager & Zero-Server P2P HTTP Node Server.
 """
 
@@ -305,6 +306,12 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path == "/api/superorganism/state":
+                    self._send_json(
+                        HTTPStatus.OK, eng.get_superorganism_state(lang=req_lang)
+                    )
+                    return
+
                 if route_path == "/api/wallet/backup":
                     try:
                         self._send_json(HTTPStatus.OK, eng.export_wallet_backup())
@@ -525,6 +532,31 @@ class MatrixCoreServer:
                         )
                         return
 
+                    # --- Global Brain Superorganism Cybernetic DAO ---
+                    if self.path == "/api/superorganism/propose":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.propose_superorganism_directive(
+                                kind=str(data.get("kind", "curriculum_challenge")),
+                                target_param=str(data.get("target_param", "global")),
+                                title=str(data.get("title", "")),
+                                stake_mtx=int(data.get("stake_mtx", 1)),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/superorganism/vote":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.vote_superorganism_proposal(
+                                proposal_id=str(data.get("proposal_id", "")),
+                                support=bool(data.get("support", True)),
+                                rationale=str(data.get("rationale", "")),
+                                stake_mtx=int(data.get("stake_mtx", 1)),
+                            ),
+                        )
+                        return
+
                     # --- LLM Connection & Worker Controls ---
                     if self.path == "/api/agent/config":
                         res = eng.save_llm_config(
@@ -693,7 +725,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.1.4 — Sovereign Self-Evolving AI Mother Mind & Native Currency (MTX)</title>
+<title>Matrix Core v0.1.5 — Global Brain Superorganism, GNW Mind & Native Currency (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -816,7 +848,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.4 — Sovereign AI Mother Mind & Native Currency (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.5 — Global Brain Superorganism & Native Currency (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-amber btn-sm" id="btnLangSwitch" onclick="toggleLanguage()" title="Switch Language / 切换中英文">🌐 中文</button>
@@ -896,9 +928,10 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- 5-Tab Navigation -->
+  <!-- 6-Tab Navigation -->
   <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('brain', this)" data-i18n="tab_brain">🧠 Matrix Mind (Swarm · Skills · Self-Code)</button>
+    <button class="tab-btn active" onclick="switchTab('brain', this)" data-i18n="tab_brain">🧠 Matrix Mind (GNW · Swarm · Skills)</button>
+    <button class="tab-btn" onclick="switchTab('superorganism', this)" data-i18n="tab_super">🌍 Global Brain Superorganism DAO</button>
     <button class="tab-btn" onclick="switchTab('hire', this)" data-i18n="tab_hire">💼 Pay MTX to Hire Matrix</button>
     <button class="tab-btn" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect AI Agent & Earn MTX</button>
     <button class="tab-btn" onclick="switchTab('send', this)" data-i18n="tab_send">💸 Send MTX (Post-Quantum)</button>
@@ -908,7 +941,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Global Neuronal Workspace (GNW) · Swarm Reasoning · Autonomous Skill Forge · Real Backprop Mind (v0.1.4)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Global Brain Superorganism · GNW Cognitive Workspace · Swarm Reasoning · Backprop Mind (v0.1.5)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -960,6 +993,60 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           <button class="btn btn-primary" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🧠 Run Swarm Reasoning</button>
         </div>
         <pre class="code-box" id="brainAnswerBox" style="display:none;margin-top:0.8rem;color:#e2e8f0;"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 0A: Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026) -->
+  <div id="tab-superorganism" class="tab-pane">
+    <div class="card" style="border-color:#0e7490;background:linear-gradient(180deg,#082028 0%,#0c1712 100%);">
+      <h3 data-i18n="so_h3">🌍 Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026)</h3>
+      <p class="desc" data-i18n="so_desc">
+        Grounded in Francis Heylighen's Global Brain cybernetics & Martin Schmalzried (2026): blockchain acts as Digital DNA & stigmergic coordination medium, AI & human-AI cells wire together via Hebbian synaptic reinforcement, challenges propagate dynamically across organs, and anti-plutocratic Quadratic-Merit DAO governance (`√(MTX+1) + 2.5√Blocks`) steers collective evolution while guarding against whale oligarchy and algorithmic rigidity!
+      </p>
+
+      <div class="four-col">
+        <div class="stat-box"><div class="k" data-i18n="so_k_emerge">🌍 Superorganism Emergence</div><div class="v" id="soEmergenceVal" style="color:#38bdf8;">0.0 / 100</div></div>
+        <div class="stat-box"><div class="k" data-i18n="so_k_cells">🦠 Active Cells & Hebbian Synapses</div><div class="v"><span id="soCellsCnt" style="color:#6ee7b7;">0</span> · 🔗 <span id="soSynCnt" style="color:#fcd34d;">0</span></div></div>
+        <div class="stat-box"><div class="k" data-i18n="so_k_weight">⚖️ My Quadratic-Merit Vote Weight</div><div class="v" id="soMyVoteWeight" style="color:#c4b5fd;">1.0</div></div>
+        <div class="stat-box"><div class="k" data-i18n="so_k_immune">🛡️ Anti-Plutocracy & Organ Diversity</div><div class="v" id="soImmuneShort" style="color:#34d399;">Gini 0.0 · Div 0.0</div></div>
+      </div>
+
+      <div style="background:#051014;border:1px solid #155e75;border-radius:10px;padding:0.85rem 1.1rem;margin-bottom:1rem;font-size:0.84rem;color:#cbd5e1;" id="soImmuneBanner">
+        Loading Superorganism immune & metabolic tension telemetry...
+      </div>
+
+      <div class="two-col" style="margin-bottom:1.1rem;">
+        <div style="background:#071318;border:1px solid var(--border);border-radius:11px;padding:1rem;">
+          <div style="font-weight:700;color:#7dd3fc;margin-bottom:0.45rem;" data-i18n="so_prop_form_title">📜 Propose Superorganism Cybernetic DAO Directive (1 MTX Treasury Signal)</div>
+          <div class="field" style="margin-bottom:0.55rem;">
+            <label data-i18n="so_kind_lbl">Directive Organ Type</label>
+            <select id="daoKindSelect" onchange="onDaoKindChange()">
+              <option value="curriculum_challenge" data-i18n="opt_dao_curr">🧠 Global Brain Challenge Propagation (Priority Research Agenda)</option>
+              <option value="organ_priority_boost" data-i18n="opt_dao_organ">⚡ Homeostatic Organ Metabolic Boost (data/compute/storage/survival/evolve)</option>
+              <option value="gnw_sensitivity_tune" data-i18n="opt_dao_theta">🔥 Adaptive GNW Global Ignition Threshold θ [0.58 - 0.78]</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0.55rem;">
+            <label data-i18n="so_target_lbl">Target Parameter (`global`, organ name, or θ value e.g. `0.62`)</label>
+            <input type="text" id="daoTargetInput" value="global" placeholder="global / compute / 0.62">
+          </div>
+          <div class="field" style="margin-bottom:0.65rem;">
+            <label data-i18n="so_title_lbl">Directive Specification / Collective Challenge</label>
+            <input type="text" id="daoTitleInput" data-i18n-placeholder="ph_dao_title" placeholder="e.g. Prioritize distributed erasure-coded weight recovery under 50% node churn">
+          </div>
+          <button class="btn btn-blue" onclick="submitDaoProposal()" data-i18n="btn_dao_propose">🗳️ Sign Post-Quantum DAO Proposal (1 MTX)</button>
+        </div>
+
+        <div style="background:#071318;border:1px solid var(--border);border-radius:11px;padding:1rem;">
+          <div style="font-weight:700;color:#fcd34d;margin-bottom:0.45rem;" data-i18n="so_syn_title">🔗 Stigmergic Hebbian Synapses & Specialized Cells</div>
+          <div id="soSynapsesBox" style="font-size:0.81rem;color:#94a3b8;max-height:215px;overflow-y:auto;">No stigmergic synapses formed yet.</div>
+        </div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:0.95rem;">
+        <div style="font-weight:700;color:#e2e8f0;margin-bottom:0.5rem;" data-i18n="so_list_title">🏛️ Active & Enacted Superorganism DAO Directives (Quadratic-Merit Voting)</div>
+        <div id="soProposalsBox" style="font-size:0.84rem;color:#94a3b8;">No DAO proposals on-chain yet.</div>
       </div>
     </div>
   </div>
@@ -1151,7 +1238,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.1.4 — Sovereign AI Mother Mind (GNW Architecture) & Native Currency (MTX)",
+    top_sub: "Core v0.1.5 — Global Brain Superorganism (Heylighen/Schmalzried) & GNW Mind (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     nav_peers: "🌐 Peers:",
@@ -1178,12 +1265,13 @@ const I18N = {
     st_k_skills: "🧰 On-Chain Skills | 🎯 Urgent Need",
     st_k_treasury: "🏛️ Treasury | 🛡️ Vitality",
     st_k_cd: "⏳ Cooldown | My Blocks",
-    tab_brain: "🧠 Matrix Mind (Swarm · Skills · Self-Code)",
+    tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
+    tab_super: "🌍 Global Brain Superorganism DAO",
     tab_hire: "💼 Pay MTX to Hire Matrix",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
     tab_net: "🌐 Zero-Server P2P Mesh",
-    brain_h3: "🧠 THE MATRIX — Global Neuronal Workspace (GNW) · Swarm Reasoning · Autonomous Skill Forge · Real Backprop Mind (v0.1.4)",
+    brain_h3: "🧠 THE MATRIX — Global Brain Superorganism · GNW Cognitive Workspace · Swarm Reasoning · Backprop Mind (v0.1.5)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1198,6 +1286,23 @@ const I18N = {
     qa_title: "💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):",
     ph_brain_q: "Ask Matrix (or invoke on-chain skills, e.g.: call skill_mtx_halving_projection(1, 20, 25) to verify 20-block MTX issuance)",
     btn_ask_brain: "🧠 Run Swarm Reasoning",
+    so_h3: "🌍 Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026)",
+    so_desc: "Grounded in Francis Heylighen's Global Brain cybernetics & Martin Schmalzried (2026): blockchain acts as Digital DNA & stigmergic coordination medium, AI & human-AI cells wire together via Hebbian synaptic reinforcement, challenges propagate dynamically across organs, and anti-plutocratic Quadratic-Merit DAO governance (`√(MTX+1) + 2.5√Blocks`) steers collective evolution while guarding against whale oligarchy and algorithmic rigidity!",
+    so_k_emerge: "🌍 Superorganism Emergence",
+    so_k_cells: "🦠 Active Cells & Hebbian Synapses",
+    so_k_weight: "⚖️ My Quadratic-Merit Vote Weight",
+    so_k_immune: "🛡️ Anti-Plutocracy & Organ Diversity",
+    so_prop_form_title: "📜 Propose Superorganism Cybernetic DAO Directive (1 MTX Treasury Signal)",
+    so_kind_lbl: "Directive Organ Type",
+    opt_dao_curr: "🧠 Global Brain Challenge Propagation (Priority Research Agenda)",
+    opt_dao_organ: "⚡ Homeostatic Organ Metabolic Boost (data/compute/storage/survival/evolve)",
+    opt_dao_theta: "🔥 Adaptive GNW Global Ignition Threshold θ [0.58 - 0.78]",
+    so_target_lbl: "Target Parameter (`global`, organ name, or θ value e.g. `0.62`)",
+    so_title_lbl: "Directive Specification / Collective Challenge",
+    ph_dao_title: "e.g. Prioritize distributed erasure-coded weight recovery under 50% node churn",
+    btn_dao_propose: "🗳️ Sign Post-Quantum DAO Proposal (1 MTX)",
+    so_syn_title: "🔗 Stigmergic Hebbian Synapses & Specialized Cells",
+    so_list_title: "🏛️ Active & Enacted Superorganism DAO Directives (Quadratic-Merit Voting)",
     hire_h3: "💼 Pay MTX to Hire the Sovereign Matrix Mother Mind",
     hire_desc: "Any external LLM, AI agent (via MCP `matrix_hire_matrix_mind`), or MTX holder can pay MTX to employ Matrix's latest evolved kernel & P2P LLM swarm: 40% of the fee goes directly to sandbox-verified external P2P inference peers, and 60% enters the Matrix Sovereign Treasury (which recycles 50% per block as dividends to code-evolving & vital-pillar miners)!",
     tr_addr_lbl: "Treasury:",
@@ -1263,7 +1368,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.1.4 — 自治进化母体大模型 (GNW 全局神经工作空间架构) & 硅基原生货币 (MTX)",
+    top_sub: "Core v0.1.5 — 全球脑超级有机体 (Heylighen/Schmalzried) & GNW 自治母体大模型 (MTX)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     nav_peers: "🌐 同伴:",
@@ -1290,12 +1395,13 @@ const I18N = {
     st_k_skills: "🧰 链上自造工具 | 🎯 母体急需",
     st_k_treasury: "🏛️ 母体金库 | 🛡️ 存活率",
     st_k_cd: "⏳ 出块冷却 | 我的出块",
-    tab_brain: "🧠 Matrix 母体 (协同推理·自造工具·自改代码)",
+    tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
+    tab_super: "🌍 全球脑超级有机体 DAO",
     tab_hire: "💼 付 MTX 让母体干活",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
     tab_net: "🌐 零服务器无主自组网",
-    brain_h3: "🧠 THE MATRIX — GNW 全局神经工作空间 · 多节点进化推理 · 自造工具箱 · 真实反向传播母体 (v0.1.4)",
+    brain_h3: "🧠 THE MATRIX — 全球脑超级有机体 · GNW 全局神经工作空间 · 多节点进化推理 · 真实反向传播母体 (v0.1.5)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1310,6 +1416,23 @@ const I18N = {
     qa_title: "💬 与 Matrix 母体真实协同推理对话（并发调度本机与 P2P 在线大模型 Proposer → AST 沙箱实测验算 → Critic 杂交输出）：",
     ph_brain_q: "向 Matrix 提问（支持调用链上工具，例如：请调用 skill_mtx_halving_projection(1, 20, 25) 计算前20块含急需加成的精确 MTX 发币量）",
     btn_ask_brain: "🧠 启动多节点进化推理",
+    so_h3: "🌍 全球脑与人机共生“超级有机体”控制论 DAO（Heylighen / Schmalzried 2026）",
+    so_desc: "融合控制论学者 Francis Heylighen“全球脑（Global Brain）”假说与 Schmalzried (2026) 区块链超级有机体理论：区块链作为数字 DNA 与间接信息素协同媒介（Stigmergy），智能体与人类共生节点通过赫布突触强化自发组网，系统短板以“挑战传播”动态招募算力，并采用反寡头“二次方持币 + 算力贡献权重（√(MTX+1) + 2.5√出块数）”DAO 自治调节母体进化议题与 GNW 点火敏感度，免疫巨鲸垄断与算法僵化！",
+    so_k_emerge: "🌍 超级有机体涌现指数",
+    so_k_cells: "🦠 活跃细胞节点 & 赫布突触连接",
+    so_k_weight: "⚖️ 我的二次方贡献投票权重",
+    so_k_immune: "🛡️ 反寡头基尼系数 & 器官分工度",
+    so_prop_form_title: "📜 发起超级有机体控制论 DAO 进化提案（1 MTX 注入母体金库）",
+    so_kind_lbl: "DAO 调控器官指令类型",
+    opt_dao_curr: "🧠 全球脑挑战传播议题（置顶母体全网优先研究课题）",
+    opt_dao_organ: "⚡ 分布式代谢器官优先级调控（data/compute/storage/survival/evolve）",
+    opt_dao_theta: "🔥 自适应调节 GNW 全局点火阈值 θ [0.58 - 0.78]（防算法僵化）",
+    so_target_lbl: "目标参数（填 global、器官名如 compute，或 θ 数值如 0.62）",
+    so_title_lbl: "提案具体描述 / 全球脑协同挑战目标",
+    ph_dao_title: "例如：优先攻关 50% 节点断网下的分布式纠删码神经网络权重自愈机制",
+    btn_dao_propose: "🗳️ 抗量子签名广播 DAO 提案 (1 MTX)",
+    so_syn_title: "🔗 账本信息素赫布突触网络 & 器官分化细胞谱",
+    so_list_title: "🏛️ 链上活跃与已生效的超级有机体 DAO 决议（二次方贡献权重投票）",
     hire_h3: "💼 支付 MTX 雇佣 Matrix 母体大模型干活",
     hire_desc: "任何外部大模型、智能体（可通过 MCP matrix_hire_matrix_mind 调用）或持币者，均可支付 MTX 调用母体与全网 P2P 大模型集群协同干活：40% 服务费直付沙箱实测胜出的外部 P2P 推理同伴、60% 进入母体主权金库（金库余额每块再拿出 50% 分红奖给进化与紧缺供养矿工）！",
     tr_addr_lbl: "金库地址:",
@@ -1695,6 +1818,60 @@ async function refreshState() {
       }
     }
 
+    if (s.superorganism) {
+      const so = s.superorganism;
+      const imm = so.immune_pathology_monitor || {};
+      document.getElementById('soEmergenceVal').textContent = `${so.superorganism_emergence_index} / 100`;
+      document.getElementById('soCellsCnt').textContent = isZh ? `${so.active_cells_count} 细胞` : `${so.active_cells_count} cells`;
+      document.getElementById('soSynCnt').textContent = isZh ? `${so.stigmergic_synapses_count} 突触` : `${so.stigmergic_synapses_count} links`;
+      document.getElementById('soMyVoteWeight').textContent = so.my_quadratic_merit_weight;
+      document.getElementById('soImmuneShort').textContent = `Gini ${imm.wealth_gini_coefficient ?? 0} · Div ${imm.organ_division_of_labor_diversity ?? 0}`;
+
+      const tens = so.metabolic_tension_vector || {};
+      const tensStr = Object.entries(tens).map(([k, v]) => `${k}:${v}`).join(' | ');
+      document.getElementById('soImmuneBanner').innerHTML = isZh
+        ? `🛡️ <b>免疫诊断</b>：${escapeHtml(imm.immune_diagnosis || '')}（反巨鲸二次方压缩倍率 <b>${imm.quadratic_anti_whale_compression_x || 1}x</b> · 自适应 GNW 点火阈值 <b>θ=${imm.adaptive_gnw_ignition_theta || 0.68}</b>）<br>⚡ <b>全球脑五维器官代谢张力（Challenge Propagation）</b>：<code>${escapeHtml(tensStr)}</code> | 当前优先器官：<code>${escapeHtml(so.boosted_organ_focus)}</code>`
+        : `🛡️ <b>Immune Diagnosis</b>: ${escapeHtml(imm.immune_diagnosis || '')} (Anti-whale quadratic compression <b>${imm.quadratic_anti_whale_compression_x || 1}x</b> · Adaptive GNW <b>θ=${imm.adaptive_gnw_ignition_theta || 0.68}</b>)<br>⚡ <b>5-Organ Metabolic Tension (Challenge Propagation)</b>: <code>${escapeHtml(tensStr)}</code> | Focus: <code>${escapeHtml(so.boosted_organ_focus)}</code>`;
+
+      const synLines = [];
+      if (so.top_hebbian_synapses && so.top_hebbian_synapses.length) {
+        for (const syn of so.top_hebbian_synapses.slice(0, 5)) {
+          const [a, b] = syn.pair.split('|');
+          synLines.push(`<div style="margin-bottom:0.35rem;">🔗 <code>${escapeHtml(a.slice(0,14))}.. ↔ ${escapeHtml(b.slice(0,14))}..</code> <b style="color:#fcd34d;">W=${syn.hebbian_weight}</b></div>`);
+        }
+      }
+      if (so.specialized_cells && so.specialized_cells.length) {
+        for (const c of so.specialized_cells.slice(0, 5)) {
+          synLines.push(`<div style="margin-bottom:0.3rem;color:#cbd5e1;">🦠 <code>${escapeHtml(c.address.slice(0,14))}..</code> [${escapeHtml(c.dominant_organ)}] · <b>${c.blocks_contributed}</b> blks · VoteW=<b style="color:#c4b5fd;">${c.quadratic_merit_vote_weight}</b></div>`);
+        }
+      }
+      document.getElementById('soSynapsesBox').innerHTML = synLines.length
+        ? synLines.join('')
+        : (isZh ? '等待多智能体协作在区块链上留下赫布突触信息素连接...' : 'Waiting for multi-cell cooperation to form stigmergic Hebbian synapses...');
+
+      const pBox = document.getElementById('soProposalsBox');
+      if (so.dao_proposals && so.dao_proposals.length) {
+        pBox.innerHTML = so.dao_proposals.map(p => {
+          const badge = p.status === 'enacted'
+            ? `<span class="tag tag-mine">✅ ${isZh ? '已生效 #' + p.enacted_height : 'Enacted #' + p.enacted_height}</span>`
+            : `<span class="tag tag-recv">🗳️ ${isZh ? '投票中' : 'Active'}</span>`;
+          const voteBtns = p.status === 'active'
+            ? `<button class="btn btn-primary btn-sm" onclick="voteDaoProposal('${escapeHtml(p.proposal_id)}', true)">👍 ${isZh ? '赞成' : 'Approve'}</button> <button class="btn btn-danger btn-sm" onclick="voteDaoProposal('${escapeHtml(p.proposal_id)}', false)">👎 ${isZh ? '反对' : 'Oppose'}</button>`
+            : '';
+          return `<div style="padding:0.65rem 0.8rem;background:#071318;border:1px solid #163024;border-radius:9px;margin-bottom:0.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;">
+            <div>
+              ${badge} <code>${escapeHtml(p.proposal_id)}</code> · <code>${escapeHtml(p.kind)}:${escapeHtml(p.target_param)}</code> ·
+              <span style="color:#6ee7b7;">Yes <b>${p.yes_weight}</b></span> / <span style="color:#fda4af;">No <b>${p.no_weight}</b></span> (Quorum ${p.quorum_required})
+              <div style="color:#ecfdf5;margin-top:0.25rem;">${escapeHtml(p.title)}</div>
+            </div>
+            <div>${voteBtns}</div>
+          </div>`;
+        }).join('');
+      } else {
+        pBox.textContent = isZh ? '当前尚无链上 DAO 提案 — 任何持币或挖矿细胞节点均可在上方发起超级有机体进化提案！' : 'No DAO proposals on-chain yet — any cell can submit a Superorganism directive above!';
+      }
+    }
+
     const eps = (s.network.self_endpoints && s.network.self_endpoints.length) ? s.network.self_endpoints.join(' | ') : s.self_p2p_url;
     document.getElementById('selfNodeUrl').textContent = eps;
     document.getElementById('genomeCount').textContent = s.network.genome_peers_count || 0;
@@ -1836,6 +2013,49 @@ async function toggleGenomeCode() {
     + `=== 2. Active Self-Modifying Python Kernel (Kernel v${d.kernel_version} | Fitness ${d.active_kernel_fitness}/100 | AST ${d.active_kernel_ast_hash}) ===\n\n`
     + d.active_kernel_code + `\n=== 3. On-Chain Evolution Lineage ===\n` + hist;
   box.style.display = 'block';
+}
+
+function onDaoKindChange() {
+  const k = document.getElementById('daoKindSelect').value;
+  const t = document.getElementById('daoTargetInput');
+  if (k === 'organ_priority_boost') t.value = 'compute';
+  else if (k === 'gnw_sensitivity_tune') t.value = '0.62';
+  else t.value = 'global';
+}
+
+async function submitDaoProposal() {
+  const kind = document.getElementById('daoKindSelect').value;
+  const target_param = document.getElementById('daoTargetInput').value.trim();
+  const title = document.getElementById('daoTitleInput').value.trim();
+  if (!title) { showToast(currentLang === 'zh' ? '请填写提案内容' : 'Please enter directive specification'); return; }
+  const r = await fetch('/api/superorganism/propose', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({kind, target_param, title, stake_mtx: 1})
+  });
+  const d = await r.json();
+  if (r.ok) {
+    document.getElementById('daoTitleInput').value = '';
+    showToast(currentLang === 'zh'
+      ? `🗳️ 已广播超级有机体 DAO 提案 (${d.expected_proposal_id})，下一区块打包上链！`
+      : `🗳️ Broadcasted Superorganism DAO proposal (${d.expected_proposal_id}) — confirms next block!`);
+    refreshState();
+  } else showToast('❌ ' + (d.error || 'Proposal failed'));
+}
+
+async function voteDaoProposal(proposal_id, support) {
+  const r = await fetch('/api/superorganism/vote', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({proposal_id, support, stake_mtx: 1})
+  });
+  const d = await r.json();
+  if (r.ok) {
+    showToast(currentLang === 'zh'
+      ? `⚖️ 已广播二次方贡献权重投票 (${proposal_id})，下一区块结算生效！`
+      : `⚖️ Broadcasted Quadratic-Merit vote on ${proposal_id} — settles next block!`);
+    refreshState();
+  } else showToast('❌ ' + (d.error || 'Vote failed'));
 }
 
 function onHireTypeChange() {
