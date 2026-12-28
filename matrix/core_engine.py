@@ -53,10 +53,9 @@ from matrix.poia_cognitive import (
 from matrix.bridge_pipeline import (
     SPECIALIST_CAPABILITIES,
     SignedInferenceMicroReceipt,
+    auto_profile_node_capabilities,
     build_capability_gap_report,
     compute_dynamic_fee_allocation,
-    infer_node_capabilities,
-    normalize_specialty,
 )
 from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_inference import (
@@ -337,7 +336,7 @@ class MatrixBlock:
 
 
 class MatrixCoreEngine:
-    """Core Sovereign Engine for Matrix (`MTX`) v0.1.6."""
+    """Core Sovereign Engine for Matrix (`MTX`) v0.1.7."""
 
     def __init__(
         self,
@@ -395,6 +394,9 @@ class MatrixCoreEngine:
         self.peer_status: dict[str, dict[str, Any]] = {}
 
         self.llm_config: dict[str, str] = self._load_llm_config()
+        self.empirical_capability_scores: dict[str, float] = {
+            c: 0.0 for c in SPECIALIST_CAPABILITIES
+        }
         self.ai_worker_active = False
         self.ai_worker_last_status = "Idle"
         self.ai_worker_last_status_zh = (
@@ -788,7 +790,6 @@ class MatrixCoreEngine:
             "model_name": "qwen2.5:7b",
             "api_key": "",
             "organ_role": "auto",
-            "specialty": "auto",
         }
         if self.llm_config_path.exists():
             try:
@@ -807,12 +808,10 @@ class MatrixCoreEngine:
         model_name: str,
         api_key: str = "",
         organ_role: str = "auto",
-        specialty: str = "auto",
     ) -> dict[str, Any]:
         clean_organ = organ_role.strip().lower()
         if clean_organ not in ("auto", *MIND_ROLES):
             clean_organ = "auto"
-        clean_spec = normalize_specialty(specialty)
         clean_prov = provider.strip().lower() or "ollama"
         clean_model = model_name.strip()
         clean_url = api_base_url.strip()
@@ -829,7 +828,6 @@ class MatrixCoreEngine:
                 "model_name": clean_model,
                 "api_key": keep_key,
                 "organ_role": clean_organ,
-                "specialty": clean_spec,
             }
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
@@ -839,6 +837,9 @@ class MatrixCoreEngine:
                 os.chmod(self.llm_config_path, 0o600)
             except OSError:
                 pass
+            auto_prof = auto_profile_node_capabilities(
+                self.llm_config, self.empirical_capability_scores
+            )
 
         return {
             "status": "saved",
@@ -846,8 +847,8 @@ class MatrixCoreEngine:
             "api_base_url": self.llm_config["api_base_url"],
             "model_name": self.llm_config["model_name"],
             "organ_role": self.llm_config["organ_role"],
-            "specialty": self.llm_config["specialty"],
-            "capabilities": infer_node_capabilities(self.llm_config),
+            "auto_primary_specialty": auto_prof["primary_specialty"],
+            "capabilities": auto_prof["capabilities"],
             "has_api_key": bool(self.llm_config["api_key"]),
         }
 
@@ -862,7 +863,6 @@ class MatrixCoreEngine:
                 "model_name": "",
                 "api_key": "",
                 "organ_role": "auto",
-                "specialty": "auto",
             }
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
@@ -1138,6 +1138,17 @@ class MatrixCoreEngine:
                 subtask_spec=payload.get("subtask_spec"),
                 upstream_relay_context=str(payload.get("upstream_relay_context", "")),
             )
+            # Update autonomous empirical capability proficiency from sandbox check if verification code present
+            v_code = str(prop.get("verification_code", "")).strip()
+            cap_used = str(prop.get("capability", ""))
+            if v_code and cap_used in SPECIALIST_CAPABILITIES:
+                sb_chk = self.mind.skill_library.execute_verification_snippet(v_code)
+                with self._lock:
+                    cur_s = self.empirical_capability_scores.get(cap_used, 0.0)
+                    delta = 0.08 if sb_chk.get("passed") else -0.10
+                    self.empirical_capability_scores[cap_used] = round(
+                        max(-0.35, min(0.50, cur_s + delta)), 3
+                    )
             return {"status": "proposal_generated", "proposal": prop}
         except Exception as exc:
             return {"status": "no_live_llm", "error": str(exc)}
@@ -1170,14 +1181,24 @@ class MatrixCoreEngine:
         with self._lock:
             cfg = dict(self.llm_config)
             live = is_llm_potentially_configured(cfg)
-            caps = infer_node_capabilities(cfg) if live else []
+            auto_prof = (
+                auto_profile_node_capabilities(cfg, self.empirical_capability_scores)
+                if live
+                else {
+                    "primary_specialty": "",
+                    "capabilities": [],
+                    "proficiency_scores": {c: 0.0 for c in SPECIALIST_CAPABILITIES},
+                }
+            )
             return {
                 "node_name": self.node_name,
                 "miner_address": self.address,
                 "live_llm": live,
                 "model_name": cfg.get("model_name", ""),
-                "declared_specialty": normalize_specialty(cfg.get("specialty", "auto")),
-                "capabilities": caps,
+                "primary_specialty": auto_prof["primary_specialty"],
+                "capabilities": auto_prof["capabilities"],
+                "proficiency_scores": auto_prof["proficiency_scores"],
+                "autonomous_assignment": True,
                 "chain_height": len(self.chain),
             }
 
@@ -2668,8 +2689,9 @@ class MatrixCoreEngine:
                     "api_base_url": self.llm_config["api_base_url"],
                     "model_name": self.llm_config["model_name"],
                     "organ_role": self.llm_config.get("organ_role", "auto"),
-                    "specialty": self.llm_config.get("specialty", "auto"),
-                    "capabilities": infer_node_capabilities(self.llm_config),
+                    "auto_capabilities": auto_profile_node_capabilities(
+                        self.llm_config, self.empirical_capability_scores
+                    )["capabilities"],
                     "has_api_key": bool(self.llm_config["api_key"]),
                     "cooldown_remaining_sec": round(cd_ms / 1000.0, 1),
                     "min_block_interval_sec": round(
