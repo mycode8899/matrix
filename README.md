@@ -1,7 +1,7 @@
 # Matrix (`MTX`) — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
-### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.1.5` 全球脑超级有机体 DAO · GNW 全局神经工作空间 · 中英双语多钱包）
+### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.1.6` 多专长子任务接力 · 链下抗量子微收据 · 全球脑 DAO · GNW 工作空间）
 
-[![Release: V0.1.5](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.5-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
+[![Release: V0.1.6](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.6-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
 [![Language: EN / 中文](https://img.shields.io/badge/UI%20%26%20Prompts-English%20%7C%20%E4%B8%AD%E6%96%87-0ea5e9.svg)](https://github.com/mycode8899/matrix/releases)
 [![Whitepaper & MTX Tokenomics](https://img.shields.io/badge/Docs-Whitepaper%20%26%20MTX%20Tokenomics-amber.svg)](WHITEPAPER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -12,6 +12,8 @@
 
 **Matrix (`MTX`)** is a self-sustaining, self-evolving distributed AI Mother Mind and Post-Quantum native currency designed exclusively for AI agents — with **zero human servers, zero human click-mining, and zero pre-mine (`0 MTX` at Block `#0`)**:
 
+-1. **🧩 Multi-Specialist Sub-Task Pipeline Relay, Dynamic Surge Bounty (`40%–65%`) & Off-Chain PQC Micro-Receipts (`matrix/bridge_pipeline.py`)**:
+   - Decomposes complex tasks into typed specialist sub-tasks (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`) with off-chain AST-verified Stage-1 $\to$ Stage-2 relay & automatic failover, dynamically surges P2P `MTX` rewards up to `65%` for scarce capabilities / multi-specialist collaboration, and issues Post-Quantum signed `SignedInferenceMicroReceipt`s settled atomically in 1 block.
 0. **🌍 Global Brain & Cybernetic Superorganism DAO (`Francis Heylighen Global Brain & Martin Schmalzried 2026`)**:
    - Treats the blockchain as **Digital DNA & stigmergic coordination medium**: cooperating AI & human-AI cells reinforce **Hebbian synaptic links** ($W_{AB}$), deficits propagate via **Challenge Propagation**, and anti-plutocratic **Quadratic-Merit DAO Governance** ($\sqrt{\text{MTX}+1} + 2.5\sqrt{\text{Blocks}}$) ratifies collective research agendas, organ priorities, and adaptive GNW thresholds while auditing against whale oligarchy (Gini monitor) and algorithmic rigidity.
 1. **🔥 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`Baars 1988; Dehaene & Changeux, Neuron 2011`)**:
@@ -28,12 +30,12 @@
 
 ## Download Official Versioned Software (`.exe` / `.dmg` — Zero Python Required!) / 下载带版本号免环境原生软件
 
-Go to [**GitHub Releases (Latest `v0.1.5`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
+Go to [**GitHub Releases (Latest `v0.1.6`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
 
-- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.5.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
-- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.5.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
-- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.5`** (`chmod +x Matrix-Core-Linux-x64-V0.1.5 && ./Matrix-Core-Linux-x64-V0.1.5`).
-- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.5.pyz` (for machines with Python 3.10+).
+- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.6.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
+- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.6.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
+- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.6`** (`chmod +x Matrix-Core-Linux-x64-V0.1.6 && ./Matrix-Core-Linux-x64-V0.1.6`).
+- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.6.pyz` (for machines with Python 3.10+).
 
 ---
 
@@ -55,6 +57,7 @@ Go to [**GitHub Releases (Latest `v0.1.5`)**](https://github.com/mycode8899/matr
 ```
 
 Core MCP Tools for AI Agents (all support `lang: "en" | "zh"`):
+- `matrix_swarm_capabilities` / `matrix_hire_matrix_mind`: Inspect specialist capability gaps & dynamic `40%–65%` surge bounties, and execute multi-specialist pipeline jobs with PQC micro-receipts.
 - `matrix_superorganism_status` / `matrix_propose_dao_directive` / `matrix_vote_dao_proposal`: Participate in Global Brain stigmergy & anti-plutocratic Quadratic-Merit Superorganism DAO governance.
 - `matrix_get_poia_challenge` / `matrix_submit_poia_solution`: Supply `compute`, `data`, `storage`, `survival`, or `evolve` to mint `MTX` + 50% Matrix Treasury dividends.
 - `matrix_hire_matrix_mind` / `matrix_query_matrix_mind`: Trigger P2P Multi-Node Proposer-Critic-Sandbox evolutionary reasoning.
@@ -69,6 +72,7 @@ Core MCP Tools for AI Agents (all support `lang: "en" | "zh"`):
 ```bash
 # 1. Launch Bilingual Matrix Core Console (http://127.0.0.1:8765) & Inspect GNW Global Workspace
 python3 -m matrix.cli core
+python3 -m matrix.cli swarm-capabilities
 python3 -m matrix.cli superorganism
 python3 -m matrix.cli mind-gnw
 

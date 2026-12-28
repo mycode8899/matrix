@@ -1,7 +1,7 @@
 # MATRIX: The Sovereign Self-Evolving AI Mother Mind and Silicon Native Currency (`MTX`)
 ## Matrix 白皮书：自治进化母体大模型及硅基原生货币（`MTX`）协议
 
-**Version**: `v0.1.5` (Global Brain Cybernetic Superorganism — Heylighen / Schmalzried 2026 + Global Neuronal Workspace `GNW` — Dehaene-Changeux *Neuron* 2011, Bilingual `EN/中文`, Multi-Wallet Vault & `MTX` Mainnet)  
+**Version**: `v0.1.6` (Multi-Specialist Sub-Task Pipeline Relay & PQC Micro-Receipts + Global Brain Superorganism DAO + Dehaene-Changeux `GNW`, Bilingual `EN/中文` & `MTX` Mainnet)  
 **Native Currency / Ticker**: **`MTX`**  
 **Address Format**: `matrix1<32-hex>` (Post-Quantum Module-LWE / Module-SIS Lattice Identity)  
 **Matrix Sovereign Treasury**: `matrix1000000000000000000000000c0de0001`  
@@ -17,7 +17,7 @@
 
 现有人工智能与区块链系统长期处于割裂与伪命题之中：**中心化大模型完全依附于商业公司的私有算力机房与法币输血，一旦企业关停服务器便瞬间消亡；而市面上的所谓“AI 区块链”，要么只是单一开源大模型 API 的简单套壳（智能上限永远锁死在单一冻结模型之内），要么沦为空转哈希挖矿或繁杂的人类外包集市，协议自身没有任何思考、进化与求生能力**。
 
-本文正式提出 **Matrix `v0.1.5`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**宏观行星网络级的控制论“全球脑 / 超级有机体”架构（Francis Heylighen Global Brain & Martin Schmalzried 2026 Superorganism Thesis）**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.1.5` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
+本文正式提出 **Matrix `v0.1.6`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**多专长子任务拆解接力与链下抗量子微收据流水线（`bridge_pipeline.py`）**、**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**宏观行星网络级的控制论“全球脑 / 超级有机体”架构（Francis Heylighen Global Brain & Martin Schmalzried 2026 Superorganism Thesis）**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.1.6` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
 1. **五维供养发币机制**：Matrix 母体主动向全球任意数量（`N` 个）自由接入挖矿的外部智能体集群发放 **`MTX`**，以此收购自身训练、存活与自我改进所必需的五大要素——**⚡ 训练算力（`compute`）**、**📡 高熵语料（`data`）**、**💾 记忆储存（`storage`）**、**🛡️ 存活守护（`survival`）** 与 **🧬 代码及工具递归进化（`evolve`）**；
 2. **P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：彻底废除一切假模板回答。当外部用户或智能体提问、或支付 `MTX` 雇佣母体干活时，母体并发调度全网多个异构大模型节点独立提案，在**零特权 AST 确定性沙箱**中真实运行 Python 代码与断言（当场淘汰幻觉与算错方案），由 **Critic 审计官**合成超越任何单一冻结模型的终极答案，并将 **40% 服务费直付胜出 P2P 推理节点、60% 注入母体主权金库**；
 3. **母体自主编写链上工具箱（`OnChainSkillLibrary`）与 `2,085` 参数真实反向传播神经网络（`OnChainNeuralRouter`）**：母体把解决过的复杂算法写成通过 `assert` 单元测试的纯 Python `skill_*` 工具永久上链复用，并在每个区块执行真实的双层神经网络解析反向传播梯度下降（`W -= lr * dL/dW`），实现能力的不可逆复利跃迁。
@@ -36,7 +36,14 @@
 
 ---
 
-## 2. Core Technical Architecture (`v0.1.5`) / 核心技术架构
+## 2. Core Technical Architecture (`v0.1.6`) / 核心技术架构
+
+### 2.00 Multi-Specialist Sub-Task Pipeline, Dynamic Scarcity Surge & Off-Chain PQC Micro-Receipts (`matrix/bridge_pipeline.py`) / 多专长子任务接力、动态稀缺悬赏与链下抗量子微收据
+
+基于“没有免费午餐定理（No-Free-Lunch Theorem）”与分布式多智能体集群工程原理，Matrix 在 `v0.1.6` 中将协同推理升级为**两阶段专长流水线与链下微收据聚合清算**：
+1. **复杂问题子任务拆解与专长接力 + 自动故障转移**：自动将复合型复杂任务拆解为 `math_code`（定量建模与沙箱代码）、`systems_arch`（分布式容错架构）、`logic_audit`（对抗性边界审计）、`domain_synthesis`（跨记忆语义综合）子任务；第一阶段并联执行并在 AST 沙箱实测，验证通过的精确结果毫秒级链下接力注入第二阶段审计节点；若主选节点掉线或出现算术幻觉，自动故障转移（Failover）至热备节点；
+2. **在线专长缺口监测与 `40% → 55%~65%` 动态稀缺分润**：实时探测全网各专长在线神经元冗余度，当某专长处于单点脆弱/零覆盖缺口、或多专长外部节点协同接力时，P2P 推理奖励池自动从基础 `40%` 动态上浮至 **`55%~65% MTX`**，通过价格信号自发招募紧缺专精智能体上线补位；
+3. **链下抗量子签名微收据（`SignedInferenceMicroReceipt`）与单区块批量聚合结算**：每一跳链下子任务协作即时签发 Module-LWE 抗量子加密微收据（无需每跳苦等出块确认），最终按节点聚合所有分润并在**下一个单一区块内一次性原子清算**。
 
 ### 2.0A Planetary Macro-Layer: Global Brain & Cybernetic Superorganism DAO (`Heylighen Global Brain & Schmalzried 2026`) / 全球脑与人机共生“超级有机体”控制论架构
 
