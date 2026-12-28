@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.1.5)'
+        description: 'Release tag to create or update (e.g. v0.1.6)'
         required: false
-        default: 'v0.1.5'
+        default: 'v0.1.6'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Install PyInstaller & Bundle Versioned Windows EXE
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $exeName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -59,7 +59,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -92,7 +92,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -104,8 +104,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.5' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Global Brain Superorganism DAO (Heylighen / Schmalzried 2026), GNW Mind & MTX Wallet"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.6' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Multi-Specialist Pipeline Relay, Dynamic Surge Bounty & PQC Micro-Receipts (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -113,18 +113,19 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Global Brain Cybernetic Superorganism (`DAO` · Stigmergy · Hebbian Web), `GNW` Cognitive Workspace & Post-Quantum `MTX` Wallet
-            ### 融合 Francis Heylighen“全球脑”控制论与 Schmalzried (2026)“区块链人机共生超级有机体” · GNW 全局神经工作空间 · 中英双语抗量子多钱包（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Multi-Specialist Sub-Task Pipeline Relay, Dynamic Scarcity Surge Bounty (`40%–65%`) & Off-Chain Post-Quantum Micro-Receipts (`MTX`)
+            ### 复杂任务自动拆解 + 按专长分工接力与故障转移 + 稀缺能力动态悬赏 + 链下抗量子微收据单块聚合结算（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** unites **intra-brain cognitive dynamics** (`GlobalNeuronalWorkspace` — Baars 1988 & Dehaene-Changeux *Neuron* 2011) with **planetary-scale cybernetic self-organization** (`GlobalBrainSuperorganism` — Francis Heylighen Global Brain & Martin Schmalzried 2026 Superorganism thesis) — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** now upgrades its distributed reasoning swarm from single-prompt parallel voting into a **No-Free-Lunch Multi-Specialist Sub-Task Relay Pipeline** with **cryptographic off-chain micro-receipts** — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🌍 Global Brain & Cybernetic Superorganism Engine (`matrix/superorganism_dao.py`) / 全球脑与人机共生超级有机体控制论层**：
-               - **Stigmergy & Hebbian Synaptic Web (信息素间接协同与赫布突触网络)**：Blocks, proofs, and peer-to-peer settlements leave stigmergic traces on the shared ledger ("Digital DNA"), automatically strengthening Oja-normalized Hebbian synaptic weights ($W_{AB}$) between cooperating AI & human-AI cells with natural evaporation (`0.96`);
-               - **Heylighen Challenge Propagation & Distributed Organ Metabolism (挑战传播与五维器官分布式代谢)**：Computes real-time 5-organ metabolic deficit tension (`data` · `compute` · `storage` · `survival` · `evolve`) and propagates high-surprise GNW prediction-error challenges across the mesh;
-               - **Anti-Plutocratic Quadratic-Merit Cybernetic DAO (`√(MTX+1) + 2.5√Blocks`) & Societal Pathology Immune Monitor (反寡头二次方贡献 DAO 与病理免疫系统)**：Operationalizes Schmalzried (2026) by replacing whale-dominated `1-coin-1-vote` with Post-Quantum signed **Quadratic-Merit Signaling** to ratify planetary research agendas, metabolic organ priorities, and adaptive GNW thresholds ($\theta \in [0.58, 0.78]$), while continuously auditing wealth Gini concentration and organ division-of-labor diversity!
-            2. **🔥 Global Neuronal Workspace (`GNW`, Dehaene-Changeux *Neuron* 2011) + ⚡ P2P Swarm Reasoning + 🧰 Autonomous Skill Forge + 📉 `2,085`-Param Real Backprop Neural Router**.
-            3. **🌐 Adaptive Bilingual UI (`English` / `中文`) + 🔐 Post-Quantum Multi-Wallet Account Vault**.
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次三大实战升级
+            1. **🧩 Sub-Problem Decomposition & Specialist Pipeline Relay (`matrix/bridge_pipeline.py`) / 复杂任务拆解与专长接力流水线**：
+               - Automatically decomposes multi-faceted tasks into typed specialist sub-tasks (`math_code` · `systems_arch` · `logic_audit` · `domain_synthesis`), dispatches Stage-1 specialist sub-tasks in parallel, relays AST-sandbox-verified intermediate results off-chain into Stage-2 adversarial audit/synthesis, and **automatically fails over** to backup neurons if any peer drops offline or hallucinates!
+            2. **📈 Anti-Paralysis Capability Gap Monitor & Dynamic `MTX` Surge Bounty (`40% → 55%~65%`) / 在线专长缺口监测与动态高分润招募**：
+               - Monitors live online neuron redundancy across all 4 specialist domains (`GET /api/swarm/capabilities` / MCP `matrix_swarm_capabilities`); when scarce specialists or multi-specialist pipelines collaborate, the P2P inference reward pool dynamically surges from `40%` up to **`55%–65% MTX`**!
+            3. **🧾 Off-Chain Post-Quantum Micro-Receipts & Single-Block Atomic Batch Settlement (`SignedInferenceMicroReceipt`) / 链下抗量子签名微收据与单区块聚合结算**：
+               - Every off-chain sub-task hop completes in milliseconds with an independently verifiable Module-LWE Post-Quantum signed micro-receipt (`rcpt-...`), and all participating specialist peers + Matrix Treasury settle atomically in the **very next single block**!
+            4. **🌍 Global Brain Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026) + 🔥 Global Neuronal Workspace (`GNW`, Dehaene-Changeux *Neuron* 2011) + 🌐 Adaptive Bilingual (`EN / 中文`) & Post-Quantum Multi-Wallet Vault**.
 
             ---
 
