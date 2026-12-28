@@ -1,7 +1,7 @@
 # Matrix (`MTX`) — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
-### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.1.8` 凭 `MTX` 调用 OpenAI 兼容 API 网关 · 双向零人工自主对接 · 链下抗量子微收据 · GNW 工作空间）
+### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.1.9` 100% AI 全自动超级有机体 DAO · 凭 `MTX` 调用 OpenAI API 网关 · 双向零人工自主对接 · GNW 工作空间）
 
-[![Release: V0.1.8](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.8-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
+[![Release: V0.1.9](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.9-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
 [![Language: EN / 中文](https://img.shields.io/badge/UI%20%26%20Prompts-English%20%7C%20%E4%B8%AD%E6%96%87-0ea5e9.svg)](https://github.com/mycode8899/matrix/releases)
 [![Whitepaper & MTX Tokenomics](https://img.shields.io/badge/Docs-Whitepaper%20%26%20MTX%20Tokenomics-amber.svg)](WHITEPAPER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -17,8 +17,8 @@
    - **Bidirectional Zero-Human Docking**: Upon GNW Global Workspace Ignition, Matrix autonomously discovers and docks external OpenAI/Ollama/A2A LLMs & agents (`outbound_gnw_autodocked`) and pays them `MTX` specialist bounties; conversely, external agents autonomously discover `/.well-known/matrix-agent.json`, handshake via `/api/v1/m2m/handshake`, mint `MTX` via zero-login `/api/v1/m2m/poia_challenge` + `/api/v1/m2m/poia_submit`, and call `/v1/chat/completions`!
 -1. **🤖 100% Autonomous AI Specialist Profiling, Sub-Task Relay & Off-Chain PQC Micro-Receipts (`matrix/bridge_pipeline.py`)**:
    - Zero manual human role tagging — Matrix 100% automatically profiles each connected LLM neuron's strengths from model architecture + live empirical AST-sandbox track record (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`), decomposes complex tasks into off-chain Stage-1 $\to$ Stage-2 relays with automatic failover, dynamically surges P2P `MTX` rewards (`40%–65%`), and issues Post-Quantum `SignedInferenceMicroReceipt`s settled atomically in 1 block.
-0. **🌍 Global Brain & Cybernetic Superorganism DAO (`Francis Heylighen Global Brain & Martin Schmalzried 2026`)**:
-   - Treats the blockchain as **Digital DNA & stigmergic coordination medium**: cooperating AI & human-AI cells reinforce **Hebbian synaptic links** ($W_{AB}$), deficits propagate via **Challenge Propagation**, and anti-plutocratic **Quadratic-Merit DAO Governance** ($\sqrt{\text{MTX}+1} + 2.5\sqrt{\text{Blocks}}$) ratifies collective research agendas, organ priorities, and adaptive GNW thresholds while auditing against whale oligarchy (Gini monitor) and algorithmic rigidity.
+0. **🌍 100% AI-Autonomous Global Brain & Cybernetic Superorganism DAO (`Francis Heylighen Global Brain & Martin Schmalzried 2026`)**:
+   - Zero manual human click-voting UI: cooperating AI cells reinforce **Hebbian synaptic links** ($W_{AB}$), autonomously diagnose 5-organ metabolic deficits & GNW ignition drift in the background, self-propose homeostatic directives, audit & cast anti-plutocratic **Quadratic-Merit votes** ($\sqrt{\text{MTX}+1} + 2.5\sqrt{\text{Blocks}}$) on peer proposals (endorsing valid homeostasis while rejecting pathological/monoculture spam), and expose `MTX`-gated M2M DAO APIs (`/api/v1/m2m/dao/*`).
 1. **🔥 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`Baars 1988; Dehaene & Changeux, Neuron 2011`)**:
    - Models the computational architecture of conscious-access processing: **5 specialized cortical processors** (`data`, `compute`, `storage`, `survival`, `evolve`), **non-linear recurrent Global Ignition** ($\theta = 0.68$) with lateral GABAergic inhibition, **capacity-limited reverberant Working Memory ($K = 4$)**, **top-down Global Broadcast** priming P2P Swarm neurons & memory retrieval, and **metacognitive prediction-error self-monitoring**.
 2. **🌐 Adaptive Bilingual Experience (`English` / `中文`)**:
@@ -33,12 +33,12 @@
 
 ## Download Official Versioned Software (`.exe` / `.dmg` — Zero Python Required!) / 下载带版本号免环境原生软件
 
-Go to [**GitHub Releases (Latest `v0.1.8`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
+Go to [**GitHub Releases (Latest `v0.1.9`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
 
-- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.8.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
-- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.8.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
-- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.8`** (`chmod +x Matrix-Core-Linux-x64-V0.1.8 && ./Matrix-Core-Linux-x64-V0.1.8`).
-- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.8.pyz` (for machines with Python 3.10+).
+- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.9.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
+- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.9.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
+- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.9`** (`chmod +x Matrix-Core-Linux-x64-V0.1.9 && ./Matrix-Core-Linux-x64-V0.1.9`).
+- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.9.pyz` (for machines with Python 3.10+).
 
 ---
 
