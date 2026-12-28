@@ -328,7 +328,7 @@ class MatrixBlock:
 
 
 class MatrixCoreEngine:
-    """Core Sovereign Engine for Matrix (`MTX`) v0.1.3."""
+    """Core Sovereign Engine for Matrix (`MTX`) v0.1.4."""
 
     def __init__(
         self,
@@ -1117,6 +1117,7 @@ class MatrixCoreEngine:
                 temperature=float(payload.get("temperature", 0.25)),
                 timeout=22.0,
                 lang=req_lang,
+                gnw_context=str(payload.get("gnw_context", "")),
             )
             return {"status": "proposal_generated", "proposal": prop}
         except Exception as exc:
@@ -1140,6 +1141,7 @@ class MatrixCoreEngine:
                 evaluated_proposals=eval_props,
                 timeout=24.0,
                 lang=req_lang,
+                gnw_context=str(payload.get("gnw_context", "")),
             )
             return {"status": "critic_synthesized", "critic": critic_out}
         except Exception as exc:
@@ -1180,6 +1182,8 @@ class MatrixCoreEngine:
             kernel_version=k_ver,
             kernel_fitness=k_fit,
             lang=eff_lang,
+            gnw=self.mind.gnw,
+            embed_fn=embed_text_64d,
         )
 
         with self._lock:
@@ -1198,6 +1202,7 @@ class MatrixCoreEngine:
             "proposers_trace": swarm_out["proposers_trace"],
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
+            "gnw_workspace": swarm_out.get("gnw_workspace"),
             "evolution_generation": evo_gen,
             "kernel_version": k_ver,
             "kernel_fitness_score": k_fit,
@@ -1214,6 +1219,11 @@ class MatrixCoreEngine:
     def submit_brain_inquiry(self, question: str) -> dict[str, Any]:
         with self._lock:
             return self.mind.submit_external_inquiry(question)
+
+    def get_gnw_workspace(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            return self.mind.gnw.snapshot(lang=eff_lang)
 
     def get_mind_genome(self) -> dict[str, Any]:
         with self._lock:
@@ -1280,6 +1290,8 @@ class MatrixCoreEngine:
             kernel_version=k_ver,
             kernel_fitness=k_fit,
             lang=eff_lang,
+            gnw=self.mind.gnw,
+            embed_fn=embed_text_64d,
         )
 
         external_contributors = [
@@ -1345,6 +1357,7 @@ class MatrixCoreEngine:
             "proposers_trace": swarm_out["proposers_trace"],
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
+            "gnw_workspace": swarm_out.get("gnw_workspace"),
             "kernel_version_used": k_ver,
             "kernel_fitness_score": k_fit,
             "skill_library_count": tot_skills,
