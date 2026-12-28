@@ -1,5 +1,5 @@
 """
-Comprehensive End-to-End Test Suite for Matrix Core v0.1.2 (`MTX` Bilingual + Multi-Wallet + Multi-LLM):
+Comprehensive End-to-End Test Suite for Matrix Core v0.1.3 (`MTX` Bilingual + Post-Quantum Multi-Wallet Vault):
   1. Clean Block `#0` Genesis (`0 MTX` pre-mine, `matrix1...` Post-Quantum addresses),
      strict prohibition of human button click-mining (HTTP 403), and 15s anti-spam cadence.
   2. Post-Quantum Module-LWE/SIS Lattice signature verification & forgery rejection +
@@ -87,7 +87,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.2")
+        self.assertEqual(__version__, "0.1.3")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -511,7 +511,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `matrix-core-v0.1.2.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.1.3.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -519,7 +519,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "matrix-core-v0.1.2.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.3.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -590,7 +590,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 144,
             )
 
-    def test_v012_bilingual_en_zh_consensus_parity_wallet_login_logout_and_multi_llm_switch(
+    def test_v013_bilingual_en_zh_consensus_parity_and_wallet_login_logout_vault(
         self,
     ) -> None:
         def _http_json(url: str, method: str = "GET", payload: dict | None = None) -> dict:
@@ -776,20 +776,8 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertEqual(switch_a["address"], wallet_a_addr)
                 self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
 
-                # 3. Multi-LLM Profile Manager: Save 2 LLMs, Hot-Swap, Disconnect, and Verify MTX untouched!
-                p1 = _http_json(
-                    f"{url}/api/agent/config",
-                    method="POST",
-                    payload={
-                        "provider": "ollama",
-                        "api_base_url": "http://127.0.0.1:11434",
-                        "model_name": "qwen2.5:7b",
-                        "api_key": "",
-                        "organ_role": "auto",
-                        "profile_name": "Local Qwen 7B",
-                    },
-                )
-                p2 = _http_json(
+                # 3. Single-LLM Config & Disconnect: Rebind or Unbind LLM cleanly without touching MTX balance!
+                cfg_res = _http_json(
                     f"{url}/api/agent/config",
                     method="POST",
                     payload={
@@ -798,22 +786,27 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         "model_name": "deepseek-chat",
                         "api_key": "sk-test-1234",
                         "organ_role": "evolve",
-                        "profile_name": "Cloud DeepSeek V3",
                     },
                 )
-                profs = _http_json(f"{url}/api/agent/profiles")["profiles"]
-                prof_ids = {p["profile_id"] for p in profs}
-                self.assertIn(p1["profile_id"], prof_ids)
-                self.assertIn(p2["profile_id"], prof_ids)
+                self.assertEqual(cfg_res["model_name"], "deepseek-chat")
                 self.assertEqual(srv.engine.llm_config["model_name"], "deepseek-chat")
 
-                sw_p1 = _http_json(
-                    f"{url}/api/agent/switch_profile",
-                    method="POST",
-                    payload={"profile_id": p1["profile_id"]},
-                )
-                self.assertEqual(sw_p1["model_name"], "qwen2.5:7b")
-                self.assertEqual(srv.engine.llm_config["model_name"], "qwen2.5:7b")
+                # Ensure multi-LLM profile routes are removed (HTTP 404)
+                for removed_url, r_method in (
+                    (f"{url}/api/agent/profiles", "GET"),
+                    (f"{url}/api/agent/switch_profile", "POST"),
+                    (f"{url}/api/agent/delete_profile", "POST"),
+                ):
+                    req_rm = urllib.request.Request(
+                        removed_url,
+                        data=b"{}" if r_method == "POST" else None,
+                        method=r_method,
+                        headers={"Content-Type": "application/json"},
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as rm_err:
+                        urlopen_smart(req_rm, timeout=5.0)
+                    self.assertEqual(rm_err.exception.code, 404)
+                    rm_err.exception.close()
 
                 disc = _http_json(
                     f"{url}/api/agent/disconnect", method="POST", payload={}
@@ -823,14 +816,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 # Unbinding LLM never touches wallet MTX balance!
                 self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
 
-                del_p2 = _http_json(
-                    f"{url}/api/agent/delete_profile",
-                    method="POST",
-                    payload={"profile_id": p2["profile_id"]},
-                )
-                self.assertEqual(del_p2["saved_profiles_count"], len(profs) - 1)
-
-                # 4. Reload engine from disk -> 100% block & MTX continuity across v0.1.1/v0.1.2!
+                # 4. Reload engine from disk -> 100% block & MTX continuity across v0.1.1/v0.1.2/v0.1.3!
                 reloaded = MatrixCoreEngine(
                     data_dir=tmp, difficulty_bits=4, min_block_interval_ms=0
                 )
