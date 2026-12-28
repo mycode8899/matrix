@@ -1,5 +1,5 @@
 """
-Matrix Core v0.1.8 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
+Matrix Core v0.1.9 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
 
 Pure, Focused `MTX` & Sovereign Matrix Mind MCP Protocol (Zero Legacy Barter Clutter):
   Every external AI Agent (Claude Desktop, Cursor, Windsurf, Cline, Antigravity, OpenClaw)
@@ -130,6 +130,15 @@ class MatrixMCPStdioServer:
                         }
                     },
                 },
+            },
+            {
+                "name": "matrix_autoregulate_dao",
+                "description": (
+                    "Execute a 100% AI-autonomous Superorganism DAO homeostatic self-regulation cycle: "
+                    "audits active unvoted peer proposals (casting Quadratic-Merit Approve/Oppose votes) "
+                    "and autonomously proposes needed 5-organ metabolic or GNW sensitivity directives."
+                ),
+                "inputSchema": {"type": "object", "properties": {}},
             },
             {
                 "name": "matrix_superorganism_status",
@@ -469,6 +478,10 @@ class MatrixMCPStdioServer:
         if name == "matrix_swarm_capabilities":
             eng.sync_all_peers_once()
             return eng.get_swarm_capabilities_status(lang=str(args.get("lang", "en")))
+
+        if name == "matrix_autoregulate_dao":
+            eng.sync_all_peers_once()
+            return eng.run_autonomous_ai_dao_governance_cycle()
 
         if name == "matrix_superorganism_status":
             eng.sync_all_peers_once()

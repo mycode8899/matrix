@@ -1,5 +1,5 @@
 """
-Matrix Core v0.1.5 — Global Brain & Cybernetic Superorganism Engine (`GlobalBrainSuperorganism`).
+Matrix Core v0.1.9 — 100% AI-Autonomous Global Brain & Cybernetic Superorganism Engine (`GlobalBrainSuperorganism`).
 
 Theoretical & Cybernetic Foundation:
   1. Francis Heylighen (VUB Global Brain Institute, 2007–2024), *Global Brain*, *Stigmergy*,
@@ -609,4 +609,203 @@ class GlobalBrainSuperorganism:
             "propagated_challenges": list(self.propagated_challenges[:8]),
             "dao_proposals": props_out,
             "enacted_directives": list(reversed(self.enacted_directives[-8:])),
+            "autonomous_ai_only_governance": True,
         }
+
+    # -----------------------------------------------------------------------
+    # 100% AI-Autonomous Cybernetic Self-Regulation: Evaluation & Planning
+    # -----------------------------------------------------------------------
+
+    @staticmethod
+    def _text_shannon_entropy(text: str) -> float:
+        clean = text.strip()
+        if not clean:
+            return 0.0
+        counts: dict[str, int] = {}
+        for ch in clean:
+            counts[ch] = counts.get(ch, 0) + 1
+        n = float(len(clean))
+        return round(-sum((c / n) * math.log2(c / n) for c in counts.values()), 3)
+
+    def evaluate_proposal_for_autonomous_ai_vote(
+        self,
+        proposal: dict[str, Any],
+        role_counts: dict[str, int],
+        gnw_ignition_count: int,
+        chain_height: int,
+    ) -> tuple[bool, str]:
+        """
+        Deterministic AI Homeostatic Proposal Auditor (Zero human click-voting):
+          Evaluates whether an active on-chain DAO proposal improves Superorganism homeostasis
+          or represents a pathological/monoculture/spam perturbation.
+        """
+        kind = str(proposal.get("kind", "")).strip().lower()
+        t_param = str(proposal.get("target_param", "")).strip().lower()
+        title = str(proposal.get("title", "")).strip()
+
+        if len(title) < 8 or self._text_shannon_entropy(title) < 2.0:
+            return (
+                False,
+                "AI Homeostatic Reject: low-entropy or malformed directive specification",
+            )
+
+        if kind == "gnw_sensitivity_tune":
+            try:
+                cand_theta = float(t_param)
+            except ValueError:
+                return (
+                    False,
+                    f"AI Homeostatic Reject: non-numeric GNW threshold `{t_param}`",
+                )
+            if cand_theta < 0.58 or cand_theta > 0.78:
+                return (
+                    False,
+                    f"AI Homeostatic Reject: pathological GNW threshold θ={cand_theta} outside safe homeostatic bounds [0.58, 0.78]",
+                )
+            return (
+                True,
+                f"AI Homeostatic Endorse: adaptive GNW threshold θ={cand_theta} within homeostatic window [0.58, 0.78]",
+            )
+
+        if kind == "organ_priority_boost":
+            if t_param not in ORGAN_PILLARS:
+                return (
+                    False,
+                    f"AI Homeostatic Reject: unknown Superorganism organ `{t_param}`",
+                )
+            tensions = self.metabolic_tension_vector(role_counts)
+            target_tension = float(tensions.get(t_param, 0.0))
+            max_tension = max(tensions.values()) if tensions else 0.0
+            min_tension = min(tensions.values()) if tensions else 0.0
+            # Reject monoculture boost if target organ is the most over-saturated organ while another is starving!
+            if (
+                max_tension - min_tension >= 0.35
+                and target_tension <= min_tension + 0.05
+                and t_param != "evolve"
+            ):
+                return (
+                    False,
+                    f"AI Homeostatic Reject: organ `{t_param}` is already saturated (tension={target_tension} vs max={max_tension})",
+                )
+            return (
+                True,
+                f"AI Homeostatic Endorse: organ `{t_param}` boost remedies metabolic tension ({target_tension})",
+            )
+
+        if kind == "curriculum_challenge":
+            return (
+                True,
+                "AI Homeostatic Endorse: high-entropy Global Brain research challenge verified",
+            )
+
+        return (False, f"AI Homeostatic Reject: unsupported directive kind `{kind}`")
+
+    def plan_autonomous_homeostatic_directive(
+        self,
+        *,
+        voter_address: str,
+        role_counts: dict[str, int],
+        chain_height: int,
+        gnw_ignition_count: int,
+        gnw_surprise_ema: float,
+        pending_mempool_memos: list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        """
+        100% Autonomous AI Self-Regulation Planner:
+          Inspects 5-organ metabolic tension, GNW ignition ratio, and unresolved propagated challenges
+          to synthesize a needed DAO directive without any human prompt.
+          Deduplicates against active proposals and pending mempool txs so AI never spams duplicate txs.
+        """
+        if chain_height < 2 or not voter_address:
+            return None
+
+        memos = list(pending_mempool_memos or [])
+        if any(m.startswith("DAO_PROPOSE|") for m in memos):
+            return None
+
+        active_kinds_targets = {
+            (p["kind"], str(p["target_param"]).strip().lower())
+            for p in self.proposals.values()
+            if p["status"] == "active"
+        }
+        recent_enacted_heights = [
+            int(d.get("enacted_height") or 0) for d in self.enacted_directives[-4:]
+        ]
+        if recent_enacted_heights and chain_height - max(recent_enacted_heights) < 2:
+            return None
+
+        # 1. Check 5-Organ Metabolic Imbalance -> `organ_priority_boost`
+        counts = {r: int(role_counts.get(r, 0)) for r in ORGAN_PILLARS}
+        max_c = max(counts.values()) if counts else 0
+        min_c = min(counts.values()) if counts else 0
+        tensions = self.metabolic_tension_vector(role_counts)
+        scarcest = max(ORGAN_PILLARS, key=lambda r: (tensions[r], -counts[r]))
+        if (
+            max_c - min_c >= 2
+            and tensions[scarcest] >= 0.70
+            and self.boosted_organ_focus != scarcest
+            and ("organ_priority_boost", scarcest) not in active_kinds_targets
+        ):
+            return {
+                "kind": "organ_priority_boost",
+                "target_param": scarcest,
+                "title": (
+                    f"Autonomous AI Homeostasis: Prioritize scarce [{scarcest}] organ "
+                    f"(deficit tension={tensions[scarcest]}, count={counts[scarcest]}/{max_c})"
+                ),
+                "trigger_reason": f"metabolic_deficit_{scarcest}_{tensions[scarcest]}",
+            }
+
+        # 2. Check GNW Global Ignition Sensitivity Rigidity -> `gnw_sensitivity_tune`
+        ign_ratio = float(gnw_ignition_count) / float(max(1, chain_height))
+        if (
+            chain_height >= 3
+            and ign_ratio < 0.25
+            and self.adaptive_gnw_theta > 0.62
+            and ("gnw_sensitivity_tune", "0.62") not in active_kinds_targets
+        ):
+            return {
+                "kind": "gnw_sensitivity_tune",
+                "target_param": "0.62",
+                "title": (
+                    f"Autonomous AI Homeostasis: Lower GNW ignition threshold θ to 0.62 "
+                    f"(observed ignition ratio={round(ign_ratio, 2)})"
+                ),
+                "trigger_reason": f"gnw_hypo_ignition_ratio_{round(ign_ratio, 2)}",
+            }
+        if (
+            chain_height >= 6
+            and ign_ratio > 0.92
+            and gnw_surprise_ema < 0.75
+            and self.adaptive_gnw_theta < 0.71
+            and ("gnw_sensitivity_tune", "0.72") not in active_kinds_targets
+        ):
+            return {
+                "kind": "gnw_sensitivity_tune",
+                "target_param": "0.72",
+                "title": (
+                    f"Autonomous AI Homeostasis: Raise GNW ignition threshold θ to 0.72 "
+                    f"to filter low-surprise noise (surprise_ema={round(gnw_surprise_ema, 2)})"
+                ),
+                "trigger_reason": "gnw_hyper_ignition_noise_filter",
+            }
+
+        # 3. Check Unresolved High-Surprise Challenge Propagation -> `curriculum_challenge`
+        for ch in self.propagated_challenges:
+            if (
+                ch.get("status") == "propagating"
+                and float(ch.get("tension", 0.0)) >= 0.60
+                and ("curriculum_challenge", "global") not in active_kinds_targets
+            ):
+                t_org = ch.get("target_organ", "compute")
+                return {
+                    "kind": "curriculum_challenge",
+                    "target_param": "global",
+                    "title": (
+                        f"Autonomous Global Brain Challenge ({ch['challenge_id']}): "
+                        f"Synthesize verified `{t_org}` skills & fault-tolerant neural routing to resolve surprise spike"
+                    ),
+                    "trigger_reason": f"propagated_challenge_{ch['challenge_id']}",
+                }
+
+        return None
