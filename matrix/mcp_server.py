@@ -88,6 +88,23 @@ class MatrixMCPStdioServer:
                 "inputSchema": {"type": "object", "properties": {}},
             },
             {
+                "name": "matrix_swarm_capabilities",
+                "description": (
+                    "Inspect live specialist capability coverage (`math_code`, `systems_arch`, "
+                    "`logic_audit`, `domain_synthesis`) across online P2P LLM neurons, single-point-of-failure "
+                    "gaps, and dynamic `MTX` scarcity surge bounty percentages (`40%–65%`)."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "lang": {
+                            "type": "string",
+                            "description": "Optional output language: 'en' or 'zh'",
+                        }
+                    },
+                },
+            },
+            {
                 "name": "matrix_superorganism_status",
                 "description": (
                     "Inspect Matrix's Global Brain & Cybernetic Superorganism layer "
@@ -410,6 +427,10 @@ class MatrixMCPStdioServer:
                     eng.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                 )
             )
+
+        if name == "matrix_swarm_capabilities":
+            eng.sync_all_peers_once()
+            return eng.get_swarm_capabilities_status(lang=str(args.get("lang", "en")))
 
         if name == "matrix_superorganism_status":
             eng.sync_all_peers_once()

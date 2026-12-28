@@ -19,6 +19,13 @@ import time
 from typing import Any, Callable
 import urllib.request
 
+from matrix.bridge_pipeline import (
+    CAPABILITY_META,
+    build_capability_gap_report,
+    decompose_into_subtasks,
+    infer_node_capabilities,
+    normalize_specialty,
+)
 from matrix.global_workspace import CandidateCoalition, GlobalNeuronalWorkspace
 from matrix.network_http import urlopen_smart
 from matrix.neural_router import OnChainNeuralRouter
@@ -199,6 +206,8 @@ def generate_node_proposal(
     timeout: float = 26.0,
     lang: str = "zh",
     gnw_context: str = "",
+    subtask_spec: dict[str, Any] | None = None,
+    upstream_relay_context: str = "",
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t0 = time.perf_counter()
@@ -224,8 +233,21 @@ def generate_node_proposal(
             "If this problem yields a reusable pure-Python helper (`def skill_<lowercase_name>(...):`), include it in `new_skill_code` + `new_skill_test` to expand Matrix's permanent on-chain Skill Library!"
         )
         gnw_section = f"[Active GNW Global Workspace Broadcast]\n{gnw_context}\n\n" if gnw_context else ""
+        sub_section = (
+            f"[Assigned Specialist Sub-Task ({subtask_spec.get('subtask_id')} · {subtask_spec.get('required_capability')})]\n"
+            f"{subtask_spec.get('title')}: {subtask_spec.get('instruction')}\n\n"
+            if subtask_spec
+            else ""
+        )
+        relay_section = (
+            f"[Upstream Stage-1 Specialist Verified Relay Outputs]\n{upstream_relay_context}\n\n"
+            if upstream_relay_context
+            else ""
+        )
         user_prompt = (
             f"[Query / Paid Task]\n{query}\n\n"
+            f"{sub_section}"
+            f"{relay_section}"
             f"{gnw_section}"
             f"[On-Chain Post-Quantum Memories Retrieved by `mind_kernel`]\n{mem_block}\n\n"
             f"[Callable On-Chain Skill Library]\n{skills_catalog}\n\n"
@@ -245,8 +267,21 @@ def generate_node_proposal(
             "如果本次问题可以提炼出一个新的通用纯 Python 工具函数（命名必须为 `def skill_<英文小写名>(...):`），可在 `new_skill_code` 与 `new_skill_test` 中一并提交，帮 Matrix 母体永久扩充链上工具箱！"
         )
         gnw_section = f"【Matrix 母体当前 GNW 全局神经工作空间广播上下文】\n{gnw_context}\n\n" if gnw_context else ""
+        sub_section = (
+            f"【分配给你的专长子任务 ({subtask_spec.get('subtask_id')} · 专长域 {subtask_spec.get('required_capability')})】\n"
+            f"{subtask_spec.get('title')}：{subtask_spec.get('instruction')}\n\n"
+            if subtask_spec
+            else ""
+        )
+        relay_section = (
+            f"【上游第一阶段专长节点已通过沙箱验算的接力中间成果】\n{upstream_relay_context}\n\n"
+            if upstream_relay_context
+            else ""
+        )
         user_prompt = (
             f"【用户/智能体提问或委托任务】\n{query}\n\n"
+            f"{sub_section}"
+            f"{relay_section}"
             f"{gnw_section}"
             f"【Matrix 母体自进化内核 (mind_kernel) 检索到的链上抗量子记忆】\n{mem_block}\n\n"
             f"【Matrix 母体当前可直接调用的链上自造工具箱 (On-Chain Skill Library)】\n{skills_catalog}\n\n"
@@ -269,10 +304,22 @@ def generate_node_proposal(
     )
     parsed = parse_proposal_payload(raw_body)
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    node_caps = infer_node_capabilities(llm_config)
+    decl_spec = normalize_specialty(llm_config.get("specialty", "auto"))
+    assigned_cap = (
+        str(subtask_spec.get("required_capability", ""))
+        if subtask_spec
+        else (node_caps[0] if node_caps else "domain_synthesis")
+    )
     return {
         "node_label": node_label,
         "miner_address": miner_address,
         "agent_model_id": model_id,
+        "declared_specialty": decl_spec,
+        "node_capabilities": node_caps,
+        "subtask_id": str(subtask_spec.get("subtask_id", "sub-1")) if subtask_spec else "sub-1",
+        "capability": assigned_cap,
+        "stage": int(subtask_spec.get("stage", 1)) if subtask_spec else 1,
         "angle_hint": angle_hint,
         "answer": parsed["answer"],
         "verification_code": parsed["verification_code"],
@@ -396,6 +443,7 @@ def run_swarm_evolutionary_inference(
     lang: str = "zh",
     gnw: GlobalNeuronalWorkspace | None = None,
     embed_fn: Callable[[str], list[float]] | None = None,
+    fetch_peer_fn: Callable[[str, float], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
@@ -403,8 +451,54 @@ def run_swarm_evolutionary_inference(
     gnw_ctx = gnw.format_broadcast_prompt_context(lang=lang) if gnw is not None else ""
     neural_fw = neural_router.forward(primed_vec)
     ranked_peers = neural_router.rank_peers_for_query(candidate_peers, primed_vec)
-    top_peer_urls = [item["peer_url"] for item in ranked_peers[:3]]
+    top_peer_urls = [item["peer_url"] for item in ranked_peers[:4]]
     skills_catalog = skill_library.prompt_catalog_summary()
+
+    # 1. Bridge-AI Sub-Task Decomposition & Live Peer Specialist Capability Discovery
+    subtasks_plan = decompose_into_subtasks(query=query, task_type=task_type, lang=lang)
+    local_online = is_llm_potentially_configured(local_llm_config)
+    local_caps = infer_node_capabilities(local_llm_config) if local_online else []
+
+    peer_manifests: list[dict[str, Any]] = []
+    if fetch_peer_fn is not None and top_peer_urls:
+        with ThreadPoolExecutor(max_workers=max(1, len(top_peer_urls))) as cap_pool:
+            cap_futs = {
+                cap_pool.submit(fetch_peer_fn, f"{p_u.rstrip('/')}/core/capabilities", 2.0): p_u
+                for p_u in top_peer_urls
+            }
+            for fut in as_completed(cap_futs):
+                p_u = cap_futs[fut]
+                try:
+                    m_data = fut.result()
+                    if isinstance(m_data, dict):
+                        m_data = dict(m_data, peer_url=p_u)
+                        peer_manifests.append(m_data)
+                except Exception:
+                    peer_manifests.append(
+                        {
+                            "peer_url": p_u,
+                            "live_llm": True,
+                            "declared_specialty": "auto",
+                            "capabilities": ["math_code", "domain_synthesis"],
+                        }
+                    )
+    else:
+        for p_u in top_peer_urls:
+            peer_manifests.append(
+                {
+                    "peer_url": p_u,
+                    "live_llm": True,
+                    "declared_specialty": "auto",
+                    "capabilities": ["math_code", "domain_synthesis"],
+                }
+            )
+
+    cap_gap_report = build_capability_gap_report(
+        local_capabilities=local_caps,
+        local_llm_online=local_online,
+        peer_capability_manifests=peer_manifests,
+        lang=lang,
+    )
 
     mem_payload = [
         {
@@ -419,6 +513,7 @@ def run_swarm_evolutionary_inference(
 
     proposals: list[dict[str, Any]] = []
     peer_errors: dict[str, str] = {}
+    failover_events: list[dict[str, Any]] = []
 
     angles = (
         (
@@ -434,95 +529,278 @@ def run_swarm_evolutionary_inference(
         )
     )
 
-    tasks_to_run: list[tuple[str, Callable[[], dict[str, Any]]]] = []
-
-    if is_llm_potentially_configured(local_llm_config):
-        tasks_to_run.append(
-            (
-                "local-primary",
-                lambda: generate_node_proposal(
-                    llm_config=local_llm_config,
-                    miner_address=local_miner_address,
-                    node_label=f"local:{local_node_label}",
-                    query=query,
-                    task_type=task_type,
-                    memories_context=mem_payload,
-                    skills_catalog=skills_catalog,
-                    angle_hint=angles[0],
-                    temperature=0.15,
-                    timeout=25.0,
-                    lang=lang,
-                    gnw_context=gnw_ctx,
+    # Build available neuron pool (local + online peers) with specialist capability tags
+    available_neurons: list[dict[str, Any]] = []
+    if local_online:
+        available_neurons.append(
+            {
+                "kind": "local",
+                "tag": "local-primary",
+                "peer_url": "",
+                "declared_specialty": normalize_specialty(
+                    local_llm_config.get("specialty", "auto")
                 ),
-            )
+                "capabilities": local_caps or ["domain_synthesis"],
+            }
+        )
+    peer_manifest_by_url = {m["peer_url"]: m for m in peer_manifests}
+    for p_u in top_peer_urls:
+        pm = peer_manifest_by_url.get(p_u, {})
+        if pm.get("live_llm") is False:
+            continue
+        available_neurons.append(
+            {
+                "kind": "peer",
+                "tag": p_u,
+                "peer_url": p_u,
+                "declared_specialty": normalize_specialty(
+                    pm.get("declared_specialty", "auto")
+                ),
+                "capabilities": list(pm.get("capabilities") or ["domain_synthesis"]),
+            }
         )
 
-    for idx, peer_url in enumerate(top_peer_urls):
-        angle = angles[(idx + 1) % len(angles)]
-
-        def _make_peer_call(
-            p_url: str = peer_url, p_angle: str = angle
-        ) -> dict[str, Any]:
-            resp = post_peer_fn(
-                p_url,
-                "/core/infer_proposal",
-                {
-                    "hop": 0,
-                    "query": query,
-                    "task_type": task_type,
-                    "memories": mem_payload,
-                    "skills_catalog": skills_catalog,
-                    "angle_hint": p_angle,
-                    "temperature": 0.25,
-                    "lang": lang,
-                    "gnw_context": gnw_ctx,
-                },
-                25.0,
-            )
-            if resp.get("status") != "proposal_generated" or not resp.get("proposal"):
-                raise RuntimeError(str(resp.get("error", "peer_has_no_live_llm")))
-            prop = dict(resp["proposal"])
-            prop["peer_url"] = p_url
-            return prop
-
-        tasks_to_run.append((peer_url, _make_peer_call))
-
-    if tasks_to_run:
-        with ThreadPoolExecutor(max_workers=max(1, len(tasks_to_run))) as pool:
-            fut_map = {pool.submit(fn): tag for tag, fn in tasks_to_run}
-            for fut in as_completed(fut_map):
-                tag = fut_map[fut]
-                try:
-                    prop = fut.result()
-                    if prop and str(prop.get("answer", "")).strip():
-                        proposals.append(prop)
-                except Exception as exc:
-                    peer_errors[tag] = str(exc)
-
-    if (
-        len(proposals) == 1
-        and proposals[0].get("node_label", "").startswith("local:")
-        and task_type != "free_query"
-    ):
-        try:
-            second_prop = generate_node_proposal(
+    def _invoke_neuron(
+        neuron: dict[str, Any],
+        sub_spec: dict[str, Any] | None,
+        p_angle: str,
+        relay_ctx: str = "",
+        temp: float = 0.2,
+    ) -> dict[str, Any]:
+        if neuron["kind"] == "local":
+            return generate_node_proposal(
                 llm_config=local_llm_config,
                 miner_address=local_miner_address,
-                node_label=f"local:{local_node_label}#adversarial",
+                node_label=f"local:{local_node_label}",
                 query=query,
                 task_type=task_type,
                 memories_context=mem_payload,
                 skills_catalog=skills_catalog,
-                angle_hint=angles[1],
-                temperature=0.45,
-                timeout=24.0,
+                angle_hint=p_angle,
+                temperature=temp,
+                timeout=25.0,
                 lang=lang,
                 gnw_context=gnw_ctx,
+                subtask_spec=sub_spec,
+                upstream_relay_context=relay_ctx,
             )
-            if second_prop and str(second_prop.get("answer", "")).strip():
-                proposals.append(second_prop)
-        except Exception:
-            pass
+        p_url = neuron["peer_url"]
+        resp = post_peer_fn(
+            p_url,
+            "/core/infer_proposal",
+            {
+                "hop": 0,
+                "query": query,
+                "task_type": task_type,
+                "memories": mem_payload,
+                "skills_catalog": skills_catalog,
+                "angle_hint": p_angle,
+                "temperature": temp,
+                "lang": lang,
+                "gnw_context": gnw_ctx,
+                "subtask_spec": sub_spec,
+                "upstream_relay_context": relay_ctx,
+            },
+            25.0,
+        )
+        if resp.get("status") != "proposal_generated" or not resp.get("proposal"):
+            raise RuntimeError(str(resp.get("error", "peer_has_no_live_llm")))
+        prop = dict(resp["proposal"])
+        prop["peer_url"] = p_url
+        if "declared_specialty" not in prop:
+            prop["declared_specialty"] = neuron["declared_specialty"]
+        return prop
+
+    stage1_subtasks = [st for st in subtasks_plan if int(st.get("stage", 1)) == 1]
+    stage2_subtasks = [st for st in subtasks_plan if int(st.get("stage", 1)) >= 2]
+
+    # Assign Stage-1 sub-tasks to specialist-matched neurons + enlist remaining live peers
+    stage1_assignments: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+    used_tags: set[str] = set()
+    for idx, st in enumerate(stage1_subtasks):
+        req_cap = str(st["required_capability"])
+        cap_meta = CAPABILITY_META.get(req_cap, CAPABILITY_META["domain_synthesis"])
+        st_angle = cap_meta["angle_en"] if is_en else cap_meta["angle_zh"]
+
+        # Rank unused neurons by exact declared_specialty > capability membership
+        cand_neurons = sorted(
+            available_neurons,
+            key=lambda n: (
+                n["tag"] not in used_tags,
+                n["declared_specialty"] == req_cap,
+                req_cap in n["capabilities"],
+            ),
+            reverse=True,
+        )
+        if cand_neurons:
+            chosen = cand_neurons[0]
+            used_tags.add(chosen["tag"])
+            stage1_assignments.append((chosen, st, st_angle))
+
+    # Also enlist any remaining unused Stage-1 peers (preserving parallel cross-peer anti-hallucination!)
+    reserve_stage2_tag = ""
+    unused_neurons = [n for n in available_neurons if n["tag"] not in used_tags]
+    if stage2_subtasks and len(available_neurons) >= 3 and unused_neurons:
+        req2 = str(stage2_subtasks[0]["required_capability"])
+        unused_neurons.sort(
+            key=lambda n: (
+                n["declared_specialty"] == req2,
+                req2 in n["capabilities"],
+            ),
+            reverse=True,
+        )
+        reserve_stage2_tag = unused_neurons[0]["tag"]
+
+    for extra_idx, extra_n in enumerate(unused_neurons):
+        if extra_n["tag"] == reserve_stage2_tag:
+            continue
+        fallback_st = stage1_subtasks[extra_idx % max(1, len(stage1_subtasks))]
+        ang = angles[(extra_idx + 1) % len(angles)]
+        stage1_assignments.append((extra_n, fallback_st, ang))
+
+    stage1_results_by_subtask: dict[str, list[dict[str, Any]]] = {}
+    if stage1_assignments:
+        with ThreadPoolExecutor(max_workers=max(1, len(stage1_assignments))) as pool:
+            fut_map = {
+                pool.submit(_invoke_neuron, n_obj, st_obj, ang_txt, "", 0.2): (
+                    n_obj,
+                    st_obj,
+                    ang_txt,
+                )
+                for n_obj, st_obj, ang_txt in stage1_assignments
+            }
+            for fut in as_completed(fut_map):
+                n_obj, st_obj, ang_txt = fut_map[fut]
+                try:
+                    prop = fut.result()
+                    if prop and str(prop.get("answer", "")).strip():
+                        proposals.append(prop)
+                        stage1_results_by_subtask.setdefault(
+                            st_obj["subtask_id"], []
+                        ).append(prop)
+                except Exception as exc:
+                    peer_errors[n_obj["tag"]] = str(exc)
+
+    # Automatic Failover Redundancy: if a Stage-1 sub-task had 0 valid responses (primary offline)
+    # or ALL responses failed AST sandbox verification, fail over to a healthy backup neuron!
+    for st_obj in stage1_subtasks:
+        sid = st_obj["subtask_id"]
+        got_props = stage1_results_by_subtask.get(sid, [])
+        needs_failover = len(got_props) == 0
+        if not needs_failover:
+            # Check if every candidate on this sub-task failed executable verification
+            all_bad = True
+            for gp in got_props:
+                vc = str(gp.get("verification_code", "")).strip()
+                if not vc or skill_library.execute_verification_snippet(vc).get("passed"):
+                    all_bad = False
+                    break
+            needs_failover = all_bad
+
+        if needs_failover:
+            tried_tags = {
+                str(gp.get("peer_url") or "local-primary") for gp in got_props
+            } | set(peer_errors.keys())
+            backups = [n for n in available_neurons if n["tag"] not in tried_tags]
+            backups.sort(key=lambda n: n["tag"] != reserve_stage2_tag, reverse=True)
+            if backups:
+                bk = backups[0]
+                req_cap = str(st_obj["required_capability"])
+                st_angle = (
+                    CAPABILITY_META[req_cap]["angle_en"]
+                    if is_en
+                    else CAPABILITY_META[req_cap]["angle_zh"]
+                )
+                try:
+                    fo_prop = _invoke_neuron(bk, st_obj, st_angle, "", 0.15)
+                    if fo_prop and str(fo_prop.get("answer", "")).strip():
+                        proposals.append(fo_prop)
+                        stage1_results_by_subtask.setdefault(sid, []).append(fo_prop)
+                        failover_events.append(
+                            {
+                                "subtask_id": sid,
+                                "required_capability": req_cap,
+                                "backup_neuron": bk["tag"],
+                                "reason": "primary_offline_or_sandbox_hallucination",
+                            }
+                        )
+                except Exception as exc:
+                    peer_errors[bk["tag"]] = str(exc)
+
+    # Stage-2 Off-Chain Upstream Relay: pass Stage-1 verified outputs into a distinct Stage-2 specialist
+    # (or local adversarial self-audit when only 1 local neuron is online on a paid job)!
+    if stage2_subtasks and proposals and available_neurons:
+        healthy_neurons = [
+            n for n in available_neurons if n["tag"] not in peer_errors
+        ]
+        stage1_used_tags = {
+            str(p.get("peer_url") or "local-primary") for p in proposals
+        }
+        unused_stage2 = [
+            n for n in healthy_neurons if n["tag"] not in stage1_used_tags
+        ]
+        single_local_only = (
+            len(proposals) == 1
+            and str(proposals[0].get("node_label", "")).startswith("local:")
+            and task_type != "free_query"
+        )
+        stage2_pool = unused_stage2 if unused_stage2 else (
+            [n for n in healthy_neurons if n["kind"] == "local"]
+            if single_local_only
+            else []
+        )
+        if stage2_pool:
+            relay_lines: list[str] = []
+            for p1 in proposals[:3]:
+                vc1 = str(p1.get("verification_code", "")).strip()
+                sb1 = (
+                    skill_library.execute_verification_snippet(vc1)
+                    if vc1
+                    else {"executed": False, "passed": False, "result": None}
+                )
+                if sb1.get("executed") and not sb1.get("passed"):
+                    continue  # Never relay a sandbox-disqualified hallucination downstream!
+                sb_tag = (
+                    f" [AST Sandbox Verified result={repr(sb1['result'])}]"
+                    if sb1.get("passed")
+                    else ""
+                )
+                relay_lines.append(
+                    f"- [{p1.get('subtask_id')} · {p1.get('capability')} · {p1.get('agent_model_id')}]{sb_tag}: "
+                    f"{str(p1.get('answer', ''))[:320]}"
+                )
+            relay_blob = "\n".join(relay_lines)
+
+            st2 = stage2_subtasks[0]
+            req2 = str(st2["required_capability"])
+            stage2_pool.sort(
+                key=lambda n: (
+                    n["tag"] == reserve_stage2_tag,
+                    n["declared_specialty"] == req2,
+                    req2 in n["capabilities"],
+                ),
+                reverse=True,
+            )
+            chosen2 = stage2_pool[0]
+            ang2 = (
+                CAPABILITY_META.get(req2, CAPABILITY_META["logic_audit"])["angle_en"]
+                if is_en
+                else CAPABILITY_META.get(req2, CAPABILITY_META["logic_audit"])["angle_zh"]
+            )
+            try:
+                p2_out = _invoke_neuron(
+                    chosen2,
+                    st2,
+                    ang2,
+                    relay_ctx=relay_blob,
+                    temp=0.35 if chosen2["tag"] in stage1_used_tags else 0.2,
+                )
+                if p2_out and str(p2_out.get("answer", "")).strip():
+                    if chosen2["tag"] in stage1_used_tags and chosen2["kind"] == "local":
+                        p2_out["node_label"] = f"local:{local_node_label}#stage2-{req2}"
+                    proposals.append(p2_out)
+            except Exception:
+                pass
 
     minted_skills: list[dict[str, Any]] = []
     sandbox_verified_count = 0
@@ -702,6 +980,9 @@ def run_swarm_evolutionary_inference(
                 "train_steps": neural_router.train_steps,
             },
             "gnw_workspace": gnw_snap,
+            "subtasks_plan": subtasks_plan,
+            "capability_gap_report": cap_gap_report,
+            "failover_events": failover_events,
             "minted_skills": [],
             "direct_skill_execution": direct_skill,
             "contributing_peer_miners": [],
@@ -811,20 +1092,22 @@ def run_swarm_evolutionary_inference(
             )
 
     contributing_miners = []
-    seen_addrs: set[str] = set()
     for p in proposals:
         m_addr = str(p.get("miner_address", "")).strip()
         sb_p = p.get("sandbox_verification") or {}
         is_disqualified = bool(sb_p.get("executed")) and not bool(sb_p.get("passed"))
-        if m_addr and m_addr not in seen_addrs and not is_disqualified:
-            seen_addrs.add(m_addr)
+        if m_addr and not is_disqualified:
             contributing_miners.append(
                 {
                     "miner_address": m_addr,
                     "agent_model_id": p.get("agent_model_id", ""),
                     "node_label": p.get("node_label", ""),
+                    "subtask_id": p.get("subtask_id", "sub-1"),
+                    "capability": p.get("capability", "domain_synthesis"),
+                    "declared_specialty": p.get("declared_specialty", "auto"),
                     "verification_score": p.get("verification_score", 0.0),
                     "sandbox_passed": bool(sb_p.get("passed")),
+                    "answer_excerpt": str(p.get("answer", ""))[:240],
                 }
             )
 
@@ -878,6 +1161,9 @@ def run_swarm_evolutionary_inference(
             "node_label": p.get("node_label"),
             "miner_address": p.get("miner_address"),
             "agent_model_id": p.get("agent_model_id"),
+            "subtask_id": p.get("subtask_id", "sub-1"),
+            "capability": p.get("capability", "domain_synthesis"),
+            "declared_specialty": p.get("declared_specialty", "auto"),
             "angle_hint": p.get("angle_hint"),
             "verification_score": p.get("verification_score"),
             "gnw_ignited": bool(p.get("gnw_ignited", False)),
@@ -915,6 +1201,9 @@ def run_swarm_evolutionary_inference(
             "train_steps": neural_router.train_steps,
         },
         "gnw_workspace": gnw_snap_live,
+        "subtasks_plan": subtasks_plan,
+        "capability_gap_report": cap_gap_report,
+        "failover_events": failover_events,
         "minted_skills": minted_skills,
         "contributing_peer_miners": contributing_miners,
         "proposers_trace": proposers_trace,

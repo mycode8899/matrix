@@ -1,18 +1,18 @@
 """
-Matrix Core v0.1.5 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
+Matrix Core v0.1.6 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
 
-v0.1.5 Global Brain & Cybernetic Superorganism Edition:
-  - Macro-Network Cybernetic Superorganism (`matrix/superorganism_dao.py`) grounded in
-    Francis Heylighen's Global Brain (Stigmergy, Hebbian Synaptic Reinforcement, Challenge
-    Propagation) & Martin Schmalzried (2026, *"The Societal Implications of Blockchain
-    Technology in the Evolution of Humanity as a 'Superorganism'"*):
-    Anti-Plutocratic Quadratic-Merit DAO Organ Governance, Distributed Metabolic Homeostasis,
-    and Societal Pathology Immune Monitoring (Gini / Whale-Resistance / Division-of-Labor)
-  - Intra-Brain Global Neuronal Workspace (`matrix/global_workspace.py`, Baars 1988 &
-    Dehaene-Changeux Neuron 2011): non-linear recurrent Global Ignition & Working Memory
-  - Adaptive Bilingual UI (`English` / `中文`) & Post-Quantum Multi-Wallet Account Vault
-  - 100% Backward-Compatible with all `v0.1.1`–`v0.1.4` `MTX` blocks & balances (`~/.matrix/chain_matrix_v01.json`)
+v0.1.6 Multi-Specialist Pipeline Relay & Off-Chain PQC Micro-Receipts Edition:
+  - Bridge-AI Sub-Task Decomposition & Specialist Capability Relay (`matrix/bridge_pipeline.py`):
+    4 specialist domains (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`),
+    Stage-1 parallel specialist execution -> Stage-2 off-chain verified relay, and automatic
+    failover when any peer drops offline or fails AST sandbox verification
+  - Anti-Paralysis Capability Gap Monitor & Dynamic `MTX` Surge Bounty (`40% -> 55%~65%`)
+  - Off-Chain Post-Quantum Module-LWE Micro-Receipts (`SignedInferenceMicroReceipt`) +
+    Atomic Single-Block Multi-Peer Batch Settlement
+  - Global Brain Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026) +
+    Global Neuronal Workspace (`GNW`, Baars 1988 / Dehaene-Changeux Neuron 2011)
+  - 100% Backward-Compatible with all `v0.1.1`–`v0.1.5` `MTX` blocks & balances (`~/.matrix/chain_matrix_v01.json`)
 """
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 CURRENCY_SYMBOL = "MTX"

@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.1.5 (`MTX`).
+Command-Line Entrypoint for Matrix Core v0.1.6 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.1.5 — Global Brain Superorganism, GNW Cognitive Mind & Post-Quantum Wallet Node (MTX)"
+        description="Matrix Core v0.1.6 — Multi-Specialist Swarm Pipeline, Global Brain Superorganism & GNW Mind (MTX)"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
             "wallet-login",
             "wallet-logout",
             "brain-query",
+            "swarm-capabilities",
             "superorganism",
             "mind-gnw",
             "mind-genome",
@@ -161,6 +162,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "wallet-logout":
         print(json.dumps(eng.logout_wallet(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "swarm-capabilities":
+        _attach_cli_peers(eng, seeds, not args.no_default_seeds)
+        eng.sync_all_peers_once()
+        print(
+            json.dumps(
+                eng.get_swarm_capabilities_status(lang=args.lang),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         return 0
 
     if args.command == "superorganism":
