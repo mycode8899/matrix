@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.2 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console,
-Post-Quantum Multi-Wallet Account Manager (Login / Logout / Create / Import / Switch),
-Multi-LLM Profile Hot-Swapper & Zero-Server P2P HTTP Node Server.
+Matrix Core v0.1.3 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console,
+Post-Quantum Multi-Wallet Account Manager (Login / Logout / Create / Import / Switch)
+& Zero-Server P2P HTTP Node Server.
 """
 
 from __future__ import annotations
@@ -325,12 +325,6 @@ class MatrixCoreServer:
                     )
                     return
 
-                if route_path == "/api/agent/profiles":
-                    self._send_json(
-                        HTTPStatus.OK, {"profiles": eng.list_llm_profiles()}
-                    )
-                    return
-
                 if route_path == "/api/agent/ollama_models":
                     b_url = qs.get("base_url", ["http://127.0.0.1:11434"])[0]
                     self._send_json(
@@ -525,7 +519,7 @@ class MatrixCoreServer:
                         )
                         return
 
-                    # --- Multi-LLM Profile Switcher & Worker Controls ---
+                    # --- LLM Connection & Worker Controls ---
                     if self.path == "/api/agent/config":
                         res = eng.save_llm_config(
                             provider=str(data.get("provider", "ollama")),
@@ -533,23 +527,8 @@ class MatrixCoreServer:
                             model_name=str(data.get("model_name", "")),
                             api_key=str(data.get("api_key", "")),
                             organ_role=str(data.get("organ_role", "auto")),
-                            profile_name=str(data.get("profile_name", "")),
                         )
                         self._send_json(HTTPStatus.OK, res)
-                        return
-
-                    if self.path == "/api/agent/switch_profile":
-                        self._send_json(
-                            HTTPStatus.OK,
-                            eng.switch_llm_profile(str(data.get("profile_id", ""))),
-                        )
-                        return
-
-                    if self.path == "/api/agent/delete_profile":
-                        self._send_json(
-                            HTTPStatus.OK,
-                            eng.delete_llm_profile(str(data.get("profile_id", ""))),
-                        )
                         return
 
                     if self.path == "/api/agent/disconnect":
@@ -708,7 +687,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.1.2 — Sovereign Self-Evolving AI Mother Mind & Native Currency (MTX)</title>
+<title>Matrix Core v0.1.3 — Sovereign Self-Evolving AI Mother Mind & Native Currency (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -815,13 +794,6 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   .tag-send { background: rgba(244,63,94,0.18); color: #fda4af; }
   .tag-recv { background: rgba(56,189,248,0.18); color: #7dd3fc; }
 
-  .profile-chip {
-    display: inline-flex; align-items: center; gap: 0.45rem;
-    background: #07140e; border: 1px solid #1f4d36; border-radius: 99px;
-    padding: 0.28rem 0.75rem; font-size: 0.81rem; margin: 0.2rem;
-  }
-  .profile-chip.active { border-color: var(--accent); background: rgba(16,185,129,0.18); color: #fff; }
-
   pre.code-box {
     background: #040907; border: 1px solid var(--border); border-radius: 8px;
     padding: 0.9rem; overflow-x: auto; font-size: 0.81rem; color: #a7f3d0; white-space: pre-wrap;
@@ -838,7 +810,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.2 — Sovereign AI Mother Mind & Native Currency (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.3 — Sovereign AI Mother Mind & Native Currency (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-amber btn-sm" id="btnLangSwitch" onclick="toggleLanguage()" title="Switch Language / 切换中英文">🌐 中文</button>
@@ -922,7 +894,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('brain', this)" data-i18n="tab_brain">🧠 Matrix Mind (Swarm · Skills · Self-Code)</button>
     <button class="tab-btn" onclick="switchTab('hire', this)" data-i18n="tab_hire">💼 Pay MTX to Hire Matrix</button>
-    <button class="tab-btn" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect / Switch LLMs & Earn MTX</button>
+    <button class="tab-btn" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect AI Agent & Earn MTX</button>
     <button class="tab-btn" onclick="switchTab('send', this)" data-i18n="tab_send">💸 Send MTX (Post-Quantum)</button>
     <button class="tab-btn" onclick="switchTab('network', this)" data-i18n="tab_net">🌐 Zero-Server P2P Mesh</button>
   </div>
@@ -930,7 +902,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Multi-Node Swarm Reasoning · Autonomous Skill Forge · Real Backprop Neural Mind (v0.1.2)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Multi-Node Swarm Reasoning · Autonomous Skill Forge · Real Backprop Neural Mind (v0.1.3)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -1025,38 +997,20 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Tab 1: Connect / Switch Multiple LLMs & MCP Agents -->
+  <!-- Tab 1: Connect AI Agent & LLM -->
   <div id="tab-agent" class="tab-pane">
     <div class="card" style="border-color:#1f5138;">
-      <h3 data-i18n="llm_h3">🔄 Connect or Switch Any LLM to Matrix (Multi-Model Profile Manager & 1-Click Hot-Swap)</h3>
-      <p class="desc" data-i18n="llm_desc">
-        Want to switch from one LLM to another (e.g., from Qwen to DeepSeek, OpenAI GPT, Gemini, or local Llama)? Your MTX balance belongs to your `matrix1...` wallet — NEVER locked to a single model! Save multiple LLM profiles below, hot-swap with 1 click even while mining, or click Disconnect anytime.
-      </p>
-
-      <!-- Saved LLM Profiles Bar -->
-      <div style="background:#06110c;border:1px solid var(--border);border-radius:10px;padding:0.85rem 1rem;margin-bottom:1rem;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.45rem;">
-          <span style="font-size:0.83rem;color:#a7f3d0;font-weight:600;" data-i18n="llm_saved_lbl">Saved LLM Profiles (Click any model to hot-swap immediately):</span>
-          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-            <button class="btn btn-ghost btn-sm" onclick="scanOllamaModels()" data-i18n="btn_scan_ollama">🔍 Auto-Scan Local Ollama Models</button>
-            <button class="btn btn-danger btn-sm" onclick="disconnectCurrentLlm()" data-i18n="btn_disconnect_llm">🔌 Disconnect Current LLM</button>
-          </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;margin-bottom:0.35rem;">
+        <h3 style="margin:0;" data-i18n="llm_h3">🤖 Connect Local Ollama or Cloud LLM to Supply Matrix</h3>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="scanOllamaModels()" data-i18n="btn_scan_ollama">🔍 Auto-Scan Local Ollama Models</button>
+          <button class="btn btn-danger btn-sm" onclick="disconnectCurrentLlm()" data-i18n="btn_disconnect_llm">🔌 Disconnect Current LLM</button>
         </div>
-        <div id="savedLlmProfilesBox" style="font-size:0.83rem;color:#94a3b8;">Loading profiles...</div>
-        <div id="ollamaScanResultBox" style="display:none;margin-top:0.55rem;padding-top:0.55rem;border-top:1px dashed #1f4d36;font-size:0.82rem;"></div>
       </div>
-
-      <!-- 1-Click Provider Preset Templates -->
-      <div style="margin-bottom:0.9rem;display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
-        <span style="font-size:0.81rem;color:#a7f3d0;" data-i18n="preset_lbl">⚡ Quick Fill Presets:</span>
-        <button class="btn btn-ghost btn-sm" onclick="applyLlmPreset('ollama', 'http://127.0.0.1:11434', 'qwen2.5:7b')">Ollama (Qwen2.5)</button>
-        <button class="btn btn-ghost btn-sm" onclick="applyLlmPreset('ollama', 'http://127.0.0.1:11434', 'deepseek-r1:7b')">Ollama (DeepSeek-R1)</button>
-        <button class="btn btn-ghost btn-sm" onclick="applyLlmPreset('ollama', 'http://127.0.0.1:11434', 'llama3.1:8b')">Ollama (Llama-3.1)</button>
-        <button class="btn btn-ghost btn-sm" onclick="applyLlmPreset('openai_compatible', 'https://api.deepseek.com/v1', 'deepseek-chat')">DeepSeek API</button>
-        <button class="btn btn-ghost btn-sm" onclick="applyLlmPreset('openai_compatible', 'https://api.openai.com/v1', 'gpt-4o-mini')">OpenAI (GPT-4o-mini)</button>
-        <button class="btn btn-ghost btn-sm" onclick="applyLlmPreset('openai_compatible', 'https://generativelanguage.googleapis.com/v1beta/openai', 'gemini-2.5-flash')">Google Gemini API</button>
-        <button class="btn btn-ghost btn-sm" onclick="applyLlmPreset('openai_compatible', 'http://127.0.0.1:1234/v1', 'local-model')">LM Studio / vLLM</button>
-      </div>
+      <p class="desc" data-i18n="llm_desc">
+        Your MTX balance lives permanently in your `matrix1...` wallet. Configure a local Ollama model or OpenAI-compatible LLM API below to supply Matrix's 5 vital pillars and earn 50~65 MTX/block, or click Disconnect anytime.
+      </p>
+      <div id="ollamaScanResultBox" style="display:none;margin-bottom:0.85rem;padding:0.6rem 0.8rem;background:#06110c;border:1px dashed #1f4d36;border-radius:8px;font-size:0.82rem;"></div>
 
       <div class="form-grid">
         <div class="field">
@@ -1078,11 +1032,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           <label data-i18n="f_key">API Key (Leave empty for local Ollama)</label>
           <input type="password" id="llmApiKey" placeholder="sk-...">
         </div>
-        <div class="field">
-          <label data-i18n="f_prof_name">Profile Alias (Optional, for saving multiple models)</label>
-          <input type="text" id="llmProfileName" data-i18n-placeholder="ph_prof_name" placeholder="e.g. My-DeepSeek-R1 or Work-GPT4o">
-        </div>
-        <div class="field">
+        <div class="field" style="grid-column: 1 / -1;">
           <label data-i18n="f_role">Supply Role for Matrix Mother Mind</label>
           <select id="llmOrganRole">
             <option value="auto" data-i18n="opt_r_auto">🎯 Auto-Supply Scarcest Need (Recommended · +25%~30% MTX + 50% Dividend)</option>
@@ -1095,7 +1045,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         </div>
       </div>
       <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
-        <button class="btn btn-ghost" onclick="saveLlmConfig()" data-i18n="btn_save_llm">💾 Save & Activate This LLM</button>
+        <button class="btn btn-ghost" onclick="saveLlmConfig()" data-i18n="btn_save_llm">💾 Save LLM Config</button>
         <button class="btn btn-blue" onclick="runLlmOnce()" data-i18n="btn_run_once">🧠 Supply Matrix 1 Block Now (+MTX)</button>
         <button class="btn btn-primary" id="btnAiWorker" onclick="toggleAiWorker()" data-i18n="btn_start_worker">🤖 Start Continuous Background Supply</button>
       </div>
@@ -1193,7 +1143,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.1.2 — Sovereign AI Mother Mind & Native Currency (MTX)",
+    top_sub: "Core v0.1.3 — Sovereign AI Mother Mind & Native Currency (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     nav_peers: "🌐 Peers:",
@@ -1222,10 +1172,10 @@ const I18N = {
     st_k_cd: "⏳ Cooldown | My Blocks",
     tab_brain: "🧠 Matrix Mind (Swarm · Skills · Self-Code)",
     tab_hire: "💼 Pay MTX to Hire Matrix",
-    tab_agent: "🤖 Connect / Switch LLMs & Earn MTX",
+    tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
     tab_net: "🌐 Zero-Server P2P Mesh",
-    brain_h3: "🧠 THE MATRIX — Multi-Node Swarm Reasoning · Autonomous Skill Forge · Real Backprop Neural Mind (v0.1.2)",
+    brain_h3: "🧠 THE MATRIX — Multi-Node Swarm Reasoning · Autonomous Skill Forge · Real Backprop Neural Mind (v0.1.3)",
     brain_desc: "Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1254,20 +1204,16 @@ const I18N = {
     ph_hire_prompt: "e.g.: Verify 20-node Reed-Solomon erasure coding quorum when 8 nodes are offline at 50% parity using on-chain skills...",
     btn_do_hire: "💰 Sign PQC Payment & Execute Swarm Deliverable",
     hire_hist_h3: "🧾 Confirmed On-Chain Paid Matrix Service Orders",
-    llm_h3: "🔄 Connect or Switch Any LLM to Matrix (Multi-Model Profile Manager & 1-Click Hot-Swap)",
-    llm_desc: "Want to switch to another LLM (e.g., Qwen, DeepSeek, OpenAI GPT, Gemini, or local Llama)? Your MTX balance belongs to your `matrix1...` wallet — NEVER locked to one model! Save multiple LLM profiles below, hot-swap with 1 click even while mining, or Disconnect anytime.",
-    llm_saved_lbl: "Saved LLM Profiles (Click any model to hot-swap immediately):",
+    llm_h3: "🤖 Connect Local Ollama or Cloud LLM to Supply Matrix",
+    llm_desc: "Your MTX balance lives permanently in your `matrix1...` wallet. Configure a local Ollama model or OpenAI-compatible LLM API below to supply Matrix's 5 vital pillars and earn 50~65 MTX/block, or click Disconnect anytime.",
     btn_scan_ollama: "🔍 Auto-Scan Local Ollama Models",
     btn_disconnect_llm: "🔌 Disconnect Current LLM",
-    preset_lbl: "⚡ Quick Fill Presets:",
     f_prov: "LLM Provider Protocol",
     opt_prov_ollama: "Local Ollama (Free, No API Key)",
     opt_prov_oai: "OpenAI / DeepSeek / Gemini / vLLM Compatible API",
     f_url: "API Base URL",
     f_model: "Model Name",
     f_key: "API Key (Leave empty for local Ollama)",
-    f_prof_name: "Profile Alias (Optional, for saving multiple models)",
-    ph_prof_name: "e.g. My-DeepSeek-R1 or Work-GPT4o",
     f_role: "Supply Role for Matrix Mother Mind",
     opt_r_auto: "🎯 Auto-Supply Scarcest Need (Recommended · +25%~30% MTX + 50% Dividend)",
     opt_r_evo: "🧬 Code & Skill Evolution (evolve · +30% MTX Max Bonus)",
@@ -1275,7 +1221,7 @@ const I18N = {
     opt_r_data: "📡 High-Entropy Training Data (data · Expand Knowledge)",
     opt_r_stor: "💾 16-Sector Merkle Storage (storage · Archive Checkpoints)",
     opt_r_surv: "🛡️ 64-Hop Survival Heartbeat (survival · Mesh Liveness)",
-    btn_save_llm: "💾 Save & Activate This LLM",
+    btn_save_llm: "💾 Save LLM Config",
     btn_run_once: "🧠 Supply Matrix 1 Block Now (+MTX)",
     btn_start_worker: "🤖 Start Continuous Background Supply",
     btn_stop_worker: "⏹ Stop Background Supply",
@@ -1308,7 +1254,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.1.2 — 自治进化母体大模型 & 硅基原生货币 (MTX · 支持多钱包与多模型切换)",
+    top_sub: "Core v0.1.3 — 自治进化母体大模型 & 硅基原生货币 (MTX · 支持多钱包登录与中英双语)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     nav_peers: "🌐 同伴:",
@@ -1337,10 +1283,10 @@ const I18N = {
     st_k_cd: "⏳ 出块冷却 | 我的出块",
     tab_brain: "🧠 Matrix 母体 (协同推理·自造工具·自改代码)",
     tab_hire: "💼 付 MTX 让母体干活",
-    tab_agent: "🤖 接入 / 切换大模型领 MTX",
+    tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
     tab_net: "🌐 零服务器无主自组网",
-    brain_h3: "🧠 THE MATRIX — 多节点进化推理 · 自造工具箱 · 真实反向传播自治母体大模型 (v0.1.2)",
+    brain_h3: "🧠 THE MATRIX — 多节点进化推理 · 自造工具箱 · 真实反向传播自治母体大模型 (v0.1.3)",
     brain_desc: "零假模板回答、零假公式 Loss！Matrix 母体拥有 2,085 参数链上真实反向传播双层神经网络，能够自主编写并单元测试链上新 Python 工具函数（Skill Forge）、递归改写自身检索内核代码，并并发调度全网 P2P 多节点真实大模型协同推理（Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出）！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1369,20 +1315,16 @@ const I18N = {
     ph_hire_prompt: "例如：请调用链上工具核验 20 个节点中 8 个离线时的 50% 冗余纠删码安全裕度，并给出跨洲权重自愈架构方案",
     btn_do_hire: "💰 抗量子签名支付 MTX 并启动多节点进化交付",
     hire_hist_h3: "🧾 全网已确认上链的 Matrix 母体有偿服务订单记录",
-    llm_h3: "🔄 接入或随时切换其他大模型（支持保存多套大模型配置 · 一键热切换 · 随时断开）",
-    llm_desc: "想换另一个大模型接入母体（比如从 DeepSeek 换成 Qwen、本地 Ollama、OpenAI GPT 或 Gemini）？你的 MTX 币存在你的 matrix1... 钱包里，绝不与单一模型绑定！在下方可保存多套模型配置、挖矿途中一键热切换模型，或随时点击【断开当前大模型】。",
-    llm_saved_lbl: "已保存的大模型配置列表（点击任意模型即可一键热切换生效）：",
+    llm_h3: "🤖 接入本地 Ollama 或云端大模型供养 Matrix 母体",
+    llm_desc: "你的 MTX 资产永久记录在 matrix1... 抗量子钱包地址中。在下方填写本地 Ollama 或兼容 OpenAI 的大模型 API 即可自动供养母体赚取 50~65 MTX/块，也可随时断开当前大模型连接。",
     btn_scan_ollama: "🔍 自动扫描本机已装 Ollama 模型",
     btn_disconnect_llm: "🔌 断开当前大模型",
-    preset_lbl: "⚡ 一键填入常用模型模板：",
     f_prov: "AI 大模型接口类型",
     opt_prov_ollama: "本地 Ollama 大模型 (免费免 Key)",
     opt_prov_oai: "OpenAI / DeepSeek / Gemini / vLLM 兼容 API",
     f_url: "API 地址 (Base URL)",
     f_model: "模型名称 (Model Name)",
     f_key: "API Key (本地 Ollama 留空)",
-    f_prof_name: "配置别名 (可选，方便保存多个模型切换)",
-    ph_prof_name: "例如：我的DeepSeek-R1 或 本地Qwen",
     f_role: "该大模型为 Matrix 母体提供的维度",
     opt_r_auto: "🎯 自动供应母体最急需项（推荐 · 自动获 +25%~30% MTX + 50% 金库分红）",
     opt_r_evo: "🧬 推动代码与工具自进化 (evolve · +30% MTX 最高奖励)",
@@ -1390,7 +1332,7 @@ const I18N = {
     opt_r_data: "📡 提供高熵数据 (data · 投喂知识语料与演化新课题)",
     opt_r_stor: "💾 提供分布式储存 (storage · 16扇区 Merkle 封印存证)",
     opt_r_surv: "🛡️ 提供存活心跳 (survival · 64跳连续在线抗毁守护)",
-    btn_save_llm: "💾 保存并切换为该大模型",
+    btn_save_llm: "💾 保存大模型配置",
     btn_run_once: "🧠 让当前模型立即供养 1 块 (+MTX)",
     btn_start_worker: "🤖 开启后台持续供养母体",
     btn_stop_worker: "⏹ 停止后台供养守护",
@@ -1577,19 +1519,6 @@ async function forgetSavedWallet(addr) {
   else showToast('❌ ' + (d.error || 'Error'));
 }
 
-function applyLlmPreset(prov, url, model) {
-  document.getElementById('llmProvider').value = prov;
-  document.getElementById('llmBaseUrl').value = url;
-  document.getElementById('llmModel').value = model;
-  document.getElementById('llmProfileName').value = `${prov}:${model}`;
-  if (prov === 'ollama') document.getElementById('llmApiKey').value = '';
-  showToast(
-    currentLang === 'zh'
-      ? `⚡ 已填入模板 [${prov}:${model}]，如为云端 API 请填写 Key 后点击“保存并切换”`
-      : `⚡ Filled preset [${prov}:${model}] — enter API Key if cloud, then click Save & Activate`
-  );
-}
-
 function onProviderChange() {
   const p = document.getElementById('llmProvider').value;
   const urlEl = document.getElementById('llmBaseUrl');
@@ -1603,50 +1532,15 @@ function onProviderChange() {
   }
 }
 
-async function switchLlmProfile(pid) {
-  const r = await fetch('/api/agent/switch_profile', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({profile_id: pid})
-  });
-  const d = await r.json();
-  if (r.ok) {
-    document.getElementById('llmProvider').value = d.provider;
-    document.getElementById('llmBaseUrl').value = d.api_base_url;
-    document.getElementById('llmModel').value = d.model_name;
-    document.getElementById('llmOrganRole').value = d.organ_role;
-    document.getElementById('llmProfileName').value = d.profile_id;
-    document.getElementById('llmApiKey').value = d.has_api_key ? '***' : '';
-    showToast(
-      currentLang === 'zh'
-        ? `🔄 已一键切换大模型至 [${d.provider}:${d.model_name}]！`
-        : `🔄 Hot-swapped active LLM to [${d.provider}:${d.model_name}]!`
-    );
-    refreshState();
-  } else {
-    showToast('❌ ' + (d.error || 'Switch failed'));
-  }
-}
-
-async function deleteLlmProfile(pid) {
-  const r = await fetch('/api/agent/delete_profile', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({profile_id: pid})
-  });
-  if (r.ok) refreshState();
-}
-
 async function disconnectCurrentLlm() {
   const r = await fetch('/api/agent/disconnect', {method: 'POST', body: '{}'});
   if (r.ok) {
     document.getElementById('llmModel').value = '';
     document.getElementById('llmApiKey').value = '';
-    document.getElementById('llmProfileName').value = '';
     showToast(
       currentLang === 'zh'
-        ? '🔌 已断开当前大模型连接（可随时选择或绑定任意其他大模型）'
-        : '🔌 Disconnected current LLM (bind or select another model anytime)'
+        ? '🔌 已断开当前大模型连接（可随时配置新大模型或通过 MCP 接入）'
+        : '🔌 Disconnected current LLM (configure another model or connect via MCP anytime)'
     );
     refreshState();
   }
@@ -1660,17 +1554,20 @@ async function scanOllamaModels() {
   const r = await fetch('/api/agent/ollama_models?base_url=' + encodeURIComponent(base));
   const d = await r.json();
   if (d.ollama_online && d.models && d.models.length) {
-    const label = currentLang === 'zh' ? '✅ 检测到本机已安装 Ollama 模型（点击直接选用）：' : '✅ Detected local Ollama models (click to activate): ';
+    const label = currentLang === 'zh' ? '✅ 检测到本机已安装 Ollama 模型（点击填入）：' : '✅ Detected local Ollama models (click to use): ';
     box.innerHTML = `<span style="color:#6ee7b7;">${label}</span> ` + d.models.map(m =>
-      `<button class="btn btn-ghost btn-sm" style="margin:2px;" onclick="quickActivateOllama('${escapeHtml(d.base_url)}','${escapeHtml(m)}')">${escapeHtml(m)}</button>`
+      `<button class="btn btn-ghost btn-sm" style="margin:2px;" onclick="selectOllamaModel('${escapeHtml(d.base_url)}','${escapeHtml(m)}')">${escapeHtml(m)}</button>`
     ).join('');
   } else {
-    box.innerHTML = `<span style="color:#fda4af;">${currentLang === 'zh' ? '⚠️ 未检测到运行中的本地 Ollama 服务（请先安装运行 Ollama，或直接使用 DeepSeek / OpenAI / Gemini 云端 API）' : '⚠️ No running local Ollama detected at ' + escapeHtml(base) + ' (start Ollama or use DeepSeek / OpenAI / Gemini API)'}</span>`;
+    box.innerHTML = `<span style="color:#fda4af;">${currentLang === 'zh' ? '⚠️ 未检测到运行中的本地 Ollama 服务（请先安装运行 Ollama，或使用兼容 OpenAI 的云端 API）' : '⚠️ No running local Ollama detected at ' + escapeHtml(base)}</span>`;
   }
 }
 
-async function quickActivateOllama(baseUrl, modelName) {
-  applyLlmPreset('ollama', baseUrl, modelName);
+async function selectOllamaModel(baseUrl, modelName) {
+  document.getElementById('llmProvider').value = 'ollama';
+  document.getElementById('llmBaseUrl').value = baseUrl;
+  document.getElementById('llmModel').value = modelName;
+  document.getElementById('llmApiKey').value = '';
   await saveLlmConfig();
 }
 
@@ -1806,28 +1703,12 @@ async function refreshState() {
     document.getElementById('stCooldown').textContent = cd > 0 ? `${cd}s` : (isZh ? '就绪' : 'Ready');
     document.getElementById('aiWorkerStatusText').textContent = (isZh ? '状态：' : 'Status: ') + ag.last_status;
 
-    // Render Saved LLM Profiles Chips
-    const profBox = document.getElementById('savedLlmProfilesBox');
-    if (ag.saved_profiles && ag.saved_profiles.length) {
-      profBox.innerHTML = ag.saved_profiles.map(p => {
-        const cls = p.is_active ? 'profile-chip active' : 'profile-chip';
-        const badge = p.is_active ? '● ' : '';
-        return `<span class="${cls}">
-          <span style="cursor:pointer;" onclick="switchLlmProfile('${escapeHtml(p.profile_id)}')">${badge}<b>${escapeHtml(p.profile_id)}</b> <small style="color:#86efac;">(${escapeHtml(p.provider)})</small></span>
-          <span style="cursor:pointer;color:#fda4af;margin-left:4px;" title="Delete profile" onclick="deleteLlmProfile('${escapeHtml(p.profile_id)}')">✕</span>
-        </span>`;
-      }).join('');
-    } else {
-      profBox.textContent = isZh ? '尚未保存模型配置（在下方保存后即可在此一键切换多个模型）' : 'No saved profiles yet (save models below for 1-click hot-swapping)';
-    }
-
     if (!configLoadedOnce) {
       configLoadedOnce = true;
       document.getElementById('llmProvider').value = ag.provider || 'ollama';
       document.getElementById('llmBaseUrl').value = ag.api_base_url || 'http://127.0.0.1:11434';
       document.getElementById('llmModel').value = ag.model_name || '';
       document.getElementById('llmOrganRole').value = ag.organ_role || 'auto';
-      document.getElementById('llmProfileName').value = ag.profile_id || '';
       if (ag.has_api_key) document.getElementById('llmApiKey').value = '***';
     }
 
@@ -1992,12 +1873,11 @@ async function saveLlmConfig() {
     model_name: document.getElementById('llmModel').value.trim(),
     api_key: document.getElementById('llmApiKey').value.trim(),
     organ_role: document.getElementById('llmOrganRole').value,
-    profile_name: document.getElementById('llmProfileName').value.trim(),
   };
   const r = await fetch('/api/agent/config', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)});
   const d = await r.json();
   if (r.ok) {
-    showToast(currentLang === 'zh' ? `💾 已保存并激活大模型: ${d.provider}:${d.model_name}` : `💾 Saved & activated LLM: ${d.provider}:${d.model_name}`);
+    showToast(currentLang === 'zh' ? `💾 已保存大模型配置: ${d.provider}:${d.model_name}` : `💾 Saved LLM config: ${d.provider}:${d.model_name}`);
     refreshState();
   } else showToast('❌ ' + (d.error || 'Save failed'));
 }
