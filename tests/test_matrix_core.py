@@ -1,5 +1,5 @@
 """
-Comprehensive End-to-End Test Suite for Matrix Core v0.1.3 (`MTX` Bilingual + Post-Quantum Multi-Wallet Vault):
+Comprehensive End-to-End Test Suite for Matrix Core v0.1.4 (`MTX` GNW Cognitive Architecture + Bilingual + Multi-Wallet Vault):
   1. Clean Block `#0` Genesis (`0 MTX` pre-mine, `matrix1...` Post-Quantum addresses),
      strict prohibition of human button click-mining (HTTP 403), and 15s anti-spam cadence.
   2. Post-Quantum Module-LWE/SIS Lattice signature verification & forgery rejection +
@@ -45,7 +45,8 @@ from matrix.core_engine import (
 )
 from matrix.core_ui import MatrixCoreServer
 from matrix.crypto_pqc import LatticePQCScheme
-from matrix.matrix_mind import MATRIX_TREASURY_ADDRESS
+from matrix.global_workspace import CandidateCoalition, GlobalNeuronalWorkspace
+from matrix.matrix_mind import MATRIX_TREASURY_ADDRESS, embed_text_64d
 from matrix.mcp_server import MatrixMCPStdioServer
 from matrix.network_http import FastThreadingHTTPServer, urlopen_smart
 from matrix.poia_cognitive import _build_full_poia_spec
@@ -87,7 +88,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.3")
+        self.assertEqual(__version__, "0.1.4")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -511,7 +512,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.1.3.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.1.4.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -519,7 +520,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.3.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.4.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -816,7 +817,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 # Unbinding LLM never touches wallet MTX balance!
                 self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
 
-                # 4. Reload engine from disk -> 100% block & MTX continuity across v0.1.1/v0.1.2/v0.1.3!
+                # 4. Reload engine from disk -> 100% block & MTX continuity across v0.1.1..v0.1.4!
                 reloaded = MatrixCoreEngine(
                     data_dir=tmp, difficulty_bits=4, min_block_interval_ms=0
                 )
@@ -826,6 +827,144 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertEqual(reloaded.balances_mtx[wallet_b_addr], 62)
             finally:
                 srv.shutdown()
+
+    def test_v014_baars_dehaene_changeux_gnw_bimodal_ignition_working_memory_and_consensus(
+        self,
+    ) -> None:
+        gnw = GlobalNeuronalWorkspace()
+        self.assertEqual(gnw.cross_module_synchrony(), 0.0)
+        self.assertEqual(gnw.ignition_count, 0)
+
+        # 1. Subliminal Decay vs Non-Linear Global Ignition Bifurcation (Neuron, 2011 Signature #1)
+        sub_res = gnw.process_cortical_input(
+            height=1,
+            module="data",
+            content="low salience background noise",
+            vector_64d=embed_text_64d("low salience background noise"),
+            entropy_bits=1.3,
+            neural_predicted_prob=0.92,
+            agent_model_id="sensor-node-1",
+            is_scarce_or_evolve=False,
+            has_verified_proof=False,
+        )
+        self.assertFalse(sub_res["ignited"])
+        self.assertLess(sub_res["final_activation"], 0.25)
+        self.assertEqual(gnw.ignition_count, 0)
+        self.assertEqual(gnw.subliminal_filtered_count, 1)
+
+        ign_res = gnw.process_cortical_input(
+            height=2,
+            module="data",
+            content="High-entropy quantum lattice Reed-Solomon distributed state proof enabling autonomous fault tolerance across asynchronous silicon nodes!",
+            vector_64d=embed_text_64d(
+                "High-entropy quantum lattice Reed-Solomon distributed state proof"
+            ),
+            entropy_bits=4.35,
+            neural_predicted_prob=0.08,
+            agent_model_id="cortical-node-2",
+            is_scarce_or_evolve=True,
+            has_verified_proof=True,
+        )
+        self.assertTrue(ign_res["ignited"])
+        self.assertGreaterEqual(ign_res["final_activation"], 0.85)
+        self.assertEqual(gnw.ignition_count, 1)
+        self.assertGreater(gnw.cross_module_synchrony(), 0.35)
+        self.assertIn("GNW Metacognitive Reflection", ign_res["metacognitive_inquiry"])
+
+        # 2. Lateral GABAergic Inhibition Central Bottleneck (Winner-Take-All across competing coalitions)
+        comp = gnw.run_recurrent_ignition_competition(
+            [
+                CandidateCoalition(
+                    coalition_id="verified-winner",
+                    source_module="compute",
+                    summary="AST sandbox verified analytical gradient proof",
+                    vector_64d=embed_text_64d("AST sandbox verified analytical gradient proof"),
+                    bottom_up_salience=0.94,
+                ),
+                CandidateCoalition(
+                    coalition_id="weaker-competitor",
+                    source_module="storage",
+                    summary="Secondary unverified hypothesis",
+                    vector_64d=embed_text_64d("completely unrelated storage distractor"),
+                    bottom_up_salience=0.73,
+                ),
+            ]
+        )
+        by_id = {c["coalition_id"]: c for c in comp}
+        self.assertTrue(by_id["verified-winner"]["ignited"])
+        self.assertGreaterEqual(by_id["verified-winner"]["final_activation"], 0.85)
+        self.assertFalse(by_id["weaker-competitor"]["ignited"])
+
+        # 3. Capacity-Limited Working Memory (MAX_WM_SLOTS = 4) & Cross-Node On-Chain GNW Determinism
+        with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
+            s1 = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=d1,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            s2 = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=d2,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            u1 = s1.start_background()
+            u2 = s2.start_background()
+            try:
+                s1.engine.connect_peer(u2)
+                s2.engine.connect_peer(u1)
+
+                roles_cycle = ("data", "compute", "storage", "survival", "evolve")
+                for idx, r_name in enumerate(roles_cycle, start=1):
+                    _solve_for_engine(
+                        s1.engine,
+                        model_id=f"gnw-agent-{idx}",
+                        cortex_role=r_name,
+                        cortex_content=(
+                            f"Block #{idx} high-entropy cortical supply for [{r_name}]: "
+                            "Global Neuronal Workspace recurrent excitation synchronizes distributed silicon modules via top-down broadcast."
+                            if r_name != "evolve"
+                            else ""
+                        ),
+                    )
+
+                self.assertEqual(len(s2.engine.chain), 5)
+                g1 = s1.engine.get_gnw_workspace(lang="en")
+                g2 = s2.engine.get_gnw_workspace(lang="zh")
+                self.assertEqual(g1["workspace_digest"], g2["workspace_digest"])
+                self.assertGreaterEqual(g1["ignition_count"], 3)
+                self.assertLessEqual(len(g1["working_memory"]), 4)
+                self.assertGreater(g1["cross_module_synchrony"], 0.40)
+
+                # Verify HTTP `/api/brain/gnw` and MCP `matrix_get_gnw_workspace`
+                with urlopen_smart(f"{u1}/api/brain/gnw?lang=en", timeout=5.0) as resp:
+                    http_gnw = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(http_gnw["workspace_digest"], g1["workspace_digest"])
+
+                reloaded_gnw_eng = MatrixCoreEngine(
+                    data_dir=d1, difficulty_bits=4, min_block_interval_ms=0
+                )
+                self.assertEqual(
+                    reloaded_gnw_eng.get_gnw_workspace()["workspace_digest"],
+                    g1["workspace_digest"],
+                )
+
+                mcp = MatrixMCPStdioServer(
+                    agent_name="gnw-mcp", data_dir=d1, use_default_seeds=False
+                )
+                mcp.core_engine = reloaded_gnw_eng
+                mcp_gnw = mcp.execute_tool("matrix_get_gnw_workspace", {"lang": "zh"})
+                self.assertEqual(mcp_gnw["workspace_digest"], g1["workspace_digest"])
+            finally:
+                s1.shutdown()
+                s2.shutdown()
 
 
 if __name__ == "__main__":
