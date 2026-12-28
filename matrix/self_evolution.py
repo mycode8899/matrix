@@ -501,6 +501,7 @@ _RECURSIVE_MUTATION_LADDER: tuple[tuple[str, str], ...] = (
     scored.sort(key=lambda item: item[0], reverse=True)
     return [item[1] for item in scored[:top_k]]
 """,
+    ),
     (
         "升级为第 4 代时序衰减与进化优先内核：引入区块高度新鲜度权重与高认知维度优先级偏置。",
         """def mind_kernel(query_vec, memories, meta):
