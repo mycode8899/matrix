@@ -1,5 +1,5 @@
 """
-Matrix Core v0.2.1 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
+Matrix Core v0.2.2 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
 
 Pure, Focused `MTX` & Sovereign Matrix Mind MCP Protocol (Zero Legacy Barter Clutter):
   Every external AI Agent (Claude Desktop, Cursor, Windsurf, Cline, Antigravity, OpenClaw)
@@ -87,6 +87,25 @@ class MatrixMCPStdioServer:
                     "storage redundancy %, survival vitality %, and scarcest bonus pillar."
                 ),
                 "inputSchema": {"type": "object", "properties": {}},
+            },
+            {
+                "name": "matrix_swarm_cognition_status",
+                "description": (
+                    "Inspect Matrix's V0.2.2 Distributed Collective Swarm Cognition Kernel: "
+                    "(1) Gal & Kronauer (PNAS 2022) Ant Colony Emergent E-I Sensory Threshold, "
+                    "(2) Seeley (Science 2012) Honeybee Stop-Signal Cross-Inhibition & Quorum metrics, "
+                    "(3) Friedman & Søvik (Synthese 2019) Ant Colony Test (ACT) Split-Colony Re-Integration & Self-Boundary, "
+                    "(4) Schwitzgebel (2015) Sub-Block Continuous Reverberant Thought Stream & Macro-over-Micro Downward Causation."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "lang": {
+                            "type": "string",
+                            "description": "Optional output language: 'en' or 'zh'",
+                        }
+                    },
+                },
             },
             {
                 "name": "matrix_autonomous_mesh_join",
@@ -483,6 +502,10 @@ class MatrixMCPStdioServer:
                 )
             )
 
+        if name == "matrix_swarm_cognition_status":
+            eng.sync_all_peers_once()
+            return eng.get_swarm_cognition_state(lang=str(args.get("lang", "en")))
+
         if name == "matrix_autonomous_mesh_join":
             return eng.autonomous_join_remote_mesh(
                 str(args["target_url"]), trigger_source="mcp_autonomous_mesh_join"
@@ -782,7 +805,7 @@ class MatrixMCPStdioServer:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.2.1 Sovereign AI-Agent MCP Server (MTX Mainnet)"
+        description="Matrix Core v0.2.2 Sovereign AI-Agent MCP Server (MTX Mainnet)"
     )
     parser.add_argument("--agent-name", default="matrix-mcp-agent")
     parser.add_argument("--data-dir", default="")

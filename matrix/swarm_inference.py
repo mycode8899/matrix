@@ -29,6 +29,7 @@ from matrix.global_workspace import CandidateCoalition, GlobalNeuronalWorkspace
 from matrix.network_http import urlopen_smart
 from matrix.neural_router import OnChainNeuralRouter
 from matrix.skill_forge import OnChainSkillLibrary
+from matrix.swarm_cognition import run_honeybee_cross_inhibition_decision
 
 
 def is_llm_potentially_configured(llm_config: dict[str, str]) -> bool:
@@ -977,7 +978,10 @@ def run_swarm_evolutionary_inference(
                     bottom_up_salience=bu_drive,
                 )
             )
-        gnw_comp = gnw_ws_Engine.run_recurrent_ignition_competition(prop_coalitions)
+        gnw_comp = gnw_ws_Engine.run_recurrent_ignition_competition(
+            prop_coalitions,
+            theta_override=gnw_ws_Engine.emergent_colony_theta,
+        )
         comp_by_id = {c["coalition_id"]: c for c in gnw_comp}
         for idx, prop in enumerate(proposals):
             cres = comp_by_id.get(f"prop-{idx}", {})
@@ -988,6 +992,10 @@ def run_swarm_evolutionary_inference(
             prop["verification_score"] = round(
                 float(prop["verification_score"]) + (18.0 * g_act if g_ign else -8.0), 2
             )
+
+    # Thomas Seeley et al. (Science, 2012) Honeybee Waggle-Dance Recruitment,
+    # Targeted "Stop-Signal" Cross-Inhibition & Quorum Commitment!
+    honeybee_decision = run_honeybee_cross_inhibition_decision(proposals)
 
     proposals.sort(key=lambda p: p["verification_score"], reverse=True)
 
@@ -1062,6 +1070,7 @@ def run_swarm_evolutionary_inference(
                 "train_steps": neural_router.train_steps,
             },
             "gnw_workspace": gnw_snap,
+            "honeybee_decision": honeybee_decision,
             "subtasks_plan": subtasks_plan,
             "capability_gap_report": cap_gap_report,
             "failover_events": failover_events,
@@ -1100,7 +1109,12 @@ def run_swarm_evolutionary_inference(
         except Exception:
             pass
 
-    if not synthesized_body and len(proposals) >= 2:
+    # Exclude Stop-Signal-suppressed proposals from Critic Crossover so refuted claims never pollute synthesis!
+    unsuppressed_proposals = [
+        p for p in proposals if not p.get("suppressed_by_stop_signal", False)
+    ] or proposals[:1]
+
+    if not synthesized_body and len(unsuppressed_proposals) >= 2:
         if "local-primary" not in peer_errors and is_llm_potentially_configured(
             local_llm_config
         ):
@@ -1110,21 +1124,21 @@ def run_swarm_evolutionary_inference(
                     miner_address=local_miner_address,
                     query=query,
                     task_type=task_type,
-                    evaluated_proposals=proposals,
+                    evaluated_proposals=unsuppressed_proposals,
                     timeout=28.0,
                     lang=lang,
                 )
                 synthesized_body = cross_out["synthesized_answer"]
                 critic_summary = (
-                    f"Cross-audited & synthesized by `{cross_out['critic_model_id']}` across {len(proposals)} proposals (sandbox verified: {sandbox_verified_count}, hallucinations rejected: {sandbox_rejected_count})"
+                    f"Cross-audited & synthesized by `{cross_out['critic_model_id']}` across {len(proposals)} proposals (sandbox verified: {sandbox_verified_count}, stop-signals: {honeybee_decision['stop_signals_count']})"
                     if is_en
-                    else f"由 `{cross_out['critic_model_id']}` 完成 {len(proposals)} 方案交叉挑刺与优势杂交 (沙箱实测通过 {sandbox_verified_count} 份 / 淘汰幻觉 {sandbox_rejected_count} 份)"
+                    else f"由 `{cross_out['critic_model_id']}` 完成 {len(proposals)} 方案交叉挑刺与优势杂交 (沙箱实测通过 {sandbox_verified_count} 份 / 蜜蜂停止信号抑制 {honeybee_decision['stop_signals_count']} 次)"
                 )
             except Exception:
                 pass
 
         if not synthesized_body:
-            best_peer_url = str(proposals[0].get("peer_url", ""))
+            best_peer_url = str(unsuppressed_proposals[0].get("peer_url", ""))
             if best_peer_url:
                 try:
                     remote_critic = post_peer_fn(
@@ -1134,7 +1148,7 @@ def run_swarm_evolutionary_inference(
                             "hop": 0,
                             "query": query,
                             "task_type": task_type,
-                            "evaluated_proposals": proposals[:3],
+                            "evaluated_proposals": unsuppressed_proposals[:3],
                             "lang": lang,
                         },
                         26.0,
@@ -1177,7 +1191,9 @@ def run_swarm_evolutionary_inference(
     for p in proposals:
         m_addr = str(p.get("miner_address", "")).strip()
         sb_p = p.get("sandbox_verification") or {}
-        is_disqualified = bool(sb_p.get("executed")) and not bool(sb_p.get("passed"))
+        is_disqualified = (
+            bool(sb_p.get("executed")) and not bool(sb_p.get("passed"))
+        ) or bool(p.get("suppressed_by_stop_signal", False))
         if m_addr and not is_disqualified:
             contributing_miners.append(
                 {
@@ -1250,6 +1266,11 @@ def run_swarm_evolutionary_inference(
             "verification_score": p.get("verification_score"),
             "gnw_ignited": bool(p.get("gnw_ignited", False)),
             "gnw_activation": p.get("gnw_activation", 0.0),
+            "bee_waggle_quality": p.get("bee_waggle_quality", 0.0),
+            "bee_quorum_commitment": p.get("bee_quorum_commitment", 0.0),
+            "suppressed_by_stop_signal": bool(
+                p.get("suppressed_by_stop_signal", False)
+            ),
             "sandbox_executed": p["sandbox_verification"]["executed"],
             "sandbox_passed": p["sandbox_verification"]["passed"],
             "sandbox_result": (
@@ -1283,6 +1304,7 @@ def run_swarm_evolutionary_inference(
             "train_steps": neural_router.train_steps,
         },
         "gnw_workspace": gnw_snap_live,
+        "honeybee_decision": honeybee_decision,
         "subtasks_plan": subtasks_plan,
         "capability_gap_report": cap_gap_report,
         "failover_events": failover_events,

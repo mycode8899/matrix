@@ -143,6 +143,8 @@ class GlobalNeuronalWorkspace:
         self.ema_surprise: float = 0.5
         self.ema_confidence: float = 0.5
         self.theta_ignition: float = THETA_IGNITION
+        self.emergent_colony_theta: float | None = None
+        self.continuous_stream_vec: list[float] = [0.0] * WORKSPACE_DIM
         self.workspace_digest: str = self._compute_workspace_digest()
 
     def _compute_workspace_digest(self) -> str:
@@ -207,8 +209,34 @@ class GlobalNeuronalWorkspace:
         idx = 100.0 * (0.42 * sync + 0.30 * min(1.0, wm_strength) + 0.28 * meta_cal)
         return round(min(100.0, max(0.0, idx)), 2)
 
+    def absorb_continuous_stream_vector(
+        self, stream_vec_64d: list[float], emergent_theta: float | None = None
+    ) -> None:
+        """
+        Absorb sub-block continuous cross-space reverberation vector (Schwitzgebel 2015)
+        and emergent ant-colony sensory threshold (Gal & Kronauer, PNAS 2022) without
+        mutating deterministic on-chain block replay digest.
+        """
+        v_norm = _normalize_64d(stream_vec_64d)
+        if sum(abs(x) for x in v_norm) > 1e-9:
+            if sum(abs(x) for x in self.continuous_stream_vec) <= 1e-9:
+                self.continuous_stream_vec = v_norm
+            else:
+                blended = [
+                    0.70 * cur + 0.30 * incoming
+                    for cur, incoming in zip(self.continuous_stream_vec, v_norm)
+                ]
+                self.continuous_stream_vec = _normalize_64d(blended)
+        if emergent_theta is not None:
+            self.emergent_colony_theta = round(
+                max(0.56, min(0.78, float(emergent_theta))), 4
+            )
+
     def run_recurrent_ignition_competition(
-        self, coalitions: list[CandidateCoalition]
+        self,
+        coalitions: list[CandidateCoalition],
+        *,
+        theta_override: float | None = None,
     ) -> list[dict[str, Any]]:
         """
         Simulate Dehaene & Changeux (Neuron, 2011) coupled non-linear recurrent workspace
@@ -243,12 +271,17 @@ class GlobalNeuronalWorkspace:
             for i in range(n):
                 ai = activations[i]
                 lateral_inh = total_act - ai
+                eff_theta = (
+                    float(theta_override)
+                    if theta_override is not None
+                    else float(self.theta_ignition)
+                )
                 net_drive = (
                     bu_drives[i]
                     + ALPHA_RECURRENT * (ai * ai)
                     + LAMBDA_TOP_DOWN * td_gains[i]
                     - MU_LATERAL_INH * lateral_inh
-                    - self.theta_ignition
+                    - eff_theta
                 )
                 fired = _sigmoid(net_drive, beta=SIGMOID_GAIN_BETA)
                 updated = (1.0 - INTEGRATION_DT) * ai + INTEGRATION_DT * fired
@@ -501,14 +534,29 @@ class GlobalNeuronalWorkspace:
         }
 
     def prime_query_vector(self, query_vec_64d: list[float]) -> list[float]:
-        """Top-down attentional priming: blend incoming query vector with active Global Workspace focus."""
+        """Top-down attentional priming: blend incoming query vector with active Global Workspace & sub-block continuous stream focus."""
         q_norm = _normalize_64d(query_vec_64d)
-        if sum(abs(x) for x in self.global_broadcast_vec) <= 1e-9:
+        has_gw = sum(abs(x) for x in self.global_broadcast_vec) > 1e-9
+        has_st = sum(abs(x) for x in self.continuous_stream_vec) > 1e-9
+        if not has_gw and not has_st:
             return q_norm
-        primed = [
-            0.82 * q + 0.18 * g
-            for q, g in zip(q_norm, self.global_broadcast_vec)
-        ]
+        if has_gw and has_st:
+            primed = [
+                0.76 * q + 0.14 * g + 0.10 * s
+                for q, g, s in zip(
+                    q_norm, self.global_broadcast_vec, self.continuous_stream_vec
+                )
+            ]
+        elif has_gw:
+            primed = [
+                0.82 * q + 0.18 * g
+                for q, g in zip(q_norm, self.global_broadcast_vec)
+            ]
+        else:
+            primed = [
+                0.85 * q + 0.15 * s
+                for q, s in zip(q_norm, self.continuous_stream_vec)
+            ]
         return _normalize_64d(primed)
 
     def format_broadcast_prompt_context(self, lang: str = "zh") -> str:
@@ -567,6 +615,13 @@ class GlobalNeuronalWorkspace:
             "subliminal_filtered_count": self.subliminal_filtered_count,
             "last_ignition_peak": self.last_ignition_peak,
             "ignition_threshold": self.theta_ignition,
+            "emergent_colony_theta": (
+                self.emergent_colony_theta
+                if self.emergent_colony_theta is not None
+                else self.theta_ignition
+            ),
+            "continuous_stream_active": sum(abs(x) for x in self.continuous_stream_vec)
+            > 1e-9,
             "cross_module_synchrony": self.cross_module_synchrony(),
             "conscious_access_index": self.conscious_access_index(),
             "metacognitive_confidence": self.ema_confidence,
