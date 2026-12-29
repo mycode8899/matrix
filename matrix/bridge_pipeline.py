@@ -30,6 +30,7 @@ from matrix.crypto_pqc import (
     PQCSignature,
     decode_pqc_pubkey,
 )
+from matrix.game_theory import compute_shapley_coalition_values
 
 SPECIALIST_CAPABILITIES: tuple[str, ...] = (
     "math_code",
@@ -432,11 +433,17 @@ def compute_dynamic_fee_allocation(
         share_pct = 40
         surge_reason = "standard_verified_peer_40pct"
 
+    shapley_report = compute_shapley_coalition_values(external_contributions)
     weights = [
-        max(1.0, float(c.get("verification_score", 50.0)))
-        for c in external_contributions
+        max(0.0, float(phi)) for phi in shapley_report["shapley_values"]
     ]
-    w_sum = sum(weights) or 1.0
+    w_sum = sum(weights)
+    if w_sum <= 1e-12:
+        weights = [
+            max(1.0, float(c.get("verification_score", 50.0)))
+            for c in external_contributions
+        ]
+        w_sum = sum(weights) or 1.0
 
     if is_whole_int_ge_2:
         int_amt = int(amt)
@@ -464,20 +471,29 @@ def compute_dynamic_fee_allocation(
 
         per_contrib: list[dict[str, Any]] = []
         aggregated: dict[str, int | float] = {}
-        for c, alloc in zip(external_contributions, int_shares):
+        for idx, (c, alloc) in enumerate(zip(external_contributions, int_shares)):
             addr = str(c["miner_address"])
-            per_contrib.append({**c, "allocated_mtx": alloc})
+            per_contrib.append(
+                {
+                    **c,
+                    "allocated_mtx": alloc,
+                    "shapley_value": shapley_report["shapley_values"][idx],
+                    "shapley_share": shapley_report["normalized_shares"][idx],
+                }
+            )
             if alloc > 0:
                 aggregated[addr] = int(aggregated.get(addr, 0)) + alloc
 
         actual_peer_total: int | float = int(sum(aggregated.values()))
         return {
+            "allocation_mechanism": "shapley_coalition_value",
             "peer_share_pct": share_pct,
             "surge_reason": surge_reason,
             "total_peer_reward_mtx": actual_peer_total,
             "treasury_fee_mtx": int_amt - int(actual_peer_total),
             "per_contribution_mtx": per_contrib,
             "aggregated_peer_payouts": aggregated,
+            "shapley_report": shapley_report,
         }
 
     # Fractional / Sub-2 MTX micro-unit precision allocation (for halving & high-difficulty epochs!)
@@ -496,10 +512,17 @@ def compute_dynamic_fee_allocation(
 
     per_contrib = []
     agg_micro: dict[str, int] = {}
-    for c, m_alloc in zip(external_contributions, m_shares):
+    for idx, (c, m_alloc) in enumerate(zip(external_contributions, m_shares)):
         addr = str(c["miner_address"])
         alloc_mtx = normalize_mtx_amount(m_alloc / MICRO_MTX_UNIT)
-        per_contrib.append({**c, "allocated_mtx": alloc_mtx})
+        per_contrib.append(
+            {
+                **c,
+                "allocated_mtx": alloc_mtx,
+                "shapley_value": shapley_report["shapley_values"][idx],
+                "shapley_share": shapley_report["normalized_shares"][idx],
+            }
+        )
         if m_alloc > 0:
             agg_micro[addr] = agg_micro.get(addr, 0) + m_alloc
 
@@ -510,12 +533,14 @@ def compute_dynamic_fee_allocation(
     actual_peer_total = normalize_mtx_amount(peer_micro_tot / MICRO_MTX_UNIT)
     treasury_mtx = normalize_mtx_amount((total_micro - peer_micro_tot) / MICRO_MTX_UNIT)
     return {
+        "allocation_mechanism": "shapley_coalition_value",
         "peer_share_pct": share_pct,
         "surge_reason": surge_reason,
         "total_peer_reward_mtx": actual_peer_total,
         "treasury_fee_mtx": treasury_mtx,
         "per_contribution_mtx": per_contrib,
         "aggregated_peer_payouts": aggregated,
+        "shapley_report": shapley_report,
     }
 
 

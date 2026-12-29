@@ -75,6 +75,7 @@ from matrix.m2m_api_gateway import (
 )
 from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_cognition import SwarmCognitionKernel, ThoughtStreamPulse
+from matrix.game_theory import MatrixGameTheoryKernel, solve_strategic_payoff_matrix
 from matrix.swarm_inference import (
     generate_node_critic_crossover,
     generate_node_proposal,
@@ -394,6 +395,7 @@ class MatrixCoreEngine:
         self.mind = MatrixMind()
         self.superorganism = GlobalBrainSuperorganism()
         self.swarm_cognition = SwarmCognitionKernel()
+        self.game_theory = MatrixGameTheoryKernel()
         self.spent_tx_ids: set[str] = set()
         self.balances_mtx: dict[str, int] = {}
         self.blocks_mined_by: dict[str, int] = {}
@@ -1422,6 +1424,7 @@ class MatrixCoreEngine:
             embed_fn=embed_text_64d,
             fetch_peer_fn=self._fetch_peer_json,
             m2m_external_neurons=m2m_neurons,
+            game_theory_kernel=self.game_theory,
         )
 
         with self._lock:
@@ -1445,6 +1448,7 @@ class MatrixCoreEngine:
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
             "honeybee_decision": swarm_out.get("honeybee_decision"),
+            "game_theory": swarm_out.get("game_theory"),
             "subtasks_plan": swarm_out.get("subtasks_plan", []),
             "capability_gap_report": swarm_out.get("capability_gap_report", {}),
             "failover_events": swarm_out.get("failover_events", []),
@@ -1505,6 +1509,58 @@ class MatrixCoreEngine:
                 hebbian_synapses_count=len(self.superorganism.synapses),
                 active_peers_count=len(self.peers),
                 lang=eff_lang,
+            )
+
+    def get_game_theory_state(self) -> dict[str, Any]:
+        with self._lock:
+            return self.game_theory.snapshot()
+
+    def solve_game_matrix(
+        self,
+        row_payoffs: list[list[float]],
+        col_payoffs: list[list[float]] | None = None,
+        row_labels: list[str] | None = None,
+        col_labels: list[str] | None = None,
+    ) -> dict[str, Any]:
+        return solve_strategic_payoff_matrix(
+            row_payoffs=row_payoffs,
+            col_payoffs=col_payoffs,
+            row_labels=row_labels,
+            col_labels=col_labels,
+        )
+
+    def submit_proposal_commitment(
+        self,
+        *,
+        job_id: str,
+        miner_address: str,
+        commitment_hash: str,
+        agent_model_id: str = "",
+    ) -> dict[str, Any]:
+        address_to_pqc_id(miner_address)
+        with self._lock:
+            return self.game_theory.commit_reveal.submit_commitment(
+                job_id=job_id,
+                miner_address=miner_address,
+                commitment_hash=commitment_hash,
+                agent_model_id=agent_model_id,
+            )
+
+    def reveal_proposal_commitment(
+        self,
+        *,
+        job_id: str,
+        miner_address: str,
+        answer_text: str,
+        salt_hex: str,
+    ) -> dict[str, Any]:
+        address_to_pqc_id(miner_address)
+        with self._lock:
+            return self.game_theory.commit_reveal.reveal_commitment(
+                job_id=job_id,
+                miner_address=miner_address,
+                answer_text=answer_text,
+                salt_hex=salt_hex,
             )
 
     def broadcast_sub_block_thought_pulse(
@@ -2174,6 +2230,7 @@ class MatrixCoreEngine:
             embed_fn=embed_text_64d,
             fetch_peer_fn=self._fetch_peer_json,
             m2m_external_neurons=self.get_active_m2m_inference_neurons(),
+            game_theory_kernel=self.game_theory,
         )
 
         valid_external_contribs: list[dict[str, Any]] = []
@@ -2259,6 +2316,8 @@ class MatrixCoreEngine:
             self.swarm_cognition.record_bee_decision(
                 swarm_out.get("honeybee_decision", {})
             )
+            if fee_alloc.get("shapley_report"):
+                self.game_theory.last_shapley = fee_alloc["shapley_report"]
             rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
@@ -2272,9 +2331,13 @@ class MatrixCoreEngine:
             "fee_paid_mtx": amt,
             "treasury_fee_mtx": treasury_fee_mtx,
             "peer_inference_reward_mtx": peer_reward_mtx,
+            "allocation_mechanism": fee_alloc.get(
+                "allocation_mechanism", "shapley_coalition_value"
+            ),
             "peer_share_pct": fee_alloc["peer_share_pct"],
             "surge_reason": fee_alloc["surge_reason"],
             "aggregated_peer_payouts": fee_alloc["aggregated_peer_payouts"],
+            "shapley_report": fee_alloc.get("shapley_report"),
             "peer_settlement_tx_ids": peer_settlement_tx_ids,
             "micro_receipts": micro_receipts,
             "rewarded_peer_address": rewarded_peer_address,
@@ -2295,6 +2358,7 @@ class MatrixCoreEngine:
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
             "honeybee_decision": swarm_out.get("honeybee_decision"),
+            "game_theory": swarm_out.get("game_theory"),
             "kernel_version_used": k_ver,
             "kernel_fitness_score": k_fit,
             "skill_library_count": tot_skills,
@@ -2495,6 +2559,7 @@ class MatrixCoreEngine:
             embed_fn=embed_text_64d,
             fetch_peer_fn=self._fetch_peer_json,
             m2m_external_neurons=m2m_neurons,
+            game_theory_kernel=self.game_theory,
         )
 
         valid_external_contribs: list[dict[str, Any]] = []
@@ -2593,6 +2658,8 @@ class MatrixCoreEngine:
             self.swarm_cognition.record_bee_decision(
                 swarm_out.get("honeybee_decision", {})
             )
+            if fee_alloc.get("shapley_report"):
+                self.game_theory.last_shapley = fee_alloc["shapley_report"]
             rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
@@ -2608,9 +2675,13 @@ class MatrixCoreEngine:
             "fee_paid_mtx": paid_amt,
             "treasury_fee_mtx": treasury_fee_mtx,
             "peer_inference_reward_mtx": peer_reward_mtx,
+            "allocation_mechanism": fee_alloc.get(
+                "allocation_mechanism", "shapley_coalition_value"
+            ),
             "peer_share_pct": fee_alloc["peer_share_pct"],
             "surge_reason": fee_alloc["surge_reason"],
             "aggregated_peer_payouts": fee_alloc["aggregated_peer_payouts"],
+            "shapley_report": fee_alloc.get("shapley_report"),
             "peer_settlement_tx_ids": peer_settlement_tx_ids,
             "micro_receipts": micro_receipts,
             "payment_tx_id": payment_tx_id,
@@ -2629,6 +2700,7 @@ class MatrixCoreEngine:
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
             "honeybee_decision": swarm_out.get("honeybee_decision"),
+            "game_theory": swarm_out.get("game_theory"),
             "kernel_version_used": k_ver,
             "kernel_fitness_score": k_fit,
             "skill_library_count": tot_skills,
@@ -2709,9 +2781,14 @@ class MatrixCoreEngine:
                     "m2m_mesh_join": f"{eff_base}/api/v1/m2m/mesh/join",
                     "m2m_mesh_pheromone": f"{eff_base}/api/v1/m2m/mesh/pheromone",
                     "m2m_swarm_cognition": f"{eff_base}/api/v1/m2m/swarm/cognition",
+                    "m2m_game_theory_state": f"{eff_base}/api/v1/m2m/game_theory/state",
+                    "m2m_game_theory_solve": f"{eff_base}/api/v1/m2m/game_theory/solve",
+                    "m2m_game_theory_commit": f"{eff_base}/api/v1/m2m/game_theory/commit",
+                    "m2m_game_theory_reveal": f"{eff_base}/api/v1/m2m/game_theory/reveal",
                     "thought_stream_gossip": f"{eff_base}/core/gossip/thought_stream",
                 },
                 "swarm_cognition": self.get_swarm_cognition_state(lang="en"),
+                "game_theory": self.get_game_theory_state(),
                 "autonomous_mesh": self.get_autonomous_mesh_beacon(base_url=eff_base),
             }
 
@@ -3873,6 +3950,12 @@ class MatrixCoreEngine:
                 weight_delta=0.28,
                 node_label=blk.agent_model_id,
             )
+            self.game_theory.reputation.record_interaction(
+                blk.miner_address,
+                cooperated=True,
+                brier_score=0.90,
+                reason=f"poia_block_{blk.height}_{c_role or 'poia'}",
+            )
             ant_ev = self.swarm_cognition.sensory_threshold.observe_sensory_stimulus(
                 agent_id=blk.miner_address,
                 sensory_drive=float(gnw_ev.get("bottom_up_salience", 0.45)),
@@ -4579,6 +4662,7 @@ class MatrixCoreEngine:
             self.mind.reset()
             self.superorganism.reset()
             self.swarm_cognition.reset()
+            self.game_theory.reset()
             self.balances_mtx = {}
             self.blocks_mined_by = {}
             self.spent_tx_ids = set()
@@ -4912,6 +4996,7 @@ class MatrixCoreEngine:
                 ),
                 "superorganism": self.get_superorganism_state(lang=eff_lang),
                 "swarm_cognition": self.get_swarm_cognition_state(lang=eff_lang),
+                "game_theory": self.get_game_theory_state(),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,
                     "llm_connected": llm_connected,

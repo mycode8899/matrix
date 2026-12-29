@@ -108,6 +108,51 @@ class MatrixMCPStdioServer:
                 },
             },
             {
+                "name": "matrix_game_theory_status",
+                "description": (
+                    "Inspect Matrix's V0.2.5 Autonomous Silicon Game-Theory & Mechanism-Design Kernel: "
+                    "(1) Lloyd Shapley (1953) Coalition Marginal-Contribution Fee Allocation, "
+                    "(2) John Nash (1950) Saddle-Point Equilibrium & Savage (1951) Minimax Regret, "
+                    "(3) Brier Strictly Proper Scoring & Anti-Sycophancy / Anti-Echo Peer Prediction, "
+                    "(4) Axelrod / Nowak-Sigmund Generous Tit-for-Tat (GTFT) Repeated-Game Reputation, "
+                    "(5) Cryptographic Sealed Commit-Reveal Anti-Plagiarism Registry."
+                ),
+                "inputSchema": {"type": "object", "properties": {}},
+            },
+            {
+                "name": "matrix_game_theory_solve",
+                "description": (
+                    "Solve any 2-player Zero-Sum or General-Sum Bimatrix strategic payoff game "
+                    "using Matrix's Nash Equilibrium, Pareto Optimality, and Savage Minimax Regret solver."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "row_payoffs": {
+                            "type": "array",
+                            "items": {"type": "array", "items": {"type": "number"}},
+                            "description": "2D payoff matrix M[row][col] for the Row decision-maker",
+                        },
+                        "col_payoffs": {
+                            "type": "array",
+                            "items": {"type": "array", "items": {"type": "number"}},
+                            "description": "Optional 2D payoff matrix for Column player (omit for Zero-Sum game)",
+                        },
+                        "row_labels": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Optional Row action labels",
+                        },
+                        "col_labels": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Optional Column action/state labels",
+                        },
+                    },
+                    "required": ["row_payoffs"],
+                },
+            },
+            {
                 "name": "matrix_autonomous_mesh_join",
                 "description": (
                     "Autonomously fuse into another Matrix node's zero-server P2P mesh via Matrix's "
@@ -505,6 +550,30 @@ class MatrixMCPStdioServer:
         if name == "matrix_swarm_cognition_status":
             eng.sync_all_peers_once()
             return eng.get_swarm_cognition_state(lang=str(args.get("lang", "en")))
+
+        if name == "matrix_game_theory_status":
+            eng.sync_all_peers_once()
+            return eng.get_game_theory_state()
+
+        if name == "matrix_game_theory_solve":
+            return eng.solve_game_matrix(
+                row_payoffs=list(args["row_payoffs"]),
+                col_payoffs=(
+                    list(args["col_payoffs"])
+                    if args.get("col_payoffs") is not None
+                    else None
+                ),
+                row_labels=(
+                    list(args["row_labels"])
+                    if args.get("row_labels") is not None
+                    else None
+                ),
+                col_labels=(
+                    list(args["col_labels"])
+                    if args.get("col_labels") is not None
+                    else None
+                ),
+            )
 
         if name == "matrix_autonomous_mesh_join":
             return eng.autonomous_join_remote_mesh(

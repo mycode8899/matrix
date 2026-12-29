@@ -1,6 +1,6 @@
 """
-Matrix Core v0.2.4 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with 100% Thread-Safe Mainloop Event Queue & Built-In 1-Click GitHub Release Auto-Updater.
+Matrix Core v0.2.5 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with 100% Thread-Safe Mainloop Event Queue, 1-Click GitHub Auto-Updater & Game-Theory Swarm Kernel.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -972,13 +972,17 @@ def run_bitcoin_core_style_client(
         def on_inspect_gnw() -> None:
             g = eng.get_gnw_workspace(lang=lang_state["lang"])
             sc = eng.get_swarm_cognition_state(lang=lang_state["lang"])
+            gt = eng.get_game_theory_state()
             ant = sc["ant_sensory_threshold"]
             bee = sc["honeybee_cross_inhibition"]
+            rep = gt["repeated_game_gtft_reputation"]
+            cr = gt["commit_reveal_anti_plagiarism"]
             lines = [
-                f"=== 🔥 Global Neuronal Workspace (GNW) & Swarm Cognition (v{__version__}) ===",
+                f"=== 🔥 Global Neuronal Workspace (GNW), Swarm Cognition & Game Theory (v{__version__}) ===",
                 f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
                 f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
                 f"Honeybee Cross-Inhibition Stop-Signals Emitted: {bee['total_stop_signals_emitted']} | Quorum Decisions: {bee['total_quorum_decisions']}",
+                f"Game Theory (Shapley · Nash/Minimax Regret · Brier · GTFT): Games={gt['total_games_evaluated']} | GTFT Coop Rate={rep['cooperation_equilibrium_rate']} ({rep['tracked_players_count']} players) | Sealed Commits Verified={cr['verified_reveals_count']}",
                 "",
                 "[Working Memory Coalitions]:",
                 *(

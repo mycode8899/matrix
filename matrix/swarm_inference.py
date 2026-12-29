@@ -30,6 +30,7 @@ from matrix.network_http import urlopen_smart
 from matrix.neural_router import OnChainNeuralRouter
 from matrix.skill_forge import OnChainSkillLibrary
 from matrix.swarm_cognition import run_honeybee_cross_inhibition_decision
+from matrix.game_theory import MatrixGameTheoryKernel
 
 
 def is_llm_potentially_configured(llm_config: dict[str, str]) -> bool:
@@ -166,6 +167,7 @@ def parse_proposal_payload(raw_text: str) -> dict[str, str]:
             "verification_code": v_code,
             "new_skill_code": s_code,
             "new_skill_test": s_test,
+            "confidence": str(parsed_obj.get("confidence", "")).strip(),
         }
 
     py_blocks = re.findall(
@@ -190,6 +192,7 @@ def parse_proposal_payload(raw_text: str) -> dict[str, str]:
         "verification_code": v_code,
         "new_skill_code": s_code,
         "new_skill_test": s_test,
+        "confidence": "",
     }
 
 
@@ -326,6 +329,7 @@ def generate_node_proposal(
         "verification_code": parsed["verification_code"],
         "new_skill_code": parsed["new_skill_code"],
         "new_skill_test": parsed["new_skill_test"],
+        "confidence": parsed.get("confidence", ""),
         "think_excerpt": think_trace[:280],
         "latency_ms": latency_ms,
     }
@@ -446,6 +450,7 @@ def run_swarm_evolutionary_inference(
     embed_fn: Callable[[str], list[float]] | None = None,
     fetch_peer_fn: Callable[[str, float], dict[str, Any]] | None = None,
     m2m_external_neurons: list[dict[str, Any]] | None = None,
+    game_theory_kernel: MatrixGameTheoryKernel | None = None,
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
@@ -707,7 +712,14 @@ def run_swarm_evolutionary_inference(
             available_neurons,
             key=lambda n: (
                 n["tag"] not in used_tags,
-                float((n.get("proficiency_scores") or {}).get(req_cap, 0.0)),
+                float((n.get("proficiency_scores") or {}).get(req_cap, 0.0))
+                * (
+                    game_theory_kernel.reputation.get_trust_multiplier(
+                        str(n.get("miner_address") or n["tag"])
+                    )
+                    if game_theory_kernel is not None
+                    else 1.0
+                ),
                 n["primary_specialty"] == req_cap,
                 req_cap in n["capabilities"],
             ),
@@ -997,6 +1009,13 @@ def run_swarm_evolutionary_inference(
     # Targeted "Stop-Signal" Cross-Inhibition & Quorum Commitment!
     honeybee_decision = run_honeybee_cross_inhibition_decision(proposals)
 
+    # V0.2.5 Autonomous Silicon Game-Theory Pipeline:
+    # (1) Sealed Commit-Reveal Anti-Plagiarism, (2) Strictly Proper Brier Scoring & Anti-Echo,
+    # (3) Mixed Nash Equilibrium & Savage Minimax Regret, (4) Generous Tit-for-Tat Trust,
+    # (5) Exact Coalition Shapley Value (`\phi_i`) Attribution!
+    gt_engine = game_theory_kernel or MatrixGameTheoryKernel()
+    game_theory_report = gt_engine.evaluate_swarm_proposals_game(proposals)
+
     proposals.sort(key=lambda p: p["verification_score"], reverse=True)
 
     if not proposals:
@@ -1071,6 +1090,7 @@ def run_swarm_evolutionary_inference(
             },
             "gnw_workspace": gnw_snap,
             "honeybee_decision": honeybee_decision,
+            "game_theory": game_theory_report,
             "subtasks_plan": subtasks_plan,
             "capability_gap_report": cap_gap_report,
             "failover_events": failover_events,
@@ -1192,8 +1212,10 @@ def run_swarm_evolutionary_inference(
         m_addr = str(p.get("miner_address", "")).strip()
         sb_p = p.get("sandbox_verification") or {}
         is_disqualified = (
-            bool(sb_p.get("executed")) and not bool(sb_p.get("passed"))
-        ) or bool(p.get("suppressed_by_stop_signal", False))
+            (bool(sb_p.get("executed")) and not bool(sb_p.get("passed")))
+            or bool(p.get("suppressed_by_stop_signal", False))
+            or bool(p.get("is_free_rider_echo", False))
+        )
         if m_addr and not is_disqualified:
             contributing_miners.append(
                 {
@@ -1201,10 +1223,19 @@ def run_swarm_evolutionary_inference(
                     "agent_model_id": p.get("agent_model_id", ""),
                     "node_label": p.get("node_label", ""),
                     "subtask_id": p.get("subtask_id", "sub-1"),
+                    "stage": int(p.get("stage", 1)),
                     "capability": p.get("capability", "domain_synthesis"),
                     "primary_specialty": p.get("primary_specialty", "domain_synthesis"),
                     "verification_score": p.get("verification_score", 0.0),
                     "sandbox_passed": bool(sb_p.get("passed")),
+                    "brier_proper_score": p.get("brier_proper_score", 0.8),
+                    "information_novelty": p.get("information_novelty", 1.0),
+                    "is_free_rider_echo": bool(p.get("is_free_rider_echo", False)),
+                    "gtft_trust_multiplier": p.get("gtft_trust_multiplier", 1.0),
+                    "commit_reveal_verified": bool(p.get("commit_reveal_verified", False)),
+                    "nash_equilibrium_weight": p.get("nash_equilibrium_weight", 0.0),
+                    "savage_max_regret": p.get("savage_max_regret", 0.0),
+                    "shapley_coalition_share": p.get("shapley_coalition_share", 0.0),
                     "answer_excerpt": str(p.get("answer", ""))[:240],
                 }
             )
@@ -1271,6 +1302,16 @@ def run_swarm_evolutionary_inference(
             "suppressed_by_stop_signal": bool(
                 p.get("suppressed_by_stop_signal", False)
             ),
+            "declared_confidence": p.get("declared_confidence", 0.72),
+            "brier_proper_score": p.get("brier_proper_score", 0.0),
+            "information_novelty": p.get("information_novelty", 1.0),
+            "is_overconfident_bluff": bool(p.get("is_overconfident_bluff", False)),
+            "is_free_rider_echo": bool(p.get("is_free_rider_echo", False)),
+            "nash_equilibrium_weight": p.get("nash_equilibrium_weight", 0.0),
+            "savage_max_regret": p.get("savage_max_regret", 0.0),
+            "shapley_coalition_share": p.get("shapley_coalition_share", 0.0),
+            "gtft_trust_multiplier": p.get("gtft_trust_multiplier", 1.0),
+            "commit_reveal_verified": bool(p.get("commit_reveal_verified", False)),
             "sandbox_executed": p["sandbox_verification"]["executed"],
             "sandbox_passed": p["sandbox_verification"]["passed"],
             "sandbox_result": (
@@ -1305,6 +1346,7 @@ def run_swarm_evolutionary_inference(
         },
         "gnw_workspace": gnw_snap_live,
         "honeybee_decision": honeybee_decision,
+        "game_theory": game_theory_report,
         "subtasks_plan": subtasks_plan,
         "capability_gap_report": cap_gap_report,
         "failover_events": failover_events,

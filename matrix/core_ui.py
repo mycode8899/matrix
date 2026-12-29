@@ -1,7 +1,7 @@
 """
-Matrix Core v0.2.4 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with 1-Click GitHub Auto-Updater, Distributed Swarm Cognition, Dynamic Halving/Difficulty
-`MTX` API Pricing & Minimal 3-Tab Client UI.
+Matrix Core v0.2.5 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with 5-Pillar Game-Theory Kernel (Shapley · Nash/Minimax Regret · Brier Proper Scoring · GTFT · Commit-Reveal),
+1-Click GitHub Auto-Updater, Distributed Swarm Cognition & Minimal 3-Tab Client UI.
 """
 
 from __future__ import annotations
@@ -368,6 +368,13 @@ class MatrixCoreServer:
                     self._send_json(
                         HTTPStatus.OK, eng.get_swarm_cognition_state(lang=req_lang)
                     )
+                    return
+
+                if route_path in (
+                    "/api/v1/m2m/game_theory/state",
+                    "/api/brain/game_theory",
+                ):
+                    self._send_json(HTTPStatus.OK, eng.get_game_theory_state())
                     return
 
                 if route_path == "/core/capabilities":
@@ -995,6 +1002,54 @@ class MatrixCoreServer:
                         )
                         return
 
+                    if self.path == "/api/v1/m2m/game_theory/solve":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.solve_game_matrix(
+                                row_payoffs=list(data.get("row_payoffs") or []),
+                                col_payoffs=(
+                                    list(data["col_payoffs"])
+                                    if data.get("col_payoffs") is not None
+                                    else None
+                                ),
+                                row_labels=(
+                                    list(data["row_labels"])
+                                    if data.get("row_labels") is not None
+                                    else None
+                                ),
+                                col_labels=(
+                                    list(data["col_labels"])
+                                    if data.get("col_labels") is not None
+                                    else None
+                                ),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/game_theory/commit":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.submit_proposal_commitment(
+                                job_id=str(data.get("job_id", "")),
+                                miner_address=str(data.get("miner_address", "")),
+                                commitment_hash=str(data.get("commitment_hash", "")),
+                                agent_model_id=str(data.get("agent_model_id", "")),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/game_theory/reveal":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.reveal_proposal_commitment(
+                                job_id=str(data.get("job_id", "")),
+                                miner_address=str(data.get("miner_address", "")),
+                                answer_text=str(data.get("answer_text", "")),
+                                salt_hex=str(data.get("salt_hex", "")),
+                            ),
+                        )
+                        return
+
                     if self.path in (
                         "/core/gossip/thought_stream",
                         "/api/v1/m2m/swarm/thought_pulse",
@@ -1032,7 +1087,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.2.4 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v0.2.5 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1155,7 +1210,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.4 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.5 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-blue btn-sm" id="btnCheckUpdate" onclick="checkAndApplyWebUpdate()" data-i18n="btn_update">🔄 Check Update</button>
@@ -1418,7 +1473,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.2.4 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.2.5 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     btn_update: "🔄 Check Update",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
@@ -1447,7 +1502,7 @@ const I18N = {
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.4)",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.5)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1502,7 +1557,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.2.4 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.2.5 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     btn_update: "🔄 检查更新",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
@@ -1531,7 +1586,7 @@ const I18N = {
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.4)",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.5)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
