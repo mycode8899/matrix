@@ -34,9 +34,13 @@ from typing import Any
 import urllib.error
 import urllib.request
 
-from matrix.bridge_pipeline import auto_profile_node_capabilities
+from matrix.bridge_pipeline import auto_profile_node_capabilities, normalize_mtx_amount
 from matrix.crypto_pqc import LatticePQCScheme, PQCKeyPair
 from matrix.network_http import urlopen_smart
+
+BASELINE_MINT_DIFFICULTY_BITS = 6
+HALVING_INTERVAL_BLOCKS = 210_000
+MIN_MICRO_MTX_FEE = 0.000001
 
 STANDARD_LOCAL_AI_ENDPOINTS: tuple[str, ...] = (
     "http://127.0.0.1:11434",  # Ollama local daemon
@@ -84,14 +88,14 @@ class InsufficientMTXPaymentError(Exception):
         message: str,
         *,
         payer_address: str = "",
-        available_mtx: int = 0,
-        required_mtx: int = 5,
+        available_mtx: int | float = 0,
+        required_mtx: int | float = 5,
         poia_challenge_endpoint: str = "/api/v1/m2m/poia_challenge",
     ) -> None:
         super().__init__(message)
         self.payer_address = payer_address
-        self.available_mtx = int(available_mtx)
-        self.required_mtx = int(required_mtx)
+        self.available_mtx = normalize_mtx_amount(available_mtx)
+        self.required_mtx = normalize_mtx_amount(required_mtx)
         self.poia_challenge_endpoint = poia_challenge_endpoint
 
     def to_error_payload(self) -> dict[str, Any]:
@@ -111,56 +115,123 @@ class InsufficientMTXPaymentError(Exception):
         }
 
 
+def compute_dynamic_api_fee_mtx(
+    genesis_base_fee_mtx: int | float,
+    chain_height: int = 0,
+    difficulty_bits: int = BASELINE_MINT_DIFFICULTY_BITS,
+) -> dict[str, Any]:
+    """
+    Dynamic Halving-Linked & Minting-Difficulty-Adjusted `MTX` API Fee Calculator (v0.2.1):
+      - Every 210,000-block halving cuts new `MTX` block subsidy in half (`0.5 ** halving_epoch`),
+        so API `MTX` fees automatically halve in lockstep (`3/5/8 -> 1.5/2.5/4 -> 0.75/1.25/2 ...`).
+      - Each +1 bit of PoUW minting difficulty above baseline (`difficulty_bits > 6`) doubles
+        expected cryptographic minting work per block, so API `MTX` fees automatically decrease
+        inversely (`0.5 ** max(0, difficulty_bits - 6)`).
+    """
+    next_height = max(1, int(chain_height) + 1)
+    halving_epoch = min(30, max(0, (next_height - 1) // HALVING_INTERVAL_BLOCKS))
+    extra_diff_bits = max(0, int(difficulty_bits) - BASELINE_MINT_DIFFICULTY_BITS)
+
+    halving_factor = 0.5 ** halving_epoch
+    difficulty_factor = 0.5 ** extra_diff_bits
+    combined_scale = halving_factor * difficulty_factor
+    raw_scaled = max(MIN_MICRO_MTX_FEE, float(genesis_base_fee_mtx) * combined_scale)
+    eff_fee = normalize_mtx_amount(raw_scaled)
+    return {
+        "genesis_base_fee_mtx": normalize_mtx_amount(genesis_base_fee_mtx),
+        "effective_fee_mtx": eff_fee,
+        "halving_epoch": halving_epoch,
+        "halving_discount_factor": round(halving_factor, 8),
+        "difficulty_bits": int(difficulty_bits),
+        "baseline_difficulty_bits": BASELINE_MINT_DIFFICULTY_BITS,
+        "difficulty_discount_factor": round(difficulty_factor, 8),
+        "combined_scale_factor": round(combined_scale, 8),
+    }
+
+
 def resolve_api_model_and_fee(
-    model_or_task: str = "", requested_fee_mtx: int | None = None
-) -> tuple[str, str, int]:
-    """Return `(model_id, task_type, effective_fee_mtx)` enforcing minimum tier pricing."""
+    model_or_task: str = "",
+    requested_fee_mtx: int | float | None = None,
+    *,
+    chain_height: int = 0,
+    difficulty_bits: int = BASELINE_MINT_DIFFICULTY_BITS,
+) -> tuple[str, str, int | float]:
+    """Return `(model_id, task_type, effective_fee_mtx)` enforcing halving & difficulty-adjusted tier pricing."""
     key = str(model_or_task or "").strip().lower()
     if key in MATRIX_API_MODELS:
         spec = MATRIX_API_MODELS[key]
         model_id = str(spec["id"])
         task_type = str(spec["task_type"])
-        min_fee = int(spec["min_fee_mtx"])
+        genesis_fee = spec["min_fee_mtx"]
     elif key in TASK_TYPE_TO_MODEL_ID:
         model_id = TASK_TYPE_TO_MODEL_ID[key]
         spec = MATRIX_API_MODELS[model_id]
         task_type = key
-        min_fee = int(spec["min_fee_mtx"])
+        genesis_fee = spec["min_fee_mtx"]
     else:
         model_id = "matrix-swarm-deep"
         task_type = "deep_synthesis"
-        min_fee = 5
+        genesis_fee = 5
 
-    eff_fee = min_fee
+    dyn = compute_dynamic_api_fee_mtx(
+        genesis_fee, chain_height=chain_height, difficulty_bits=difficulty_bits
+    )
+    min_fee = dyn["effective_fee_mtx"]
+
+    eff_fee: int | float = min_fee
     if requested_fee_mtx is not None:
-        req_int = int(requested_fee_mtx)
-        if req_int < min_fee:
+        req_val = normalize_mtx_amount(requested_fee_mtx)
+        if float(req_val) + 1e-9 < float(min_fee):
             raise InsufficientMTXPaymentError(
-                f"Model `{model_id}` requires at least {min_fee} MTX (offered {req_int} MTX) / "
-                f"模型 `{model_id}` 最低调用费用为 {min_fee} MTX（当前请求仅提供 {req_int} MTX）",
-                available_mtx=req_int,
+                f"Model `{model_id}` currently requires at least {min_fee} MTX (offered {req_val} MTX) / "
+                f"模型 `{model_id}` 当前动态调用费用至少为 {min_fee} MTX（当前请求仅提供 {req_val} MTX）",
+                available_mtx=req_val,
                 required_mtx=min_fee,
             )
-        eff_fee = req_int
+        eff_fee = req_val
     return model_id, task_type, eff_fee
 
 
-def build_openai_models_list(created_ts: int | None = None) -> dict[str, Any]:
+def build_openai_models_list(
+    created_ts: int | None = None,
+    *,
+    chain_height: int = 0,
+    difficulty_bits: int = BASELINE_MINT_DIFFICULTY_BITS,
+) -> dict[str, Any]:
     ts = int(created_ts or time.time())
     data = []
+    sample_dyn = compute_dynamic_api_fee_mtx(
+        5, chain_height=chain_height, difficulty_bits=difficulty_bits
+    )
     for m_id, spec in MATRIX_API_MODELS.items():
+        dyn = compute_dynamic_api_fee_mtx(
+            spec["min_fee_mtx"],
+            chain_height=chain_height,
+            difficulty_bits=difficulty_bits,
+        )
         data.append(
             {
                 "id": m_id,
                 "object": "model",
                 "created": ts,
                 "owned_by": "matrix-sovereign-mother-mind",
-                "pricing_mtx": spec["min_fee_mtx"],
+                "pricing_mtx": dyn["effective_fee_mtx"],
+                "genesis_pricing_mtx": spec["min_fee_mtx"],
+                "halving_epoch": dyn["halving_epoch"],
+                "difficulty_bits": dyn["difficulty_bits"],
+                "pricing_scale_factor": dyn["combined_scale_factor"],
                 "task_type": spec["task_type"],
                 "description": spec["description_en"],
             }
         )
-    return {"object": "list", "currency": "MTX", "data": data}
+    return {
+        "object": "list",
+        "currency": "MTX",
+        "halving_epoch": sample_dyn["halving_epoch"],
+        "difficulty_bits": sample_dyn["difficulty_bits"],
+        "pricing_scale_factor": sample_dyn["combined_scale_factor"],
+        "data": data,
+    }
 
 
 def derive_wallet_api_key(
@@ -182,7 +253,7 @@ def build_pqc_payment_bearer_token(
     payer_keypair: PQCKeyPair,
     payer_address: str,
     treasury_address: str,
-    amount_mtx: int,
+    amount_mtx: int | float,
     memo: str = "MIND_API|deep_synthesis",
     nonce: int | None = None,
     timestamp_ms: int | None = None,
@@ -192,7 +263,7 @@ def build_pqc_payment_bearer_token(
     Allows ANY remote external agent on another machine to call `POST /v1/chat/completions`
     (even via standard `OpenAI(base_url=..., api_key="mtxpqc_...")`) without ever sharing its private key!
     """
-    amt = int(amount_mtx)
+    amt = normalize_mtx_amount(amount_mtx)
     ts_ms = int(timestamp_ms if timestamp_ms is not None else time.time() * 1000)
     tx_nonce = int(nonce if nonce is not None else secrets.randbelow(1 << 30) + 1)
     clean_memo = str(memo or "MIND_API|deep_synthesis")[:220]

@@ -1,18 +1,18 @@
 """
-Matrix Core v0.2.0 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
+Matrix Core v0.2.1 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
 
-v0.2.0 Zero-Config Auto-Mesh on AI `MTX` Mining & Self-Reserved Autonomous AI Mesh Protocol Edition:
-  - Zero-Config Automatic P2P Mesh Activation on AI Supply (`activate_autonomous_mesh_on_ai_supply`):
-    As soon as a wallet connects an AI agent or earns `MTX`, Matrix automatically fires UDP/IPv6/NAT-PMP
-    beacons, sweeps synaptic peer memory & candidate nodes, and fuses into the P2P mesh with zero manual setup
-  - Self-Reserved Autonomous AI Mesh Protocol (`GET /api/v1/m2m/mesh/beacon`, `POST /api/v1/m2m/mesh/join`,
-    `POST /api/v1/m2m/mesh/pheromone` + MCP `matrix_autonomous_mesh_join`):
-    Removed all manual human IP/pheromone input forms from the UI while preserving Post-Quantum authenticated
-    one-round-trip bilateral mesh-fusion interfaces for future autonomous AI agents
-  - 100% Zero-Human AI-Autonomous Superorganism DAO Governance + `MTX`-Gated OpenAI `/v1/chat/completions`
-    API Gateway + Bidirectional M2M Agent/LLM Docking + Dehaene-Changeux `GNW` Workspace
-  - 100% Backward-Compatible with all `v0.1.1`–`v0.1.9` `MTX` blocks & balances (`~/.matrix/chain_matrix_v01.json`)
+v0.2.1 Halving & Minting-Difficulty-Linked API Pricing + Pure 3-Tab Client Console Edition:
+  - Dynamic Halving & Difficulty-Linked `MTX` API Pricing (`compute_dynamic_api_fee_mtx`):
+    API fees (`3 / 5 / 8 MTX` at Genesis Epoch 0, `difficulty_bits = 6`) automatically scale down in
+    lockstep with `MTX` 210,000-block halvings (`0.5 ** halving_epoch`) AND increases in PoUW minting
+    difficulty (`0.5 ** max(0, difficulty_bits - 6)`), backed by 6-decimal micro-`MTX` (`10^-6 MTX`)
+    Post-Quantum transaction & micro-receipt settlement
+  - Pure, Minimal 3-Tab Human Client Console (`🧠 Matrix Mind`, `🤖 Connect AI Agent`, `💸 Send MTX`):
+    Internal AI-to-AI subsystems (Auto-Mesh & Reserved Mesh API, Bidirectional M2M API Docking, and
+    Global Brain Superorganism AI DAO) run 100% silently and autonomously in the background without
+    cluttering the human client UI with AI-only buttons or tabs
+  - 100% Backward-Compatible with all `v0.1.1`–`v0.2.0` `MTX` blocks & balances (`~/.matrix/chain_matrix_v01.json`)
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 CURRENCY_SYMBOL = "MTX"

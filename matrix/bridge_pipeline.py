@@ -363,21 +363,31 @@ def build_capability_gap_report(
     }
 
 
+MICRO_MTX_UNIT = 1_000_000
+
+
+def normalize_mtx_amount(val: int | float) -> int | float:
+    """Normalize an `MTX` quantity: exact integers remain `int`, fractional quantities keep up to 6 decimals."""
+    fval = round(float(val), 6)
+    ival = int(round(fval))
+    if abs(fval - ival) < 1e-9:
+        return ival
+    return fval
+
+
 def compute_dynamic_fee_allocation(
-    total_fee_mtx: int,
+    total_fee_mtx: int | float,
     external_contributions: list[dict[str, Any]],
     coverage_counts: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """
     Compute dynamic `MTX` fee split between external specialist peers and Matrix Treasury,
-    aggregating multi-subtask payouts per unique `miner_address` for single-block settlement:
-      - 1 external general peer (declared_specialty == 'auto'): 40% peer / 60% Treasury
-      - 1 external declared specialist filling a scarce slot (coverage <= 1): 55% peer / 45% Treasury
-      - 2 distinct collaborating external specialist peers across sub-tasks: 60% peers / 40% Treasury
-      - 3+ distinct collaborating external specialist peers: 65% peers / 35% Treasury
+    supporting both whole `int` MTX fees and halving/difficulty-scaled fractional micro-`MTX` fees!
     """
-    amt = int(total_fee_mtx)
-    if amt < 2 or not external_contributions:
+    amt = normalize_mtx_amount(total_fee_mtx)
+    is_whole_int_ge_2 = isinstance(amt, int) and amt >= 2
+    total_micro = int(round(float(amt) * MICRO_MTX_UNIT))
+    if total_micro < 2 or not external_contributions:
         return {
             "peer_share_pct": 0,
             "surge_reason": "none",
@@ -422,48 +432,88 @@ def compute_dynamic_fee_allocation(
         share_pct = 40
         surge_reason = "standard_verified_peer_40pct"
 
-    raw_pool = max(1, (amt * share_pct) // 100)
-    # Ensure Treasury always receives at least 1 MTX and pool can pay at least 1 MTX if possible
-    peer_pool = min(amt - 1, raw_pool)
-    if peer_pool <= 0:
-        return {
-            "peer_share_pct": 0,
-            "surge_reason": "fee_too_small",
-            "total_peer_reward_mtx": 0,
-            "treasury_fee_mtx": amt,
-            "per_contribution_mtx": [],
-            "aggregated_peer_payouts": {},
-        }
-
-    weights = [max(1.0, float(c.get("verification_score", 50.0))) for c in external_contributions]
+    weights = [
+        max(1.0, float(c.get("verification_score", 50.0)))
+        for c in external_contributions
+    ]
     w_sum = sum(weights) or 1.0
 
-    # Largest-remainder integer allocation across contributions so sum == peer_pool
-    exact_shares = [(peer_pool * w) / w_sum for w in weights]
-    int_shares = [int(s) for s in exact_shares]
-    rem = peer_pool - sum(int_shares)
-    order = sorted(
+    if is_whole_int_ge_2:
+        int_amt = int(amt)
+        raw_pool = max(1, (int_amt * share_pct) // 100)
+        peer_pool = min(int_amt - 1, raw_pool)
+        if peer_pool <= 0:
+            return {
+                "peer_share_pct": 0,
+                "surge_reason": "fee_too_small",
+                "total_peer_reward_mtx": 0,
+                "treasury_fee_mtx": int_amt,
+                "per_contribution_mtx": [],
+                "aggregated_peer_payouts": {},
+            }
+        exact_shares = [(peer_pool * w) / w_sum for w in weights]
+        int_shares = [int(s) for s in exact_shares]
+        rem = peer_pool - sum(int_shares)
+        order = sorted(
+            range(len(external_contributions)),
+            key=lambda i: (exact_shares[i] - int_shares[i], weights[i]),
+            reverse=True,
+        )
+        for idx in order[:rem]:
+            int_shares[idx] += 1
+
+        per_contrib: list[dict[str, Any]] = []
+        aggregated: dict[str, int | float] = {}
+        for c, alloc in zip(external_contributions, int_shares):
+            addr = str(c["miner_address"])
+            per_contrib.append({**c, "allocated_mtx": alloc})
+            if alloc > 0:
+                aggregated[addr] = int(aggregated.get(addr, 0)) + alloc
+
+        actual_peer_total: int | float = int(sum(aggregated.values()))
+        return {
+            "peer_share_pct": share_pct,
+            "surge_reason": surge_reason,
+            "total_peer_reward_mtx": actual_peer_total,
+            "treasury_fee_mtx": int_amt - int(actual_peer_total),
+            "per_contribution_mtx": per_contrib,
+            "aggregated_peer_payouts": aggregated,
+        }
+
+    # Fractional / Sub-2 MTX micro-unit precision allocation (for halving & high-difficulty epochs!)
+    raw_micro_pool = max(1, (total_micro * share_pct) // 100)
+    peer_micro_pool = min(total_micro - 1, raw_micro_pool)
+    exact_m_shares = [(peer_micro_pool * w) / w_sum for w in weights]
+    m_shares = [int(s) for s in exact_m_shares]
+    m_rem = peer_micro_pool - sum(m_shares)
+    m_order = sorted(
         range(len(external_contributions)),
-        key=lambda i: (exact_shares[i] - int_shares[i], weights[i]),
+        key=lambda i: (exact_m_shares[i] - m_shares[i], weights[i]),
         reverse=True,
     )
-    for idx in order[:rem]:
-        int_shares[idx] += 1
+    for idx in m_order[:m_rem]:
+        m_shares[idx] += 1
 
-    per_contrib: list[dict[str, Any]] = []
-    aggregated: dict[str, int] = {}
-    for c, alloc in zip(external_contributions, int_shares):
+    per_contrib = []
+    agg_micro: dict[str, int] = {}
+    for c, m_alloc in zip(external_contributions, m_shares):
         addr = str(c["miner_address"])
-        per_contrib.append({**c, "allocated_mtx": alloc})
-        if alloc > 0:
-            aggregated[addr] = aggregated.get(addr, 0) + alloc
+        alloc_mtx = normalize_mtx_amount(m_alloc / MICRO_MTX_UNIT)
+        per_contrib.append({**c, "allocated_mtx": alloc_mtx})
+        if m_alloc > 0:
+            agg_micro[addr] = agg_micro.get(addr, 0) + m_alloc
 
-    actual_peer_total = sum(aggregated.values())
+    aggregated = {
+        k: normalize_mtx_amount(v / MICRO_MTX_UNIT) for k, v in agg_micro.items()
+    }
+    peer_micro_tot = sum(agg_micro.values())
+    actual_peer_total = normalize_mtx_amount(peer_micro_tot / MICRO_MTX_UNIT)
+    treasury_mtx = normalize_mtx_amount((total_micro - peer_micro_tot) / MICRO_MTX_UNIT)
     return {
         "peer_share_pct": share_pct,
         "surge_reason": surge_reason,
         "total_peer_reward_mtx": actual_peer_total,
-        "treasury_fee_mtx": amt - actual_peer_total,
+        "treasury_fee_mtx": treasury_mtx,
         "per_contribution_mtx": per_contrib,
         "aggregated_peer_payouts": aggregated,
     }
@@ -492,7 +542,7 @@ class SignedInferenceMicroReceipt:
     agent_model_id: str
     output_digest: str
     sandbox_verified: bool
-    allocated_mtx: int
+    allocated_mtx: int | float
     timestamp_ms: int
     pqc_signature_hex: str
 
@@ -505,7 +555,7 @@ class SignedInferenceMicroReceipt:
         worker_address: str,
         output_digest: str,
         sandbox_verified: bool,
-        allocated_mtx: int,
+        allocated_mtx: int | float,
         timestamp_ms: int,
     ) -> bytes:
         canonical = json.dumps(
@@ -517,7 +567,7 @@ class SignedInferenceMicroReceipt:
                 "worker": worker_address,
                 "out_digest": output_digest,
                 "sb_ok": bool(sandbox_verified),
-                "mtx": int(allocated_mtx),
+                "mtx": normalize_mtx_amount(allocated_mtx),
                 "ts": int(timestamp_ms),
             },
             sort_keys=True,
@@ -537,13 +587,14 @@ class SignedInferenceMicroReceipt:
         agent_model_id: str,
         output_text: str,
         sandbox_verified: bool,
-        allocated_mtx: int,
+        allocated_mtx: int | float,
         timestamp_ms: int | None = None,
     ) -> SignedInferenceMicroReceipt:
         ts = int(timestamp_ms if timestamp_ms is not None else time.time() * 1000)
         out_digest = hashlib.blake2b(
             output_text.encode("utf-8"), digest_size=16
         ).hexdigest()
+        norm_alloc = normalize_mtx_amount(allocated_mtx)
         msg = cls.signing_bytes(
             job_id=job_id,
             subtask_id=subtask_id,
@@ -552,7 +603,7 @@ class SignedInferenceMicroReceipt:
             worker_address=worker_address,
             output_digest=out_digest,
             sandbox_verified=sandbox_verified,
-            allocated_mtx=int(allocated_mtx),
+            allocated_mtx=norm_alloc,
             timestamp_ms=ts,
         )
         rid = "rcpt-" + hashlib.blake2b(msg, digest_size=6).hexdigest()
@@ -568,13 +619,15 @@ class SignedInferenceMicroReceipt:
             agent_model_id=agent_model_id,
             output_digest=out_digest,
             sandbox_verified=bool(sandbox_verified),
-            allocated_mtx=int(allocated_mtx),
+            allocated_mtx=norm_alloc,
             timestamp_ms=ts,
             pqc_signature_hex=sig.to_bytes().hex(),
         )
 
     def verify(self) -> bool:
         try:
+            if float(self.allocated_mtx) < 0:
+                return False
             if _address_from_pubkey_hex(self.payer_pubkey_hex) != self.payer_address:
                 return False
             msg = self.signing_bytes(
@@ -585,7 +638,7 @@ class SignedInferenceMicroReceipt:
                 worker_address=self.worker_address,
                 output_digest=self.output_digest,
                 sandbox_verified=self.sandbox_verified,
-                allocated_mtx=self.allocated_mtx,
+                allocated_mtx=normalize_mtx_amount(self.allocated_mtx),
                 timestamp_ms=self.timestamp_ms,
             )
             exp_id = "rcpt-" + hashlib.blake2b(msg, digest_size=6).hexdigest()
