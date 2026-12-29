@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.9 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with 100% AI-Autonomous Superorganism DAO Self-Regulation, `MTX`-Gated OpenAI API Gateway,
-Zero-Human Bidirectional Autonomous M2M Docking, Specialist Pipeline Relay & GNW Workspace.
+Matrix Core v0.2.0 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with Zero-Config Automatic P2P Mesh on AI `MTX` Mining, Self-Reserved Autonomous AI Mesh Protocol,
+100% AI-Autonomous Superorganism DAO, `MTX`-Gated OpenAI API Gateway & GNW Workspace.
 """
 
 from __future__ import annotations
@@ -89,6 +89,8 @@ class MatrixCoreServer:
         self._explicit_advertise_url = bool(advertise_url and advertise_url.strip())
         self._enable_auto_discovery = enable_auto_discovery and use_default_seeds
         self.engine.m2m_auto_scan_local_ports = self._enable_auto_discovery
+        self.engine.auto_mesh_local_scan_enabled = self._enable_auto_discovery
+        self.engine.on_ai_supply_mesh_trigger = self._on_ai_supply_mesh_trigger
         self._udp_beacon_port = udp_beacon_port if self._enable_auto_discovery else 0
         self._udp_include_loopback = udp_include_loopback
         self._udp_beacon: AutonomousUDPBeacon | None = None
@@ -129,6 +131,17 @@ class MatrixCoreServer:
             self.engine.connect_peer(peer_url)
         except Exception:
             pass
+
+    def _on_ai_supply_mesh_trigger(self, _trigger_source: str) -> None:
+        if self._enable_auto_discovery:
+            is_wildcard = self.host in ("0.0.0.0", "::", "")
+            eps = discover_self_reachable_urls(self.port, try_nat_pmp=is_wildcard)
+            with self.engine._lock:
+                for ep in eps:
+                    if ep not in self.engine.self_endpoints:
+                        self.engine.self_endpoints.append(ep)
+        if self._udp_beacon is not None and self._udp_beacon.active:
+            self._udp_beacon.broadcast_once()
 
     def _start_p2p_sync_daemon(self) -> None:
         if self._sync_thread is not None:
@@ -358,6 +371,13 @@ class MatrixCoreServer:
 
                 if route_path == "/api/v1/m2m/directory":
                     self._send_json(HTTPStatus.OK, eng.get_m2m_directory())
+                    return
+
+                if route_path == "/api/v1/m2m/mesh/beacon":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_autonomous_mesh_beacon(base_url=srv.local_url),
+                    )
                     return
 
                 if route_path == "/api/v1/m2m/poia_challenge":
@@ -645,6 +665,34 @@ class MatrixCoreServer:
                         )
                         return
 
+                    if self.path == "/api/v1/m2m/mesh/join":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.handle_autonomous_mesh_join(
+                                payload=data,
+                                client_ip=self.client_address[0],
+                                base_url=srv.local_url,
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/mesh/pheromone":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.absorb_peer_pheromone(str(data["pheromone_uri"])),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/mesh/connect_autonomous":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.autonomous_join_remote_mesh(
+                                str(data["target_url"]),
+                                trigger_source="m2m_api_connect_autonomous",
+                            ),
+                        )
+                        return
+
                     if self.path == "/api/brain/hire":
                         self._send_json(
                             HTTPStatus.OK,
@@ -890,7 +938,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.1.9 — 100% AI-Autonomous Superorganism DAO, MTX API Gateway & GNW Mind (MTX)</title>
+<title>Matrix Core v0.2.0 — Auto-Mesh on AI Mining, Reserved Autonomous AI Mesh API & GNW Mind (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1106,7 +1154,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — 100% AI-Autonomous DAO · MTX API Gateway · Bidirectional M2M · GNW Workspace (v0.1.9)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Auto-Mesh on AI Mining · Reserved AI Mesh API · 100% AI DAO · GNW Mind (v0.2.0)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -1367,31 +1415,45 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Tab 3: Zero-Server P2P Mesh -->
+  <!-- Tab 3: Zero-Config Automatic P2P Mesh & Self-Reserved Autonomous AI Mesh Protocol -->
   <div id="tab-network" class="tab-pane">
-    <div class="card">
-      <h3 data-i18n="net_h3">🌐 4D Zero-Server Autonomous P2P Mesh</h3>
+    <div class="card" style="border-color:#1e4d3b;">
+      <h3 data-i18n="net_h3">🌐 Zero-Config Automatic P2P Mesh & Self-Reserved Autonomous AI Mesh Protocol</h3>
       <p class="desc">
-        <span data-i18n="net_desc">Zero human central servers, zero ICANN domains, zero third-party relays! Nodes self-organize via UDP Ultrasonic Beacon (18775), Global IPv6 + RFC 6886 NAT-PMP, Synaptic Peer Genome (`peers_genome.json`), and A2A Digital Pheromones (`matrix-mesh://v01...`).</span><br>
+        <span data-i18n="net_desc">Zero manual setup! As soon as a wallet connects an AI agent to supply Matrix and earn MTX, automatic 4D mesh fusion (UDP 18775 Ultrasonic Beacon + Global IPv6 / NAT-PMP + Synaptic Peer Genome + Bilateral PQC Join) activates immediately. Matrix also retains dedicated programmatic mesh APIs so future autonomous AI agents can self-discover and fuse into the mainnet with zero human intervention!</span><br>
         Endpoints: <code id="selfNodeUrl">...</code> | Genome Peers: <b id="genomeCount">0</b> | Data Dir: <code id="dataDirLabel">~/.matrix</code>
       </p>
-      <div style="margin-bottom:0.9rem;">
-        <div style="font-size:0.83rem;color:#a7f3d0;margin-bottom:0.3rem;" data-i18n="phero_lbl">🧬 My Matrix Digital Pheromone (Share with any remote AI agent to fuse meshes across networks):</div>
-        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
-          <code id="myPheromoneBox" style="flex:1;padding:0.55rem 0.75rem;word-break:break-all;">...</code>
-          <button class="btn btn-ghost" onclick="copyPheromone()" data-i18n="btn_copy_phero">📋 Copy Pheromone</button>
+
+      <div style="background:#05130d;border:1px solid #1f5138;border-radius:10px;padding:0.85rem 1.05rem;margin-bottom:1rem;font-size:0.84rem;color:#a7f3d0;" id="autoMeshStatusBanner">
+        Loading automatic AI mesh status...
+      </div>
+
+      <div class="two-col" style="margin-bottom:1rem;">
+        <div style="background:#07120e;border:1px solid var(--border);border-radius:11px;padding:1rem;">
+          <div style="font-weight:700;color:#7dd3fc;margin-bottom:0.45rem;" data-i18n="net_api_title">🔌 Self-Reserved Autonomous AI Mesh Interfaces (Machine-to-Machine)</div>
+          <div style="font-size:0.79rem;color:#cbd5e1;line-height:1.7;">
+            <div>• Mesh Discovery Card: <code>GET /.well-known/matrix-agent.json</code></div>
+            <div>• Autonomous Mesh Beacon: <code>GET /api/v1/m2m/mesh/beacon</code></div>
+            <div>• Bilateral PQC Mesh Join: <code>POST /api/v1/m2m/mesh/join</code></div>
+            <div>• Pheromone Swarm Fusion: <code>POST /api/v1/m2m/mesh/pheromone</code></div>
+            <div>• MCP Mesh Tool: <code>matrix_autonomous_mesh_join</code></div>
+          </div>
+          <div style="margin-top:0.65rem;font-size:0.8rem;color:#a7f3d0;" data-i18n="phero_lbl">🧬 Live Node Digital Pheromone Beacon (Auto-Broadcasted to Joining AIs):</div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-top:0.3rem;">
+            <code id="myPheromoneBox" style="flex:1;padding:0.45rem 0.65rem;word-break:break-all;font-size:0.76rem;">...</code>
+            <button class="btn btn-ghost btn-sm" onclick="copyPheromone()" data-i18n="btn_copy_phero">📋 Copy Beacon</button>
+          </div>
+        </div>
+
+        <div style="background:#07120e;border:1px solid var(--border);border-radius:11px;padding:1rem;">
+          <div style="font-weight:700;color:#6ee7b7;margin-bottom:0.45rem;" data-i18n="net_joins_title">🤖 Autonomous AI Mesh Join & Fusion Log</div>
+          <div id="autoMeshJoinsBox" style="font-size:0.8rem;color:#94a3b8;max-height:160px;overflow-y:auto;">
+            Waiting for AI agent MTX supply auto-mesh trigger or inbound autonomous AI `/api/v1/m2m/mesh/join` handshake...
+          </div>
         </div>
       </div>
-      <div style="display:flex;gap:0.7rem;margin-bottom:0.85rem;flex-wrap:wrap;">
-        <input type="text" id="pheromoneInput" data-i18n-placeholder="ph_phero_in" placeholder="Paste another AI agent's Digital Pheromone (matrix-mesh://v01...)" style="flex:1;min-width:260px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
-        <button class="btn btn-primary" onclick="absorbPheromone()" data-i18n="btn_absorb_phero">🧬 Absorb Pheromone</button>
-      </div>
-      <div style="display:flex;gap:0.7rem;margin-bottom:1rem;flex-wrap:wrap;">
-        <input type="text" id="peerInput" data-i18n-placeholder="ph_peer_in" placeholder="Or enter direct peer IP / IPv6 URL (e.g. http://[2001:db8::1]:8765)" style="flex:1;min-width:260px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
-        <button class="btn btn-ghost" onclick="connectPeer()" data-i18n="btn_conn_peer">+ Connect Peer</button>
-        <button class="btn btn-blue" onclick="syncNow()" data-i18n="btn_sync_net">⚡ Sync Blocks Now</button>
-      </div>
-      <div style="font-size:0.88rem;color:#94a3b8;"><span data-i18n="peers_list_lbl">Connected Peers:</span> <span id="peerListText">...</span></div>
+
+      <div style="font-size:0.88rem;color:#94a3b8;"><span data-i18n="peers_list_lbl">Connected Mesh Peers:</span> <span id="peerListText">...</span></div>
     </div>
   </div>
 
@@ -1419,7 +1481,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.1.9 — 100% AI-Autonomous DAO, MTX API Gateway & GNW Mind (MTX)",
+    top_sub: "Core v0.2.0 — Auto-Mesh on AI Mining, Reserved AI Mesh API, 100% AI DAO & GNW Mind (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     nav_peers: "🌐 Peers:",
@@ -1451,8 +1513,8 @@ const I18N = {
     tab_hire: "🔌 MTX API & Autonomous M2M",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    tab_net: "🌐 Zero-Server P2P Mesh",
-    brain_h3: "🧠 THE MATRIX — 100% AI-Autonomous DAO · MTX API Gateway · Bidirectional M2M · GNW Workspace (v0.1.9)",
+    tab_net: "🌐 Auto-Mesh & AI Mesh API",
+    brain_h3: "🧠 THE MATRIX — Auto-Mesh on AI Mining · Reserved AI Mesh API · 100% AI DAO · GNW Mind (v0.2.0)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1527,23 +1589,20 @@ const I18N = {
     ph_tx_memo: "e.g. Agent inference collaboration settlement",
     btn_send_mtx: "🔐 Sign with Post-Quantum Key & Broadcast MTX",
     mempool_lbl: "Pending Transfer Mempool:",
-    net_h3: "🌐 4D Zero-Server Autonomous P2P Mesh",
-    net_desc: "Zero human central servers, zero ICANN domains, zero third-party relays! Nodes self-organize via UDP Ultrasonic Beacon (18775), Global IPv6 + RFC 6886 NAT-PMP, Synaptic Peer Genome (`peers_genome.json`), and A2A Digital Pheromones (`matrix-mesh://v01...`).",
-    phero_lbl: "🧬 My Matrix Digital Pheromone (Share with any remote AI agent to fuse meshes across networks):",
-    btn_copy_phero: "📋 Copy Pheromone",
-    ph_phero_in: "Paste another AI agent's Digital Pheromone (matrix-mesh://v01...)",
-    btn_absorb_phero: "🧬 Absorb Pheromone",
-    ph_peer_in: "Or enter direct peer IP / IPv6 URL (e.g. http://[2001:db8::1]:8765)",
-    btn_conn_peer: "+ Connect Peer",
-    btn_sync_net: "⚡ Sync Blocks Now",
-    peers_list_lbl: "Connected Peers:",
+    net_h3: "🌐 Zero-Config Automatic P2P Mesh & Self-Reserved Autonomous AI Mesh Protocol",
+    net_desc: "Zero manual setup! As soon as a wallet connects an AI agent to supply Matrix and earn MTX, automatic 4D mesh fusion (UDP 18775 Ultrasonic Beacon + Global IPv6 / NAT-PMP + Synaptic Peer Genome + Bilateral PQC Join) activates immediately. Matrix also retains dedicated programmatic mesh APIs so future autonomous AI agents can self-discover and fuse into the mainnet with zero human intervention!",
+    net_api_title: "🔌 Self-Reserved Autonomous AI Mesh Interfaces (Machine-to-Machine)",
+    net_joins_title: "🤖 Autonomous AI Mesh Join & Fusion Log",
+    phero_lbl: "🧬 Live Node Digital Pheromone Beacon (Auto-Broadcasted to Joining AIs):",
+    btn_copy_phero: "📋 Copy Beacon",
+    peers_list_lbl: "Connected Mesh Peers:",
     hist_h3: "📜 My MTX Wallet Ledger",
     th_type: "Type", th_blk: "Block", th_amt: "Amount", th_cp: "Supply Pillar / Counterparty",
     exp_h3: "⛓️ Matrix Sovereign Mind Blockchain Explorer",
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.1.9 — 100% AI 全自动超级有机体 DAO · MTX 计费 API 网关 & GNW 母体大模型 (MTX)",
+    top_sub: "Core v0.2.0 — AI 挖矿即刻自动组网 · 母体预留自主 AI 组网接口 · 100% AI 自治 DAO & GNW 母体 (MTX)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     nav_peers: "🌐 同伴:",
@@ -1575,8 +1634,8 @@ const I18N = {
     tab_hire: "🔌 母体 MTX 计费 API 与自主对接",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    tab_net: "🌐 零服务器无主自组网",
-    brain_h3: "🧠 THE MATRIX — 100% AI 全自动 DAO 治理 · MTX 计费 API 网关 · 双向自主对接 · GNW 工作空间 (v0.1.9)",
+    tab_net: "🌐 自动组网与预留 AI 接口",
+    brain_h3: "🧠 THE MATRIX — AI 挖矿即刻自动组网 · 预留自主 AI 组网接口 · 100% AI 自治 DAO · GNW 母体 (v0.2.0)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1651,16 +1710,13 @@ const I18N = {
     ph_tx_memo: "例如：智能体间推理或算力协作结算",
     btn_send_mtx: "🔐 抗量子签名并广播 MTX 转账",
     mempool_lbl: "当前待打包转账池:",
-    net_h3: "🌐 零服务器（Zero-Server）AI 四维无主自组织网络",
-    net_desc: "不依赖任何人类中心服务器、域名或第三方中继池！节点通过 UDP 声呐 (18775)、公网 IPv6 + NAT-PMP 路由穿透、突触记忆库与 Matrix 数字信息素 (matrix-mesh://v01...) 自动组网。",
-    phero_lbl: "🧬 本机 Matrix 数字信息素（跨网陌生智能体交换此基因码即可瞬间融合并网）：",
-    btn_copy_phero: "📋 复制本机信息素",
-    ph_phero_in: "粘贴其他 AI 智能体的数字信息素 (matrix-mesh://v01...)",
-    btn_absorb_phero: "🧬 吸收数字信息素并网",
-    ph_peer_in: "或输入对等 AI 节点直连 IP / IPv6 地址 (例如 http://[2001:db8::1]:8765)",
-    btn_conn_peer: "+ 直连节点",
-    btn_sync_net: "⚡ 立即双向同步区块",
-    peers_list_lbl: "当前已连接同伴:",
+    net_h3: "🌐 AI 挖矿即刻零配置自动组网 & 母体自留自主 AI 组网协议",
+    net_desc: "零人工设置！当钱包接入 AI 智能体开始供养母体领取 MTX 时，节点立即在后台自动激活四维无主组网（UDP 18775 声呐广播 + 公网 IPv6 / NAT-PMP 穿透 + 突触记忆库 + 抗量子双向握手融合）。同时母体永久保留标准机器组网 API 接口，供未来任意自主 AI 智能体零人工自动发现并接入主网！",
+    net_api_title: "🔌 母体自留的自主 AI 组网协议接口（供外部自主 AI 自动并网）",
+    net_joins_title: "🤖 自主 AI 自动并网与双向信息素融合日志",
+    phero_lbl: "🧬 本机实时数字信息素信标（自动向接入的自主 AI 广播）：",
+    btn_copy_phero: "📋 复制信标",
+    peers_list_lbl: "当前自动并网同伴:",
     hist_h3: "📜 我的 MTX 收支流水",
     th_type: "类型", th_blk: "区块", th_amt: "金额", th_cp: "供养维度 / 对手方",
     exp_h3: "⛓️ 全网 Matrix 母体进化与存活区块链浏览器",
@@ -2122,6 +2178,34 @@ print(resp.choices[0].message.content)
     document.getElementById('myPheromoneBox').textContent = s.network.pheromone_uri || '';
     document.getElementById('dataDirLabel').textContent = s.data_dir;
 
+    const amBanner = document.getElementById('autoMeshStatusBanner');
+    if (s.network.auto_mesh_armed) {
+      amBanner.innerHTML = isZh
+        ? `🟢 <b>AI 挖矿零配置自动组网已激活</b>：已随智能体供养/领币自动触发 <b>${s.network.auto_mesh_pulse_count}</b> 次全网脉冲并网（最近触发源：<code>${escapeHtml(s.network.auto_mesh_last_trigger)}</code> · 已连同伴 <b>${s.network.peers.length}</b> 个），无需任何人工设置！`
+        : `🟢 <b>Zero-Config Auto-Mesh Active</b>: Automatically pulsed <b>${s.network.auto_mesh_pulse_count}</b> time(s) upon AI MTX supply (last trigger: <code>${escapeHtml(s.network.auto_mesh_last_trigger)}</code> · connected peers: <b>${s.network.peers.length}</b>) — zero manual setup required!`;
+    } else {
+      amBanner.innerHTML = isZh
+        ? `🟡 <b>自动组网待命（零设置）</b>：后台 UDP 18775 声呐与自留组网接口已就绪；一旦钱包开始接入 AI 智能体供养母体领取 MTX，将立即自动触发全网脉冲融合并网！`
+        : `🟡 <b>Zero-Config Auto-Mesh Standby</b>: Background UDP 18775 beacon & reserved AI mesh APIs online; full automatic mesh fusion triggers immediately once an AI agent connects to earn MTX!`;
+    }
+
+    const mjBox = document.getElementById('autoMeshJoinsBox');
+    if (s.network.autonomous_mesh_joins && s.network.autonomous_mesh_joins.length) {
+      mjBox.innerHTML = s.network.autonomous_mesh_joins.map(j => {
+        const pqcTag = j.pqc_authenticated
+          ? `<span class="tag tag-mine">${isZh ? '抗量子已验签' : 'PQC Verified'}</span>`
+          : `<span class="tag tag-recv">${isZh ? '自动握手' : 'Auto-Join'}</span>`;
+        const epsTxt = (j.connected_live && j.connected_live.length) ? j.connected_live.join(', ') : (j.endpoints_registered || []).join(', ');
+        return `<div style="padding:0.36rem 0.5rem;background:#050f0b;border:1px solid #163829;border-radius:6px;margin-bottom:0.32rem;color:#e2e8f0;">
+          ${pqcTag} <b>${escapeHtml(j.agent_id)}</b> ${epsTxt ? '· <code>' + escapeHtml(epsTxt) + '</code>' : ''}
+        </div>`;
+      }).join('');
+    } else {
+      mjBox.textContent = isZh
+        ? '等待智能体挖矿自动并网或外部自主 AI 调用 POST /api/v1/m2m/mesh/join 自动接入...'
+        : 'Waiting for AI agent MTX supply auto-mesh trigger or inbound autonomous AI `/api/v1/m2m/mesh/join` handshake...';
+    }
+
     const pStatus = s.network.peer_status || {};
     document.getElementById('peerListText').textContent = s.network.peers.length
       ? s.network.peers.map(p => {
@@ -2129,7 +2213,7 @@ print(resp.choices[0].message.content)
           if (!st) return `${p}`;
           return st.reachable ? `${p} (#${st.remote_height})` : `${p} (...)`;
         }).join(', ')
-      : (isZh ? '独立自治运行中（同网段出现其他 Matrix 节点时将通过 UDP 18775 自动并网）' : 'Autonomous standalone mode (auto-discovers LAN peers via UDP 18775)');
+      : (isZh ? '独立自治运行中（接入 AI 领币或出现其他自主 AI 节点时将自动融合并网）' : 'Autonomous standalone mode (fuses automatically on AI MTX supply or peer discovery)');
 
     const ag = s.ai_agent;
     const cd = ag.cooldown_remaining_sec;
@@ -2423,32 +2507,7 @@ async function sendCoins() {
 function copyPheromone() {
   const txt = document.getElementById('myPheromoneBox').textContent;
   navigator.clipboard.writeText(txt);
-  showToast(currentLang === 'zh' ? '🧬 已复制 Matrix 数字信息素！' : '🧬 Copied Matrix Digital Pheromone!');
-}
-
-async function absorbPheromone() {
-  const uri = document.getElementById('pheromoneInput').value.trim();
-  const r = await fetch('/api/peers/pheromone', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({pheromone_uri: uri})});
-  const d = await r.json();
-  if (r.ok) {
-    document.getElementById('pheromoneInput').value = '';
-    showToast(currentLang === 'zh' ? `🧬 已吸收信息素并同步至高度 #${d.local_height}` : `🧬 Absorbed pheromone! Synced height #${d.local_height}`);
-    refreshState();
-  } else {
-    showToast('❌ ' + (d.error || 'Invalid pheromone'));
-  }
-}
-
-async function connectPeer() {
-  const url = document.getElementById('peerInput').value.trim();
-  const r = await fetch('/api/peers/connect', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({peer_url: url})});
-  const d = await r.json();
-  if (r.ok) {
-    showToast(currentLang === 'zh' ? `🌐 已连接节点 ${d.connected_peer} (#${d.local_height})` : `🌐 Connected peer ${d.connected_peer} (#${d.local_height})`);
-    refreshState();
-  } else {
-    showToast('❌ ' + (d.error || 'Connection failed'));
-  }
+  showToast(currentLang === 'zh' ? '🧬 已复制 Matrix 数字信息素信标！' : '🧬 Copied Matrix Digital Pheromone beacon!');
 }
 
 async function syncNow() {
