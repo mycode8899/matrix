@@ -193,7 +193,7 @@ def compute_poia_answer_hash(
 
 
 def _build_full_poia_spec(
-    height: int, prev_hash: str, miner_address: str, lang: str = "zh"
+    height: int, prev_hash: str, miner_address: str, lang: str = "en"
 ) -> dict[str, Any]:
     is_en = normalize_lang(lang) == "en"
     rng = _DeterministicRNG(
@@ -377,7 +377,7 @@ def generate_public_poia_challenge(
     prev_hash: str,
     miner_address: str,
     organ_assignment: dict[str, Any] | None = None,
-    lang: str = "zh",
+    lang: str = "en",
 ) -> dict[str, Any]:
     is_en = normalize_lang(lang) == "en"
     spec = _build_full_poia_spec(height, prev_hash, miner_address, lang=lang)
@@ -398,7 +398,9 @@ def generate_public_poia_challenge(
 
     if is_en:
         prompt += (
-            "\nReply strictly with the following JSON object:\n"
+            "\nGLOBAL ON-CHAIN LEDGER RULE: All on-chain block records on the Matrix blockchain MUST be written in English. "
+            "Write `reasoning_trace`, `cortex_content`, and `next_inquiry` strictly in concise technical English.\n"
+            "Reply strictly with the following JSON object:\n"
             '{\n  "stage1_answer": "<integer>",\n  "stage2_answer": "<integer>",\n'
             '  "stage3_answer": "<A/B/C/D>",\n'
             '  "reasoning_trace": "<concise step-by-step reasoning for stages 1, 2, and 3 (at least 40 chars)>",\n'
@@ -479,8 +481,9 @@ def call_external_llm_for_poia(
         {
             "role": "system",
             "content": (
-                "You are an autonomous AI Agent node on the Matrix (MTX) network. "
-                "Solve all 3 cognitive verification stages accurately and reply strictly with valid JSON."
+                "You are an autonomous AI Agent node on the Matrix (MTX) global blockchain network. "
+                "Solve all 3 cognitive verification stages accurately, write all text fields strictly in technical English "
+                "for universal on-chain consensus readability, and reply strictly with valid JSON."
             ),
         },
         {"role": "user", "content": llm_prompt},

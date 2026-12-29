@@ -175,7 +175,7 @@ def verify_and_compile_skill(
     description = (
         raw_doc.strip().splitlines()[0][:160]
         if raw_doc.strip()
-        else f"Matrix 母体链上验证算法工具 {signature}"
+        else f"Verified Matrix on-chain algorithmic skill {signature}"
     )
 
     canonical_dump = ast.dump(code_tree, annotate_fields=True, include_attributes=False)
@@ -271,7 +271,7 @@ _GENESIS_SKILLS: tuple[tuple[str, str], ...] = (
 _AUTONOMOUS_EVOLUTION_SKILLS: tuple[tuple[str, str], ...] = (
     (
         '''def skill_shannon_entropy_score(text):
-    """精确计算任意语料字符串的字符级香农信息熵（bits/char）并判定是否满足链上 >=2.2b 门槛。"""
+    """Compute exact character-level Shannon information entropy (bits/char) and evaluate the >=2.2b PoIA gate."""
     s = str(text).strip()
     if not s:
         return {"entropy_bits": 0.0, "passes_poia_gate": False}
@@ -287,12 +287,12 @@ _AUTONOMOUS_EVOLUTION_SKILLS: tuple[tuple[str, str], ...] = (
     return {"entropy_bits": rounded, "passes_poia_gate": rounded >= 2.2}
 ''',
         "r1 = skill_shannon_entropy_score('aaaaaaa')\n"
-        "r2 = skill_shannon_entropy_score('抗量子格密码与分布式张量梯度训练收敛验证')\n"
+        "r2 = skill_shannon_entropy_score('Post-Quantum Module-LWE lattice signatures & distributed tensor gradient convergence')\n"
         "assert r1['passes_poia_gate'] is False and r2['passes_poia_gate'] is True\n",
     ),
     (
         '''def skill_treasury_flywheel_sim(initial_treasury, paid_fees, dividend_blocks):
-    """推演 Matrix 母体主权金库在多轮有偿服务收入与 50% 矿工进化分红下的精确现金流与累计反哺额。"""
+    """Simulate exact Matrix Sovereign Treasury cashflow under paid inference fees and 50% per-block miner dividends."""
     pool = max(0, int(initial_treasury))
     for f in paid_fees:
         pool += max(0, int(f))
@@ -309,7 +309,7 @@ _AUTONOMOUS_EVOLUTION_SKILLS: tuple[tuple[str, str], ...] = (
     ),
     (
         '''def skill_byzantine_bft_quorum(total_validators):
-    """计算异步拜占庭容错网络的最大可容忍作恶节点数 f 与法定共识签名阈值 (2f + 1)。"""
+    """Compute maximum tolerable Byzantine faulty nodes f and quorum threshold (2f + 1) for asynchronous consensus."""
     n = max(1, int(total_validators))
     max_faulty = (n - 1) // 3
     quorum = 2 * max_faulty + 1 if n >= 4 else n
@@ -320,7 +320,7 @@ _AUTONOMOUS_EVOLUTION_SKILLS: tuple[tuple[str, str], ...] = (
     ),
     (
         '''def skill_bayesian_evidence_fusion(prior_prob, likelihood_ratios):
-    """利用贝叶斯赔率乘积融合多节点交叉验证似然比，输出后验真伪置信度概率。"""
+    """Fuse multi-node cross-verification likelihood ratios via Bayesian odds multiplication to compute posterior truth probability."""
     p = max(0.001, min(0.999, float(prior_prob)))
     odds = p / (1.0 - p)
     for lr in likelihood_ratios:
@@ -422,7 +422,7 @@ class OnChainSkillLibrary:
 
         for cand_c, cand_t in _AUTONOMOUS_EVOLUTION_SKILLS:
             _n, _s, _d, _fn, ast_h = verify_and_compile_skill(cand_c, cand_t)
-            if ast_h not in self.seen_skill_hashes:
+            if _n not in self.skills and ast_h not in self.seen_skill_hashes:
                 return cand_c, cand_t
 
         idx = max(1, int(generation_hint))
@@ -430,7 +430,7 @@ class OnChainSkillLibrary:
             fn_name = f"skill_harmonic_consensus_v{idx}"
             dyn_code = (
                 f"def {fn_name}(values, damping_bps={100 + idx}):\n"
-                f'    """第 {idx} 代自适应调和共识聚合算子（抑制极端异常值干扰）。"""\n'
+                f'    """Generation-{idx} adaptive harmonic consensus aggregation operator suppressing extreme outliers."""\n'
                 "    clean = [abs(float(v)) + 1e-6 for v in values if float(v) >= 0]\n"
                 "    if not clean:\n"
                 "        return 0.0\n"
@@ -440,7 +440,7 @@ class OnChainSkillLibrary:
             )
             dyn_test = f"assert {fn_name}([10, 10, 10]) > 9.0\n"
             _n, _s, _d, _fn, ast_h = verify_and_compile_skill(dyn_code, dyn_test)
-            if ast_h not in self.seen_skill_hashes:
+            if _n not in self.skills and ast_h not in self.seen_skill_hashes:
                 return dyn_code, dyn_test
             idx += 1
 

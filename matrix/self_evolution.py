@@ -470,7 +470,7 @@ def evaluate_kernel_fitness(code_str: str) -> dict[str, Any]:
 
 _RECURSIVE_MUTATION_LADDER: tuple[tuple[str, str], ...] = (
     (
-        "升级为第 2 代香农熵感知检索内核：引入信息熵质量加权，自动过滤低熵噪声干扰分片。",
+        "Upgraded to Generation-2 Shannon-Entropy-Aware Retrieval Kernel: weights memories by information entropy to filter low-entropy noise shards.",
         """def mind_kernel(query_vec, memories, meta):
     top_k = max(1, int(meta.get("top_k", 5)))
     scored = []
@@ -485,7 +485,7 @@ _RECURSIVE_MUTATION_LADDER: tuple[tuple[str, str], ...] = (
 """,
     ),
     (
-        "升级为第 3 代双模词汇锚定内核：融合 64 维向量余弦与精确技术关键词匹配，消除哈希碰撞歧义。",
+        "Upgraded to Generation-3 Dual-Mode Lexical-Grounding Kernel: fuses 64-D cosine similarity with exact technical keyword matching to eliminate hash-collision ambiguity.",
         """def mind_kernel(query_vec, memories, meta):
     top_k = max(1, int(meta.get("top_k", 5)))
     q_words = [w for w in str(meta.get("query_text", "")).lower().split(" ") if len(w) >= 2]
@@ -503,7 +503,7 @@ _RECURSIVE_MUTATION_LADDER: tuple[tuple[str, str], ...] = (
 """,
     ),
     (
-        "升级为第 4 代时序衰减与进化优先内核：引入区块高度新鲜度权重与高认知维度优先级偏置。",
+        "Upgraded to Generation-4 Temporal-Recency & Evolution-Priority Kernel: introduces block-height freshness weighting and high-cognition pillar bias.",
         """def mind_kernel(query_vec, memories, meta):
     top_k = max(1, int(meta.get("top_k", 5)))
     max_h = max(1, int(meta.get("max_height", 1)))
@@ -525,7 +525,7 @@ _RECURSIVE_MUTATION_LADDER: tuple[tuple[str, str], ...] = (
 """,
     ),
     (
-        "升级为第 5 代多维注意力去重与原型共振内核：融合母体原型对齐与跨维度多样性覆盖（MMR）。",
+        "Upgraded to Generation-5 Multi-Attention Deduplication & Centroid-Resonance Kernel: combines prototype manifold alignment with cross-pillar MMR diversity.",
         """def mind_kernel(query_vec, memories, meta):
     top_k = max(1, int(meta.get("top_k", 5)))
     max_h = max(1, int(meta.get("max_height", 1)))
@@ -590,7 +590,7 @@ def synthesize_next_kernel_upgrade(
         bench = evaluate_kernel_fitness(mutated)
         if bench["ast_hash"] not in seen:
             return (
-                f"第 {step_tag + 1} 轮自进化超参数微调：原型共振耦合系数调优至 {fine_weight}（熵上限 {ent_cap}）。",
+                f"Generation-{step_tag + 1} recursive hyperparameter optimization: tuned prototype centroid resonance coupling to {fine_weight} (entropy cap {ent_cap}).",
                 mutated,
                 bench["fitness_score"],
             )

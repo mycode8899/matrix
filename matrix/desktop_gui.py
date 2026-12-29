@@ -1,5 +1,5 @@
 """
-Matrix Core v0.2.8 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.2.9 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
@@ -210,7 +210,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "import_name_lbl": "钱包备注名:",
         "btn_import_login": "🔐 用私钥登录",
         "tx_table_title": "📜 我的 MTX 钱包完整收支流水",
-        "blk_table_title": "⛓️ 全网 Matrix 母体进化区块链浏览器",
+        "blk_table_title": "⛓️ Matrix Sovereign Mind Blockchain Explorer",
         "status_ready": "就绪 · 零服务器无主自动组网已在后台静默运行",
         "status_quitting": "正在安全保存 Matrix 区块链账本并退出客户端...",
         "upd_win_title": "Matrix Core 一键在线自动更新",
@@ -1474,7 +1474,7 @@ def run_bitcoin_core_style_client(
 
             def _work() -> None:
                 try:
-                    res = eng.run_bound_llm_agent_once(lang=cur_l)
+                    res = eng.run_bound_llm_agent_once(lang="en")
                     msg = f"Minted Block #{res['height']} (+{res['total_earned_mtx']} MTX) via {res['agent_model_id']} [{res['mind_organ_role']}]!"
                     post_ui(lambda: (set_status(msg), refresh_all()))
                 except Exception as exc:
@@ -1554,7 +1554,7 @@ def run_bitcoin_core_style_client(
 
         def preview_live_poia() -> None:
             try:
-                ch = eng.get_poia_challenge(sync_first=False, lang=lang_state["lang"])
+                ch = eng.get_poia_challenge(sync_first=False, lang="en")
                 mcp_text.delete("1.0", "end")
                 mcp_text.insert("1.0", ch.get("llm_prompt", ""))
             except Exception as exc:
@@ -2413,7 +2413,15 @@ def run_bitcoin_core_style_client(
                     blk_tree.delete(old)
                 for b in st.get("recent_blocks") or []:
                     mc = b.get("mind_contribution") or {}
-                    proof = str(mc.get("content") or b.get("reasoning_trace") or "")[:92]
+                    pillar_en = str(
+                        b.get("explorer_pillar_en") or mc.get("role") or "POIA"
+                    ).upper()
+                    proof = str(
+                        b.get("explorer_proof_en")
+                        or mc.get("content")
+                        or b.get("reasoning_trace")
+                        or ""
+                    )[:108]
                     blk_tree.insert(
                         "",
                         "end",
@@ -2421,7 +2429,7 @@ def run_bitcoin_core_style_client(
                             f"#{b['height']}",
                             f"{b['block_hash'][:14]}..",
                             b.get("agent_model_id", "poia-agent"),
-                            mc.get("role", "poia"),
+                            pillar_en,
                             f"+{b['coinbase_reward_mtx']} MTX",
                             proof,
                         ),

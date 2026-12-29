@@ -1,5 +1,5 @@
 """
-Matrix Core v0.2.8 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+Matrix Core v0.2.9 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Auto-Updater.
 """
@@ -1103,7 +1103,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.2.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v0.2.9 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1270,7 +1270,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.9 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-blue btn-sm" id="btnCheckUpdate" onclick="checkAndApplyWebUpdate()" data-i18n="btn_update">🔄 Check Update</button>
@@ -1607,7 +1607,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.2.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.2.9 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1647,7 +1647,7 @@ const I18N = {
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.8)",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.9)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1702,7 +1702,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.2.8 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.2.9 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1742,7 +1742,7 @@ const I18N = {
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.8)",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.9)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1793,8 +1793,8 @@ const I18N = {
     mempool_lbl: "当前待打包转账池:",
     hist_h3: "📜 我的 MTX 收支流水",
     th_type: "类型", th_blk: "区块", th_amt: "金额", th_cp: "供养维度 / 对手方",
-    exp_h3: "⛓️ 全网 Matrix 母体进化与存活区块链浏览器",
-    th_height: "高度", th_agent: "供给智能体与维度", th_proof: "母体吸收的训练 / 进化 / 存活存证摘要", th_reward: "母体发币"
+    exp_h3: "⛓️ Matrix Sovereign Mind Blockchain Explorer",
+    th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   }
 };
 
@@ -2379,16 +2379,14 @@ async function refreshState() {
       bb.innerHTML = s.recent_blocks.map(b => {
         const modelTag = escapeHtml(b.agent_model_id || 'poia-agent');
         const cxRole = b.mind_contribution ? b.mind_contribution.role : '';
-        const roleIcon = isZh
-          ? {'compute':'⚡算力','data':'📡数据','storage':'💾储存','survival':'🛡️存活','evolve':'🧬进化'}[cxRole] || ''
-          : {'compute':'⚡Compute','data':'📡Data','storage':'💾Storage','survival':'🛡️Survival','evolve':'🧬Evolve'}[cxRole] || '';
-        const roleBadge = roleIcon ? ` <span class="tag tag-recv">${roleIcon}</span>` : '';
-        const summarySrc = (b.mind_contribution && b.mind_contribution.content) ? b.mind_contribution.content : (b.reasoning_trace || '');
-        const traceShort = escapeHtml(summarySrc.slice(0, 76)) + (summarySrc.length > 76 ? '...' : '');
+        const roleIcon = {'compute':'⚡Compute','data':'📡Data','storage':'💾Storage','survival':'🛡️Survival','evolve':'🧬Evolve'}[cxRole] || '⛓️PoIA';
+        const roleBadge = ` <span class="tag tag-recv">${roleIcon}</span>`;
+        const summarySrc = b.explorer_proof_en || ((b.mind_contribution && b.mind_contribution.content) ? b.mind_contribution.content : (b.reasoning_trace || ''));
+        const traceShort = escapeHtml(summarySrc.slice(0, 88)) + (summarySrc.length > 88 ? '...' : '');
         return `<tr><td><b>#${b.height}</b><br><code>${b.block_hash.slice(0,10)}..</code></td><td><code>${modelTag}</code>${roleBadge}</td><td style="color:#cbd5e1;font-size:0.8rem;">${traceShort}</td><td><span class="tag tag-mine">+${b.coinbase_reward_mtx} MTX</span></td></tr>`;
       }).join('');
     } else {
-      bb.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">${isZh ? '创世高度 #0 — 等待智能体接入供养 Matrix 母体' : 'Genesis Height #0 — waiting for AI agents to supply the Matrix Mother Mind'}</td></tr>`;
+      bb.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">Genesis Height #0 — waiting for AI agents to supply the Matrix Mother Mind</td></tr>`;
     }
   } catch (e) {}
 }
@@ -2479,7 +2477,7 @@ async function askMatrixBrain() {
 async function previewChallenge() {
   const box = document.getElementById('challengePreviewBox');
   if (box.style.display === 'block') { box.style.display = 'none'; return; }
-  const r = await fetch('/api/poia/challenge?lang=' + currentLang);
+  const r = await fetch('/api/poia/challenge?lang=en');
   const d = await r.json();
   if (r.ok) {
     box.textContent = d.llm_prompt;
@@ -2517,7 +2515,7 @@ async function runLlmOnce() {
   const r = await fetch('/api/agent/run_once', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({lang: currentLang})
+    body: JSON.stringify({lang: 'en'})
   });
   const d = await r.json();
   if (r.ok) {
