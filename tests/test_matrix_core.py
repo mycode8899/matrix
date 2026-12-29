@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.7")
+        self.assertEqual(__version__, "0.2.8")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.7.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.8.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.7.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.8.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3539,8 +3539,75 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertIn("let uiAuthenticated = false;", html)
                 self.assertIn("function unlockMainWorkspace()", html)
                 self.assertIn("function lockToAuthGate()", html)
-                self.assertIn("onclick=\"gateLoginWithSeed()\"", html)
-                self.assertIn("onclick=\"gateCreateNewWallet()\"", html)
+                self.assertIn("async function gateLoginWithSeed(", html)
+                self.assertIn("async function gateCreateNewWallet(", html)
+            finally:
+                srv.shutdown()
+
+    def test_v028_electrum_style_two_option_launch_wizard_without_verbose_prompt(
+        self,
+    ) -> None:
+        from matrix import core_ui, desktop_gui
+
+        gui_src = Path(desktop_gui.__file__).read_text(encoding="utf-8")
+        web_src = Path(core_ui.__file__).read_text(encoding="utf-8")
+
+        # 1. Verify exact two radio options ("已有钱包登录" & "新建钱包登录") + Cancel/Back & Next wizard buttons
+        self.assertEqual(desktop_gui.DESKTOP_I18N["zh"]["wiz_opt_existing"], "已有钱包登录")
+        self.assertEqual(desktop_gui.DESKTOP_I18N["zh"]["wiz_opt_create"], "新建钱包登录")
+        self.assertEqual(desktop_gui.DESKTOP_I18N["zh"]["wiz_btn_cancel"], "取消")
+        self.assertEqual(desktop_gui.DESKTOP_I18N["zh"]["wiz_btn_back"], "上一步")
+        self.assertEqual(desktop_gui.DESKTOP_I18N["zh"]["wiz_btn_next"], "下一步")
+        self.assertIn("tk.Radiobutton(", gui_src)
+        self.assertIn("def on_wizard_next() -> None:", gui_src)
+        self.assertIn("def on_wizard_cancel_or_back() -> None:", gui_src)
+
+        # 2. Verify verbose sentence "请先登录已有钱包...才可进入客户端主界面" is completely deleted!
+        for banned_phrase in (
+            "请先登录已有钱包",
+            "才可进入客户端主界面",
+            "All other Matrix Core interfaces unlock on the next page",
+            "gate_header_sub",
+            "gate_desc",
+        ):
+            self.assertNotIn(banned_phrase, gui_src)
+            self.assertNotIn(banned_phrase, web_src)
+
+        # 3. Verify Web Console wizard radio options & non-mutating `/api/wallet/generate_candidate`
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                vault_before = len(srv.engine.wallets_vault)
+                with urlopen_smart(f"{url}/api/wallet/generate_candidate", timeout=5.0) as cr:
+                    cand = json.loads(cr.read().decode("utf-8"))
+                self.assertTrue(cand["address"].startswith("matrix1"))
+                self.assertEqual(len(cand["master_seed_hex"]), 64)
+                # Candidate generation must NOT pollute saved wallets vault if user clicks Back!
+                self.assertEqual(len(srv.engine.wallets_vault), vault_before)
+                # Clicking Next logs into that exact candidate seed and derives the identical matrix1... address!
+                logged = srv.engine.login_wallet(
+                    seed_or_address=cand["master_seed_hex"],
+                    wallet_label="wizard-created",
+                )
+                self.assertEqual(logged["address"], cand["address"])
+
+                with urlopen_smart(f"{url}/", timeout=5.0) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn('type="radio" name="wizMode" id="wizOptExisting"', html)
+                self.assertIn('type="radio" name="wizMode" id="wizOptCreate"', html)
+                self.assertIn("已有钱包登录", html)
+                self.assertIn("新建钱包登录", html)
+                self.assertIn('onclick="wizardNext()"', html)
+                self.assertIn('onclick="wizardCancelOrBack()"', html)
             finally:
                 srv.shutdown()
 
