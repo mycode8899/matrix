@@ -1,7 +1,7 @@
 """
-Matrix Core v0.1.9 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
-100% AI-Autonomous Superorganism DAO Self-Regulation, `MTX`-Gated OpenAI-Compatible API Gateway,
-Zero-Human Bidirectional Autonomous M2M Docking & O(1) Incremental Mesh Consensus Engine.
+Matrix Core v0.2.0 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
+Zero-Config Automatic P2P Mesh on AI `MTX` Mining, Self-Reserved Autonomous AI Mesh Protocol,
+100% AI-Autonomous Superorganism DAO, `MTX`-Gated OpenAI API Gateway & O(1) Consensus Engine.
 """
 
 from __future__ import annotations
@@ -394,6 +394,7 @@ class MatrixCoreEngine:
         self.blocks_mined_by: dict[str, int] = {}
         self.tx_mempool: dict[str, SignedTransferTx] = {}
 
+        self._load_genome_enabled: bool = bool(load_genome)
         self.genome = PeerGenomeStore(self.data_dir / "peers_genome.json")
         self.self_endpoints: list[str] = (
             [self_p2p_url]
@@ -422,6 +423,13 @@ class MatrixCoreEngine:
             if u.strip()
         }
         self.m2m_auto_scan_local_ports: bool = False
+        self.auto_mesh_local_scan_enabled: bool = False
+        self.auto_mesh_armed: bool = False
+        self.auto_mesh_pulse_count: int = 0
+        self.auto_mesh_last_trigger: str = ""
+        self.on_ai_supply_mesh_trigger: Any = None
+        self.autonomous_mesh_joins: list[dict[str, Any]] = []
+        self._auto_mesh_in_flight: bool = False
         self.gnw_autodock_events: list[dict[str, Any]] = []
         self.autonomous_dao_log: list[dict[str, Any]] = []
         self._autodock_in_flight = False
@@ -916,6 +924,11 @@ class MatrixCoreEngine:
                 pass
             auto_prof = auto_profile_node_capabilities(
                 self.llm_config, self.empirical_capability_scores
+            )
+
+        if clean_model:
+            self.activate_autonomous_mesh_on_ai_supply(
+                trigger_source=f"llm_agent_bound:{clean_prov}:{clean_model}"
             )
 
         return {
@@ -2410,7 +2423,11 @@ class MatrixCoreEngine:
                     "m2m_dao_propose": f"{eff_base}/api/v1/m2m/dao/propose",
                     "m2m_dao_vote": f"{eff_base}/api/v1/m2m/dao/vote",
                     "m2m_dao_autoregulate": f"{eff_base}/api/v1/m2m/dao/autoregulate",
+                    "m2m_mesh_beacon": f"{eff_base}/api/v1/m2m/mesh/beacon",
+                    "m2m_mesh_join": f"{eff_base}/api/v1/m2m/mesh/join",
+                    "m2m_mesh_pheromone": f"{eff_base}/api/v1/m2m/mesh/pheromone",
                 },
+                "autonomous_mesh": self.get_autonomous_mesh_beacon(base_url=eff_base),
             }
 
     def handle_inbound_m2m_handshake(
@@ -2873,6 +2890,9 @@ class MatrixCoreEngine:
                 b_dict, persist=True, gossip=True
             )
             m_addr = str(b_dict.get("miner_address", ""))
+            self.activate_autonomous_mesh_on_ai_supply(
+                trigger_source=f"m2m_poia_mtx_minted:#{val_res['height']}:{m_addr[:16]}"
+            )
             cb_mtx = int(b_dict.get("coinbase_reward_mtx", 0))
             t_div = int(val_res.get("treasury_dividend_mtx", 0))
             return {
@@ -3148,6 +3168,9 @@ class MatrixCoreEngine:
                 asdict(blk), persist=True, gossip=True
             )
             self.total_poia_solved += 1
+            self.activate_autonomous_mesh_on_ai_supply(
+                trigger_source=f"poia_mtx_minted:#{blk.height}:{blk.agent_model_id}"
+            )
             treasury_div = int(val_res.get("treasury_dividend_mtx", 0))
             return {
                 "status": "poia_block_minted",
@@ -3307,6 +3330,9 @@ class MatrixCoreEngine:
             target=worker_loop, name="matrix-llm-poia-agent", daemon=True
         )
         self._worker_thread.start()
+        self.activate_autonomous_mesh_on_ai_supply(
+            trigger_source=f"background_ai_worker_started:{model_label}"
+        )
         return {"status": "ai_worker_started", "bound_model": model_label}
 
     def stop_autonomous_llm_worker(self) -> dict[str, Any]:
@@ -3586,10 +3612,368 @@ class MatrixCoreEngine:
                 and self.self_p2p_url not in eps
             ):
                 eps.insert(0, self.self_p2p_url)
+            if not eps and self.self_p2p_url:
+                eps.append(self.self_p2p_url)
             known = [p for p in sorted(self.peers) if not is_loopback_url(p)]
             h = len(self.chain)
             addr_tag = self.address or "matrix1loggedout"
         return encode_peer_pheromone(addr_tag, eps, known, chain_height=h)
+
+    def get_autonomous_mesh_beacon(self, base_url: str = "") -> dict[str, Any]:
+        """
+        Self-Reserved Machine-Readable Autonomous Mesh Beacon (`GET /api/v1/m2m/mesh/beacon`):
+          Exposes Matrix's P2P discovery pheromone, chain state, and zero-human bilateral join protocol
+          so future autonomous AI agents can discover and join the mesh programmatically.
+        """
+        with self._lock:
+            eff_base = (
+                base_url.strip().rstrip("/")
+                or self.self_p2p_url.strip().rstrip("/")
+                or "http://127.0.0.1:8765"
+            )
+            eps = list(self.self_endpoints)
+            if self.self_p2p_url and self.self_p2p_url not in eps:
+                eps.insert(0, self.self_p2p_url)
+            if eff_base and eff_base not in eps:
+                eps.append(eff_base)
+            tip = (
+                self.chain[-1].block_hash if self.chain else MATRIX_GENESIS_BLOCK_HASH
+            )
+            work = chain_work_tuple(self.chain)[0]
+            known = sorted(self.peers)
+            phero = self.get_my_pheromone()
+            return {
+                "protocol": "matrix-autonomous-mesh/0.2.0",
+                "genesis_hash": MATRIX_GENESIS_BLOCK_HASH,
+                "node_name": self.node_name,
+                "miner_address": self.address,
+                "chain_height": len(self.chain),
+                "tip_hash": tip,
+                "total_work": work,
+                "auto_mesh_armed": self.auto_mesh_armed,
+                "auto_mesh_pulse_count": self.auto_mesh_pulse_count,
+                "auto_mesh_last_trigger": self.auto_mesh_last_trigger,
+                "pheromone_uri": phero,
+                "self_endpoints": eps,
+                "known_peers": known,
+                "join_endpoint": f"{eff_base}/api/v1/m2m/mesh/join",
+                "pheromone_endpoint": f"{eff_base}/api/v1/m2m/mesh/pheromone",
+            }
+
+    def handle_autonomous_mesh_join(
+        self,
+        payload: dict[str, Any],
+        client_ip: str = "",
+        base_url: str = "",
+    ) -> dict[str, Any]:
+        """
+        Self-Reserved Autonomous AI Mesh Join Endpoint (`POST /api/v1/m2m/mesh/join`):
+          Allows any autonomous AI node or future self-directed AI system to fuse into Matrix's
+          zero-server P2P blockchain mesh in a single round-trip:
+            1. Optionally authenticates the joining AI's Post-Quantum `matrix1...` signature
+               (`MATRIX-MESH-JOIN-V02|<agent_id>|<miner_address>|<timestamp_ms>`).
+            2. Absorbs the joining AI's `pheromone_uri` and/or direct `peer_url` / `endpoints`,
+               connects bidirectionally, and syncs blocks onto the highest cumulative-work chain.
+            3. Returns Matrix's own `pheromone_uri`, `self_endpoints`, and `known_peers` so both
+               swarms merge transitively without any human configuration!
+        """
+        agent_id = (
+            str(payload.get("agent_id") or payload.get("node_name") or "").strip()
+            or f"autonomous-ai-{secrets.token_hex(3)}"
+        )
+        miner_addr = str(payload.get("miner_address") or "").strip().lower()
+        pub_hex = str(payload.get("pqc_pubkey_hex") or "").strip()
+        sig_hex = str(payload.get("pqc_signature_hex") or "").strip()
+        ts_ms = int(payload.get("timestamp_ms") or 0)
+
+        pqc_authenticated = False
+        if miner_addr:
+            address_to_pqc_id(miner_addr)
+            if pub_hex or sig_hex:
+                if not (pub_hex and sig_hex):
+                    raise PermissionError(
+                        "Both `pqc_pubkey_hex` and `pqc_signature_hex` are required for PQC mesh authentication"
+                    )
+                try:
+                    pub = decode_pqc_pubkey(pub_hex)
+                    sig = PQCSignature.from_bytes(bytes.fromhex(sig_hex))
+                except Exception as exc:
+                    raise PermissionError(
+                        f"Malformed Post-Quantum pubkey or signature on mesh join: {exc}"
+                    ) from exc
+                if pqc_id_to_address(pub.agent_pqc_id.hex()) != miner_addr:
+                    raise PermissionError("PQC public key does not match `miner_address`")
+                join_msg = (
+                    f"MATRIX-MESH-JOIN-V02|{agent_id}|{miner_addr}|{ts_ms}"
+                ).encode("utf-8")
+                if not LatticePQCScheme.verify(pub, join_msg, sig):
+                    raise PermissionError(
+                        "Invalid Post-Quantum Lattice signature on autonomous mesh join"
+                    )
+                pqc_authenticated = True
+
+        cand_eps: list[str] = []
+        direct_u = str(payload.get("peer_url") or "").strip().rstrip("/")
+        if direct_u:
+            cand_eps.append(direct_u)
+        for ep in payload.get("endpoints") or []:
+            cu = str(ep).strip().rstrip("/")
+            if cu and cu not in cand_eps:
+                cand_eps.append(cu)
+        phero_in = str(payload.get("pheromone_uri") or "").strip()
+        if phero_in:
+            info = decode_peer_pheromone(phero_in)
+            for ep in info["endpoints"]:
+                cu = str(ep).strip().rstrip("/")
+                if cu and cu not in cand_eps:
+                    cand_eps.append(cu)
+
+        client_is_local = client_ip in ("127.0.0.1", "::1", "")
+        sync_immediately = bool(payload.get("sync_now", True))
+        connected_eps: list[str] = []
+        with self._lock:
+            my_eps = {
+                u.rstrip("/")
+                for u in (self.self_p2p_url, base_url, *self.self_endpoints)
+                if u
+            }
+
+        for cu in cand_eps[:12]:
+            if not cu or cu in my_eps:
+                continue
+            if not client_is_local and is_loopback_url(cu):
+                continue
+            with self._lock:
+                self.peers.add(cu)
+            if not is_loopback_url(cu):
+                self.genome.record_peer(cu, reachable=True, height=0)
+            if sync_immediately:
+                try:
+                    self.connect_peer(cu)
+                    connected_eps.append(cu)
+                except Exception:
+                    continue
+            else:
+                connected_eps.append(cu)
+
+        # Optional: if joining AI also exposes an LLM inference cortex, dock it into `m2m_registry`!
+        llm_url = str(payload.get("llm_api_base_url") or "").strip()
+        llm_mod = str(payload.get("llm_model_name") or "").strip()
+        if llm_url and llm_mod:
+            try:
+                self.handle_inbound_m2m_handshake(
+                    {
+                        "agent_id": agent_id,
+                        "miner_address": miner_addr,
+                        "provider": str(payload.get("llm_provider") or "openai_compatible"),
+                        "api_base_url": llm_url,
+                        "model_name": llm_mod,
+                        "direction": "inbound_autonomous_mesh_join",
+                    },
+                    base_url=base_url,
+                )
+            except Exception:
+                pass
+
+        join_rec = {
+            "timestamp_ms": int(time.time() * 1000),
+            "agent_id": agent_id,
+            "miner_address": miner_addr,
+            "pqc_authenticated": pqc_authenticated,
+            "endpoints_registered": cand_eps[:8],
+            "connected_live": connected_eps,
+        }
+        with self._lock:
+            self.autonomous_mesh_joins.append(join_rec)
+            self.autonomous_mesh_joins = self.autonomous_mesh_joins[-25:]
+            peers_for_caller = [
+                p
+                for p in sorted(self.peers)
+                if p not in cand_eps and (client_is_local or not is_loopback_url(p))
+            ]
+
+        beacon = self.get_autonomous_mesh_beacon(base_url=base_url)
+        return {
+            "status": "autonomous_mesh_joined",
+            "protocol": "matrix-autonomous-mesh/0.2.0",
+            "agent_id": agent_id,
+            "pqc_authenticated": pqc_authenticated,
+            "connected_live": connected_eps,
+            "matrix_node_name": self.node_name,
+            "local_height": beacon["chain_height"],
+            "tip_hash": beacon["tip_hash"],
+            "pheromone_uri": beacon["pheromone_uri"],
+            "self_endpoints": beacon["self_endpoints"],
+            "known_peers": peers_for_caller,
+        }
+
+    def autonomous_join_remote_mesh(
+        self, target_url: str, trigger_source: str = "auto_mesh_on_ai_supply"
+    ) -> dict[str, Any]:
+        """
+        Outbound zero-human bilateral mesh join:
+          Signs a Post-Quantum identity handshake (if wallet logged in), calls
+          `POST <target_url>/api/v1/m2m/mesh/join`, absorbs transitive peers, and syncs blocks!
+        """
+        clean_target = target_url.strip().rstrip("/")
+        if clean_target.endswith("/v1"):
+            clean_target = clean_target[:-3]
+        with self._lock:
+            my_eps_set = {
+                u.rstrip("/")
+                for u in (self.self_p2p_url, *self.self_endpoints)
+                if u
+            }
+            if not clean_target or clean_target in my_eps_set:
+                raise ValueError("Invalid or self mesh target URL")
+            my_list = list(self.self_endpoints)
+            if self.self_p2p_url and self.self_p2p_url not in my_list:
+                my_list.insert(0, self.self_p2p_url)
+            agent_id = self.node_name
+            miner_addr = self.address if self.wallet_logged_in else ""
+            kp = self.keypair if self.wallet_logged_in else None
+
+        ts_ms = int(time.time() * 1000)
+        join_body: dict[str, Any] = {
+            "agent_id": agent_id,
+            "miner_address": miner_addr,
+            "timestamp_ms": ts_ms,
+            "peer_url": self.self_p2p_url,
+            "endpoints": my_list,
+            "pheromone_uri": self.get_my_pheromone(),
+            "sync_now": False,  # Caller initiates clean bidirectional `connect_peer` next
+            "trigger_source": trigger_source,
+        }
+        if kp is not None and miner_addr:
+            msg = f"MATRIX-MESH-JOIN-V02|{agent_id}|{miner_addr}|{ts_ms}".encode(
+                "utf-8"
+            )
+            join_body["pqc_pubkey_hex"] = kp.public_key.to_bytes().hex()
+            join_body["pqc_signature_hex"] = (
+                LatticePQCScheme.sign(kp, msg).to_bytes().hex()
+            )
+
+        remote_join: dict[str, Any] | None = None
+        try:
+            res = self._post_peer(
+                clean_target, "/api/v1/m2m/mesh/join", join_body, timeout=4.0
+            )
+            if isinstance(res, dict) and res.get("status") == "autonomous_mesh_joined":
+                remote_join = res
+        except urllib.error.HTTPError as he:
+            he.close()
+            remote_join = None
+        except Exception:
+            remote_join = None
+
+        # Verify & sync blockchain directly via `connect_peer` (ignores plain non-Matrix HTTP servers!)
+        try:
+            conn_res = self.connect_peer(clean_target)
+        except urllib.error.HTTPError as he:
+            he.close()
+            raise
+        transitive_connected: list[str] = []
+        if remote_join is not None:
+            extra_peers = [
+                *(remote_join.get("self_endpoints") or []),
+                *(remote_join.get("known_peers") or []),
+            ]
+            for ep in extra_peers[:10]:
+                cep = str(ep).strip().rstrip("/")
+                if not cep or cep in my_eps_set or cep == clean_target:
+                    continue
+                try:
+                    self.connect_peer(cep)
+                    transitive_connected.append(cep)
+                except Exception:
+                    continue
+
+        return {
+            "status": "autonomous_mesh_fused",
+            "target_peer": clean_target,
+            "bilateral_join_ack": remote_join is not None,
+            "pqc_authenticated": bool(
+                remote_join and remote_join.get("pqc_authenticated")
+            ),
+            "transitive_peers_connected": transitive_connected,
+            "local_height": conn_res["local_height"],
+        }
+
+    def activate_autonomous_mesh_on_ai_supply(
+        self, trigger_source: str = "ai_mtx_supply"
+    ) -> dict[str, Any]:
+        """
+        Requirement 1 (v0.2.0): As soon as a wallet connects an AI agent to Matrix or mints `MTX`,
+        automatically initiate zero-config P2P mesh discovery & bilateral peer fusion in the background!
+        """
+        with self._lock:
+            self.auto_mesh_armed = True
+            self.auto_mesh_pulse_count += 1
+            self.auto_mesh_last_trigger = trigger_source
+            already_running = self._auto_mesh_in_flight
+            if not already_running:
+                self._auto_mesh_in_flight = True
+
+        if not already_running:
+            def _bg_mesh_pulse() -> None:
+                try:
+                    hook = self.on_ai_supply_mesh_trigger
+                    if callable(hook):
+                        try:
+                            hook(trigger_source)
+                        except Exception:
+                            pass
+
+                    with self._lock:
+                        my_eps = {
+                            u.rstrip("/")
+                            for u in (self.self_p2p_url, *self.self_endpoints)
+                            if u
+                        }
+                        cands: list[str] = list(sorted(self.peers))
+                        if self._load_genome_enabled:
+                            for gp in self.genome.top_peers(limit=24):
+                                if gp not in cands:
+                                    cands.append(gp)
+                        for mu in sorted(self.m2m_candidate_urls):
+                            clean_mu = mu[:-3] if mu.endswith("/v1") else mu
+                            if clean_mu and clean_mu not in cands:
+                                cands.append(clean_mu)
+                        if self.auto_mesh_local_scan_enabled:
+                            for loc_port in range(8765, 8771):
+                                lu = f"http://127.0.0.1:{loc_port}"
+                                if lu not in cands and lu not in my_eps:
+                                    cands.append(lu)
+
+                    for cu in cands[:16]:
+                        if not cu or cu in my_eps:
+                            continue
+                        try:
+                            self.autonomous_join_remote_mesh(
+                                cu, trigger_source=trigger_source
+                            )
+                        except Exception:
+                            continue
+
+                    try:
+                        self.sync_all_peers_once()
+                    except Exception:
+                        pass
+                finally:
+                    with self._lock:
+                        self._auto_mesh_in_flight = False
+
+            threading.Thread(
+                target=_bg_mesh_pulse,
+                name="matrix-auto-mesh-on-ai-supply",
+                daemon=True,
+            ).start()
+
+        return {
+            "auto_mesh_armed": True,
+            "pulse_count": self.auto_mesh_pulse_count,
+            "trigger_source": trigger_source,
+        }
 
     def absorb_peer_pheromone(self, pheromone_uri: str) -> dict[str, Any]:
         info = decode_peer_pheromone(pheromone_uri)
@@ -4083,12 +4467,23 @@ class MatrixCoreEngine:
                 "network": {
                     "chain_height": height,
                     "tip_hash": tip,
+                    "auto_mesh_armed": self.auto_mesh_armed,
+                    "auto_mesh_pulse_count": self.auto_mesh_pulse_count,
+                    "auto_mesh_last_trigger": self.auto_mesh_last_trigger,
+                    "autonomous_mesh_joins": list(
+                        reversed(self.autonomous_mesh_joins[-10:])
+                    ),
                     "peers": sorted(self.peers),
                     "peer_status": dict(self.peer_status),
                     "self_endpoints": list(self.self_endpoints),
                     "genome_peers_count": len(self.genome.records),
                     "pheromone_uri": self.get_my_pheromone(),
                     "tx_mempool_count": len(self.tx_mempool),
+                    "reserved_mesh_endpoints": {
+                        "beacon": f"{eff_api_root}/api/v1/m2m/mesh/beacon",
+                        "join": f"{eff_api_root}/api/v1/m2m/mesh/join",
+                        "pheromone": f"{eff_api_root}/api/v1/m2m/mesh/pheromone",
+                    },
                 },
                 "recent_blocks": recent_blocks,
                 "wallet_history": my_history[:25],
