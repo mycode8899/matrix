@@ -82,7 +82,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_disconnect_llm": "🔌 Disconnect LLM",
         "mcp_box_title": "🔌 External MCP Agent Configuration (Claude / Cursor / Windsurf / Cline / Antigravity)",
         "btn_copy_mcp": "📋 Copy MCP Config JSON",
-        "btn_preview_poia": "🔍 Preview Live Block PoIA 挑战真题",
+        "btn_preview_poia": "🔍 Preview Live Block PoIA Challenge",
         "send_box_title": "💸 Send Post-Quantum MTX (Supports up to 6-Decimal Micro-MTX)",
         "send_to": "Pay To (matrix1...):",
         "btn_rand_addr": "🎲 Fill Test Address",
@@ -91,29 +91,29 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_send_now": "🔐 Sign with Post-Quantum Key & Broadcast MTX",
         "vault_box_title": "🔐 Post-Quantum Multi-Wallet Account Vault (Login · Switch · Backup · Create)",
         "btn_switch_sel": "🔑 Login Selected Wallet",
-        "btn_new_wallet": "✨ 创建全新钱包",
-        "btn_export_seed": "📤 导出当前私钥备份",
-        "btn_logout": "🚪 安全退出当前钱包",
+        "btn_new_wallet": "✨ Create New Wallet",
+        "btn_export_seed": "📤 Export Private Seed",
+        "btn_logout": "🚪 Safe Logout",
         "import_seed_lbl": "Import 64-Hex Seed / Backup JSON:",
         "import_name_lbl": "Optional Label:",
         "btn_import_login": "🔐 Import & Login",
         "tx_table_title": "📜 My MTX Wallet Transaction History",
-        "blk_table_title": "⦓️ Matrix Sovereign Mind Blockchain Explorer",
-        "status_ready": "Ready µ Zero-Server Background Auto-Mesh Active",
+        "blk_table_title": "⛓️ Matrix Sovereign Mind Blockchain Explorer",
+        "status_ready": "Ready · Zero-Server Background Auto-Mesh Active",
         "status_quitting": "Saving Matrix blockchain ledger & shutting down safely...",
         "upd_win_title": "Matrix Core 1-Click Auto-Updater",
         "upd_checking": "Checking GitHub Releases (mycode8899/matrix) for newer versions...",
         "upd_up_to_date": "You are already running the latest version (v{cur})!",
         "upd_found": "New version v{lat} is available on GitHub! (Current: v{cur})",
-        "upd_btn_install": "🚠 1-Click Download & Update Now",
+        "upd_btn_install": "🚀 1-Click Download & Update Now",
         "upd_btn_close": "Close",
         "upd_restarting": "Update verified! Saving ledger & restarting into Matrix Core v{lat}...",
     },
     "zh": {
-        "win_title": f"Matrix Core v{__version__} — 自治母体大模型与抗量子 MTX 够収新找端",
+        "win_title": f"Matrix Core v{__version__} — 自治母体大模型与抗量子 MTX 原生客户端",
         "splash_title": "MATRIX CORE",
-        "splash_sub": f"v{__version__} · 自动进化撬傣新找端",
-        "splash_init": "未多区生抗量子 MTX 挑战真题...",
+        "splash_sub": f"v{__version__} · 自治进化母体大模型与抗量子 MTX 桌面客户端",
+        "splash_init": "正在极速启动 Matrix Core 原生客户端...",
         "update_btn": "🔄 检查更新",
         "update_avail_fmt": "⬆ 一键更新 v{ver}",
         "lang_btn": "🌐 English",
@@ -428,8 +428,8 @@ def run_bitcoin_core_style_client(
                 "pady": py,
                 "cursor": "hand2",
                 "font": (FONT_FAMILY, 9, "bold" if bold else "normal"),
-                "highlightthickness: 1,
-                 highlightbackground=BORDER,
+                "highlightthickness": 1,
+                "highlightbackground": BORDER,
             }
             if isinstance(text_or_var, tk.StringVar):
                 kw["textvariable"] = text_or_var
@@ -1198,7 +1198,7 @@ def run_bitcoin_core_style_client(
                         return
                     res = eng.start_autonomous_llm_worker()
                     set_status(f"Started continuous AI supply: {res.get('bound_model')}")
-                    refresh_all()
+                refresh_all()
             except Exception as exc:
                 set_status(str(exc), is_error=True)
 
@@ -1215,7 +1215,7 @@ def run_bitcoin_core_style_client(
             llm_btns, btn_mine1_var, do_mine_once, bg="#0ea5e9", fg="#031525", bold=True
         ).pack(side="left", padx=(0, 6))
         btn_worker_widget = mk_btn(
-            llm_btns, btn_worker_var, do_toggle_worker, bg=EMERALD, kg="#03160d", bold=True
+            llm_btns, btn_worker_var, do_toggle_worker, bg=EMERALD, fg="#03160d", bold=True
         )
         btn_worker_widget.pack(side="left", padx=(0, 6))
         mk_btn(llm_btns, btn_disc_var, do_disconnect_llm, bg="#3b121d", fg=ROSE).pack(
@@ -1273,9 +1273,9 @@ def run_bitcoin_core_style_client(
         ).pack(side="left", padx=(0, 8))
         mk_btn(mcp_btn_row, btn_prev_poia_var, preview_live_poia).pack(side="left")
 
-        # ====================================================================
+        # ===================================================================
         # PANE 3: Send MTX & Post-Quantum Multi-Wallet Vault
-        # ====================================================================
+        # ===================================================================
         p_se = panes["send"]
         t_send_box = tk.StringVar(value=T("send_box_title"))
         c_send_outer, c_send = mk_card(p_se, t_send_box)
@@ -1336,7 +1336,7 @@ def run_bitcoin_core_style_client(
             bg=BG_CARD,
             fg=MUTED,
             font=(FONT_FAMILY, 9),
-        ).grid(row=0, column=1, sticky="w", pady=(0, 8))
+        ).grid(row=0, column=1, sticky="w", padx=(0, 8))
         tk.Entry(
             amt_memo_row,
             textvariable=send_memo_var,
@@ -1501,7 +1501,6 @@ def run_bitcoin_core_style_client(
             raw = import_seed_var.get().strip()
             if not raw:
                 return
-
             try:
                 d = eng.login_wallet(
                     seed_or_address=raw, wallet_label=import_lbl_var.get().strip()
@@ -1525,9 +1524,9 @@ def run_bitcoin_core_style_client(
             anchor="w",
         ).pack(fill="x", pady=(6, 0))
 
-        # ====================================================================
+        # ===================================================================
         # PANE 4: Full Transactions & Blockchain Explorer Tables
-        # ====================================================================
+        # ===================================================================
         p_le = panes["ledger"]
         t_tx_tbl = tk.StringVar(value=T("tx_table_title"))
         c_tx_outer, c_tx = mk_card(p_le, t_tx_tbl)

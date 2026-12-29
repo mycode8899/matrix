@@ -1,7 +1,7 @@
 """
-Matrix Core v0.2.3 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with Distributed Swarm Cognition (Ant Threshold · Bee Stop-Signal · ACT Split-Merge · Continuous Thought Stream),
-Dynamic Halving/Difficulty `MTX` API Pricing & Minimal 3-Tab Client UI.
+Matrix Core v0.2.4 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with 1-Click GitHub Auto-Updater, Distributed Swarm Cognition, Dynamic Halving/Difficulty
+`MTX` API Pricing & Minimal 3-Tab Client UI.
 """
 
 from __future__ import annotations
@@ -16,6 +16,13 @@ import threading
 from typing import Any
 import urllib.parse
 import webbrowser
+
+from matrix.auto_updater import (
+    GITHUB_API_LATEST,
+    check_github_latest_release,
+    download_and_verify_release_asset,
+    trigger_platform_self_update_and_relaunch,
+)
 
 from matrix.autonomous_discovery import (
     AutonomousUDPBeacon,
@@ -456,6 +463,23 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path == "/api/system/update/check":
+                    kind_q = qs.get("install_kind", [""])[0].strip() or None
+                    api_q = qs.get("api_url", [""])[0].strip() or GITHUB_API_LATEST
+                    try:
+                        self._send_json(
+                            HTTPStatus.OK,
+                            check_github_latest_release(
+                                install_kind=kind_q, api_url=api_q
+                            ),
+                        )
+                    except Exception as exc:
+                        self._send_json(
+                            HTTPStatus.BAD_GATEWAY,
+                            {"checked_ok": False, "error": str(exc)},
+                        )
+                    return
+
                 if route_path == "/core/chain":
                     force_full = qs.get("full", ["0"])[0] == "1"
                     since_raw = qs.get("since_height", [None])[0]
@@ -861,6 +885,40 @@ class MatrixCoreServer:
                         self._send_json(HTTPStatus.OK, eng.reset_and_resync_from_peers())
                         return
 
+                    if self.path == "/api/system/update/apply":
+                        kind_ov = str(data.get("install_kind", "")).strip() or None
+                        api_ov = str(data.get("api_url", "")).strip() or GITHUB_API_LATEST
+                        dry_run = bool(data.get("dry_run", False))
+                        u_info = check_github_latest_release(
+                            install_kind=kind_ov, api_url=api_ov
+                        )
+                        if not u_info.get("update_available") and not bool(
+                            data.get("force", False)
+                        ):
+                            self._send_json(
+                                HTTPStatus.OK,
+                                {
+                                    "status": "already_up_to_date",
+                                    "current_version": u_info["current_version"],
+                                    "latest_version": u_info["latest_version"],
+                                },
+                            )
+                            return
+                        asset_path = download_and_verify_release_asset(
+                            u_info, dest_dir=eng.data_dir / "updates"
+                        )
+                        launch_res = trigger_platform_self_update_and_relaunch(
+                            asset_path,
+                            str(u_info["install_kind"]),
+                            dry_run=dry_run,
+                        )
+                        launch_res["latest_version"] = u_info["latest_version"]
+                        launch_res["asset_name"] = u_info["asset_name"]
+                        self._send_json(HTTPStatus.OK, launch_res)
+                        if not dry_run:
+                            threading.Timer(0.6, srv.shutdown).start()
+                        return
+
                     if self.path == "/api/system/shutdown":
                         self._send_json(HTTPStatus.OK, {"status": "shutting_down"})
                         threading.Timer(0.25, srv.shutdown).start()
@@ -974,7 +1032,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.2.3 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v0.2.4 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1097,9 +1155,10 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.3 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.4 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
+    <button class="btn btn-blue btn-sm" id="btnCheckUpdate" onclick="checkAndApplyWebUpdate()" data-i18n="btn_update">🔄 Check Update</button>
     <button class="btn btn-amber btn-sm" id="btnLangSwitch" onclick="toggleLanguage()" title="Switch Language / 切换中英文">🌐 中文</button>
     <div class="pill" id="agentPill">🤖 AI Minting Only</div>
     <div class="pill"><span data-i18n="nav_height">⛓️ Height:</span> <b id="navHeight">#0</b></div>
@@ -1359,7 +1418,8 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.2.3 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.2.4 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    btn_update: "🔄 Check Update",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
     btn_quit: "⏻ Safe Quit",
@@ -1387,7 +1447,7 @@ const I18N = {
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.3)",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.4)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1442,7 +1502,8 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.2.3 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.2.4 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    btn_update: "🔄 检查更新",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
     btn_quit: "⏻ 安全退出",
@@ -1470,7 +1531,7 @@ const I18N = {
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.3)",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.4)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2075,6 +2136,53 @@ function copyAddr() {
   showToast((currentLang === 'zh' ? '📋 已复制钱包地址: ' : '📋 Copied wallet address: ') + addr);
 }
 
+let latestAvailableUpdateVer = '';
+
+async function checkAndApplyWebUpdate(silentPassive) {
+  try {
+    if (!silentPassive) {
+      showToast(currentLang === 'zh' ? '🔄 正在连接 GitHub 检查最新版本...' : '🔄 Checking GitHub Releases for updates...');
+    }
+    const r = await fetch('/api/system/update/check');
+    const d = await r.json();
+    if (!r.ok || !d.checked_ok) {
+      if (!silentPassive) showToast('⚠️ ' + (d.error || 'Update check failed'));
+      return;
+    }
+    if (d.update_available) {
+      latestAvailableUpdateVer = d.latest_version;
+      const btn = document.getElementById('btnCheckUpdate');
+      if (btn) btn.textContent = currentLang === 'zh' ? `⬆ 一键更新 v${d.latest_version}` : `⬆ Update v${d.latest_version}`;
+      if (silentPassive) {
+        showToast(currentLang === 'zh' ? `🚀 检测到新版本 v${d.latest_version}！点击右上角【⬆ 一键更新】即可直接升级` : `🚀 New Matrix Core v${d.latest_version} available! Click [⬆ Update] in top bar.`);
+        return;
+      }
+      const ok = confirm(
+        currentLang === 'zh'
+          ? `检测到 GitHub 已发布新版本 v${d.latest_version}（当前 v${d.current_version}，安装包: ${d.asset_name}）。\n更新将 100% 保留你的所有区块与 MTX 资产。\n是否立即一键下载并自动更新重启？`
+          : `New version v${d.latest_version} is available on GitHub (current v${d.current_version}, package: ${d.asset_name}).\n100% of your blocks & MTX balance will be preserved.\nDownload, verify SHA-256, and update now?`
+      );
+      if (!ok) return;
+      showToast(currentLang === 'zh' ? `⬇ 正在下载并校验 ${d.asset_name}...` : `⬇ Downloading & verifying ${d.asset_name}...`);
+      const ar = await fetch('/api/system/update/apply', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: '{}'
+      });
+      const ad = await ar.json();
+      if (ar.ok) {
+        document.body.innerHTML = `<div style="max-width:560px;margin:18vh auto;text-align:center;font-family:sans-serif;color:#ecfdf5;"><h2>🚀 ${currentLang === 'zh' ? '新版本 v' + escapeHtml(d.latest_version) + ' 校验通过，正在自动安装并重启客户端...' : 'Verified v' + escapeHtml(d.latest_version) + '! Upgrading & restarting Matrix Core...'}</h2></div>`;
+      } else {
+        showToast('❌ ' + (ad.error || 'Update failed'));
+      }
+    } else if (!silentPassive) {
+      showToast(currentLang === 'zh' ? `✅ 当前已是最新版本 (v${d.current_version})` : `✅ Already running latest version (v${d.current_version})`);
+    }
+  } catch (e) {
+    if (!silentPassive) showToast('⚠️ ' + e);
+  }
+}
+
 async function shutdownNode() {
   const msg = currentLang === 'zh' ? '确认安全保存账本并关闭 Matrix Core 节点吗？' : 'Safely save ledger and shut down Matrix Core node?';
   if (!confirm(msg)) return;
@@ -2099,6 +2207,7 @@ applyStaticI18n();
 fetch('/api/ui/lang', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({lang: currentLang})}).catch(()=>{});
 refreshState();
 setInterval(refreshState, 1600);
+setTimeout(() => checkAndApplyWebUpdate(true), 3500);
 </script>
 </body>
 </html>
