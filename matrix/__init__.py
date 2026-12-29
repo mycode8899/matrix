@@ -14,5 +14,5 @@ v0.2.1 Halving & Minting-Difficulty-Linked API Pricing + Pure 3-Tab Client Conso
   - 100% Backward-Compatible with all `v0.1.1`–`v0.2.0` `MTX` blocks & balances (`~/.matrix/chain_matrix_v01.json`)
 """
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
 CURRENCY_SYMBOL = "MTX"
