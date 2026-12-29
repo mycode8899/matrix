@@ -1,6 +1,6 @@
 """
-Matrix Core v0.2.7 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with Strict Two-Stage Wallet Login / Create Gate (Page 1 -> Page 2 Only After Login),
+Matrix Core v0.2.8 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Auto-Updater.
 """
 
@@ -12,6 +12,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
+import secrets
 import threading
 from typing import Any
 import urllib.parse
@@ -460,6 +461,21 @@ class MatrixCoreServer:
                     self._send_json(
                         HTTPStatus.OK,
                         {"address": pqc_id_to_address(kp.agent_pqc_id.hex())},
+                    )
+                    return
+
+                if route_path == "/api/wallet/generate_candidate":
+                    raw_seed = secrets.token_bytes(32)
+                    kp = LatticePQCScheme.keygen(seed=raw_seed)
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "address": pqc_id_to_address(kp.agent_pqc_id.hex()),
+                            "master_seed_hex": raw_seed.hex(),
+                            "public_key_hex": kp.public_key.to_bytes().hex(),
+                            "agent_pqc_id_hex": kp.agent_pqc_id.hex(),
+                            "currency": "MTX",
+                        },
                     )
                     return
 
@@ -1087,7 +1103,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.2.7 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v0.2.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1150,12 +1166,41 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     padding: 1.15rem 1.3rem; margin-top: 1rem; display: none;
   }
   .auth-gate-wrap {
-    max-width: 820px; margin: 3.2rem auto; padding: 0 1.2rem 3rem;
+    max-width: 680px; margin: 4rem auto; padding: 0 1.2rem 3rem;
   }
   .auth-gate-card {
-    background: linear-gradient(145deg, #092116 0%, #0b1712 100%);
-    border: 1px solid #10b981; border-radius: 18px; padding: 2rem 2.2rem;
-    box-shadow: 0 18px 45px rgba(0,0,0,0.6);
+    background: linear-gradient(145deg, #0b1c14 0%, #091510 100%);
+    border: 1px solid #24593f; border-radius: 14px; padding: 1.75rem 2rem;
+    box-shadow: 0 20px 48px rgba(0,0,0,0.65);
+  }
+  .wiz-layout {
+    display: flex; gap: 1.5rem; align-items: flex-start;
+  }
+  .wiz-emblem {
+    width: 60px; height: 60px; border-radius: 16px; flex-shrink: 0;
+    background: radial-gradient(circle at 30% 30%, #10b981 0%, #064e3b 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.75rem; font-weight: 900; color: #ecfdf5;
+    box-shadow: 0 0 24px rgba(16,185,129,0.35);
+    border: 1px solid #34d399;
+  }
+  .wiz-panel {
+    flex: 1; background: #0c1813; border: 1px solid #1e4733;
+    border-radius: 10px; padding: 1.4rem 1.6rem; min-height: 235px;
+  }
+  .wiz-radio-group {
+    background: #10231a; border: 1px solid #1c4230; border-radius: 9px;
+    padding: 0.85rem 1.1rem; margin-top: 0.55rem;
+  }
+  .wiz-radio-row {
+    display: flex; align-items: center; gap: 0.65rem; padding: 0.5rem 0.25rem;
+    cursor: pointer; font-size: 1rem; font-weight: 600; color: #f8fafc;
+  }
+  .wiz-radio-row input[type="radio"] {
+    accent-color: #10b981; width: 17px; height: 17px; cursor: pointer;
+  }
+  .wiz-footer {
+    display: flex; justify-content: flex-end; gap: 0.65rem; margin-top: 1.15rem;
   }
   input.white-input {
     background: #ffffff !important;
@@ -1225,7 +1270,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.7 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-blue btn-sm" id="btnCheckUpdate" onclick="checkAndApplyWebUpdate()" data-i18n="btn_update">🔄 Check Update</button>
@@ -1236,45 +1281,67 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   </div>
 </div>
 
-<!-- PAGE 1 (LAUNCH AUTH GATE): ONLY Wallet Login & Create Wallet! Main workspace stays locked until login! -->
+<!-- PAGE 1 (ELECTRUM-STYLE LAUNCH WIZARD): 1. 已有钱包登录 | 2. 新建钱包登录 + [Cancel/Back] [Next] -->
 <div class="auth-gate-wrap" id="authGateView">
   <div class="auth-gate-card">
-    <h2 style="margin:0 0 0.4rem;color:#6ee7b7;font-size:1.45rem;" data-i18n="gate_h2">🔐 Matrix Post-Quantum Wallet — Login or Create Wallet</h2>
-    <p style="margin:0 0 1.35rem;color:#94a3b8;font-size:0.9rem;" data-i18n="gate_desc">
-      Please log into an existing wallet or create a new wallet first. All other Matrix Core interfaces unlock on the next page after wallet login.
-    </p>
+    <div class="wiz-layout">
+      <div class="wiz-emblem" title="Matrix Core">M</div>
+      <div style="flex:1;min-width:0;">
+        <div class="wiz-panel">
+          <h2 id="wizStepTitle" style="margin:0 0 0.85rem;color:#ffffff;font-size:1.3rem;" data-i18n="gate_h2">Wallet Login</h2>
 
-    <div style="margin-bottom:1.25rem;">
-      <div style="font-size:0.85rem;color:#a7f3d0;font-weight:600;margin-bottom:0.45rem;" data-i18n="wm_saved_lbl">Saved Wallets on This Computer (1-Click Login &amp; Enter):</div>
-      <div id="gateSavedWalletsList" style="font-size:0.85rem;color:#94a3b8;">Loading...</div>
-    </div>
-
-    <div class="two-col">
-      <div style="background:#07150f;border:1px solid var(--border);border-radius:12px;padding:1.1rem;">
-        <div style="font-weight:700;font-size:0.95rem;margin-bottom:0.6rem;color:#7dd3fc;" data-i18n="wm_import_title">1. 🔑 Login with Private Seed or Backup JSON</div>
-        <div class="field" style="margin-bottom:0.6rem;">
-          <input type="password" id="gateLoginSeedInput" class="white-input" data-i18n-placeholder="ph_login_seed" placeholder="Paste 64-char master_seed_hex or full backup JSON...">
-        </div>
-        <div class="field" style="margin-bottom:0.75rem;">
-          <input type="text" id="gateLoginLabelInput" class="white-input" data-i18n-placeholder="ph_wallet_label" placeholder="Optional wallet label">
-        </div>
-        <button class="btn btn-blue" onclick="gateLoginWithSeed()" data-i18n="btn_do_login">🔐 Login &amp; Enter Matrix Core →</button>
-      </div>
-
-      <div style="background:#07150f;border:1px solid var(--border);border-radius:12px;padding:1.1rem;">
-        <div style="font-weight:700;font-size:0.95rem;margin-bottom:0.6rem;color:#6ee7b7;" data-i18n="gate_create_title">2. ✨ Create Brand-New Wallet</div>
-        <div class="field" style="margin-bottom:0.75rem;">
-          <input type="text" id="gateNewWalletLabelInput" class="white-input" data-i18n-placeholder="ph_new_wallet" placeholder="New wallet name (optional)">
-        </div>
-        <button class="btn btn-primary" onclick="gateCreateNewWallet()" data-i18n="btn_do_create">✨ Create New Wallet</button>
-
-        <div id="gateCreatedKeyPanel" style="display:none;margin-top:0.9rem;padding:0.8rem;background:#040d09;border:1px solid #10b981;border-radius:9px;">
-          <div style="font-size:0.8rem;color:#fcd34d;margin-bottom:0.4rem;font-weight:700;">⚠️ Back up your 64-Hex Private Key (master_seed_hex):</div>
-          <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;margin-bottom:0.65rem;">
-            <input type="text" id="gateCreatedSeedInput" class="white-input" readonly style="flex:1;min-width:190px;padding:0.45rem 0.65rem;border-radius:7px;font-family:ui-monospace,monospace;font-size:0.82rem;">
-            <button class="btn btn-amber btn-sm" onclick="copyGateCreatedSeed()">📋 Copy Private Key / 复制私钥</button>
+          <!-- Wizard Step 1: Radio Selection ONLY -->
+          <div id="wizStepSelect">
+            <div style="font-size:0.9rem;color:#94a3b8;" data-i18n="wiz_prompt">How do you want to open your wallet?</div>
+            <div class="wiz-radio-group">
+              <label class="wiz-radio-row">
+                <input type="radio" name="wizMode" id="wizOptExisting" value="existing" checked>
+                <span data-i18n="wiz_opt_existing">Login with existing wallet</span>
+              </label>
+              <label class="wiz-radio-row">
+                <input type="radio" name="wizMode" id="wizOptCreate" value="create">
+                <span data-i18n="wiz_opt_create">Create new wallet &amp; login</span>
+              </label>
+            </div>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="unlockMainWorkspace()" data-i18n="btn_enter_after_create">✅ Key Backed Up — Enter Matrix Core →</button>
+
+          <!-- Wizard Step 2A: Existing Wallet Login -->
+          <div id="wizStepExisting" style="display:none;">
+            <div style="margin-bottom:0.9rem;">
+              <div style="font-size:0.84rem;color:#a7f3d0;font-weight:600;margin-bottom:0.4rem;" data-i18n="wm_saved_lbl">Saved Wallets on This Computer:</div>
+              <div id="gateSavedWalletsList" style="font-size:0.84rem;color:#94a3b8;">Loading...</div>
+            </div>
+            <div style="font-size:0.84rem;color:#7dd3fc;font-weight:600;margin-bottom:0.4rem;" data-i18n="wm_import_title">Or paste 64-Hex Private Key / Backup JSON:</div>
+            <div class="field" style="margin-bottom:0.55rem;">
+              <input type="password" id="gateLoginSeedInput" class="white-input" data-i18n-placeholder="ph_login_seed" placeholder="Paste 64-char master_seed_hex or full backup JSON...">
+            </div>
+            <div class="field">
+              <input type="text" id="gateLoginLabelInput" class="white-input" data-i18n-placeholder="ph_wallet_label" placeholder="Optional wallet label">
+            </div>
+          </div>
+
+          <!-- Wizard Step 2B: Create New Wallet & Login -->
+          <div id="wizStepCreate" style="display:none;">
+            <div class="field" style="margin-bottom:0.65rem;">
+              <label data-i18n="new_wallet_lbl">Wallet Name (Optional)</label>
+              <input type="text" id="gateNewWalletLabelInput" class="white-input" data-i18n-placeholder="ph_new_wallet" placeholder="Wallet-1">
+            </div>
+            <div style="font-size:0.82rem;color:#a7f3d0;margin-bottom:0.55rem;">
+              <span data-i18n="new_addr_lbl">Address:</span> <code id="gateCreatedAddrText">...</code>
+            </div>
+            <div id="gateCreatedKeyPanel" style="padding:0.75rem;background:#040d09;border:1px solid #10b981;border-radius:9px;">
+              <div style="font-size:0.8rem;color:#fcd34d;margin-bottom:0.4rem;font-weight:700;" data-i18n="privkey_lbl">64-Hex Private Key (master_seed_hex):</div>
+              <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+                <input type="text" id="gateCreatedSeedInput" class="white-input" readonly style="flex:1;min-width:190px;padding:0.45rem 0.65rem;border-radius:7px;font-family:ui-monospace,monospace;font-size:0.82rem;">
+                <button class="btn btn-amber btn-sm" onclick="copyGateCreatedSeed()" data-i18n="btn_copy_pk">📋 Copy Private Key</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wiz-footer">
+          <button class="btn btn-ghost" id="wizBtnCancelBack" onclick="wizardCancelOrBack()" data-i18n="wiz_cancel">Cancel</button>
+          <button class="btn btn-primary" id="wizBtnNext" onclick="wizardNext()" data-i18n="wiz_next">Next</button>
         </div>
       </div>
     </div>
@@ -1540,11 +1607,18 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.2.7 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
-    gate_h2: "🔐 Matrix Post-Quantum Wallet — Login or Create Wallet",
-    gate_desc: "Please log into an existing wallet or create a new wallet first. All other Matrix Core interfaces unlock on the next page only after wallet login.",
-    gate_create_title: "2. ✨ Create Brand-New Wallet",
-    btn_enter_after_create: "✅ Key Backed Up — Enter Matrix Core →",
+    top_sub: "Core v0.2.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    gate_h2: "Wallet Login",
+    wiz_prompt: "How do you want to open your wallet?",
+    wiz_opt_existing: "Login with existing wallet",
+    wiz_opt_create: "Create new wallet & login",
+    wiz_cancel: "Cancel",
+    wiz_back: "Back",
+    wiz_next: "Next",
+    new_wallet_lbl: "Wallet Name (Optional)",
+    new_addr_lbl: "New Address:",
+    privkey_lbl: "64-Hex Private Key (master_seed_hex):",
+    btn_copy_pk: "📋 Copy Private Key",
     btn_update: "🔄 Check Update",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
@@ -1573,7 +1647,7 @@ const I18N = {
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.7)",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.8)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1628,11 +1702,18 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.2.7 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
-    gate_h2: "🔐 Matrix 抗量子钱包 — 钱包登录 / 创建钱包",
-    gate_desc: "请先登录已有钱包或创建新钱包；只有登录了钱包，才可以进入客户端下一页主界面。",
-    gate_create_title: "2. ✨ 创建新钱包",
-    btn_enter_after_create: "✅ 我已复制保存私钥，进入客户端 →",
+    top_sub: "Core v0.2.8 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    gate_h2: "钱包登录",
+    wiz_prompt: "请选择钱包登录方式：",
+    wiz_opt_existing: "已有钱包登录",
+    wiz_opt_create: "新建钱包登录",
+    wiz_cancel: "取消",
+    wiz_back: "上一步",
+    wiz_next: "下一步",
+    new_wallet_lbl: "钱包备注名 (可选)",
+    new_addr_lbl: "新钱包地址:",
+    privkey_lbl: "64 位私钥种子 (master_seed_hex):",
+    btn_copy_pk: "📋 复制私钥",
     btn_update: "🔄 检查更新",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
@@ -1661,7 +1742,7 @@ const I18N = {
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.7)",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.8)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1754,6 +1835,7 @@ async function toggleLanguage() {
   currentLang = currentLang === 'en' ? 'zh' : 'en';
   localStorage.setItem('matrix_ui_lang', currentLang);
   applyStaticI18n();
+  if (!uiAuthenticated) showWebWizardStep(currentWizStep);
   try {
     await fetch('/api/ui/lang', {
       method: 'POST',
@@ -1789,14 +1871,34 @@ function toggleWalletDrawer() {
 }
 
 function unlockMainWorkspace() {
-  if (!walletLoggedIn) {
-    showToast(currentLang === 'zh' ? '请先登录或创建钱包！' : 'Please log in or create a wallet first!');
-    return;
-  }
+  if (!walletLoggedIn) return;
   uiAuthenticated = true;
   document.getElementById('authGateView').style.display = 'none';
   document.getElementById('mainAppView').style.display = 'block';
   refreshState();
+}
+
+let currentWizStep = 'select';
+let gateSelectedSavedAddr = '';
+
+function showWebWizardStep(step) {
+  currentWizStep = step;
+  document.getElementById('wizStepSelect').style.display = step === 'select' ? 'block' : 'none';
+  document.getElementById('wizStepExisting').style.display = step === 'existing' ? 'block' : 'none';
+  document.getElementById('wizStepCreate').style.display = step === 'create' ? 'block' : 'none';
+  const titleEl = document.getElementById('wizStepTitle');
+  const cbBtn = document.getElementById('wizBtnCancelBack');
+  if (step === 'select') {
+    titleEl.textContent = tr('gate_h2');
+    cbBtn.textContent = tr('wiz_cancel');
+  } else if (step === 'existing') {
+    titleEl.textContent = tr('wiz_opt_existing');
+    cbBtn.textContent = tr('wiz_back');
+  } else {
+    titleEl.textContent = tr('wiz_opt_create');
+    cbBtn.textContent = tr('wiz_back');
+  }
+  document.getElementById('wizBtnNext').textContent = tr('wiz_next');
 }
 
 function lockToAuthGate() {
@@ -1804,20 +1906,66 @@ function lockToAuthGate() {
   document.getElementById('mainAppView').style.display = 'none';
   document.getElementById('exportedKeyPanel').style.display = 'none';
   document.getElementById('backupBox').style.display = 'none';
-  document.getElementById('gateCreatedKeyPanel').style.display = 'none';
+  document.getElementById('gateCreatedSeedInput').value = '';
+  document.getElementById('gateCreatedAddrText').textContent = '...';
+  document.getElementById('wizOptExisting').checked = true;
   document.getElementById('authGateView').style.display = 'block';
+  showWebWizardStep('select');
+}
+
+async function prepareWebCandidateWallet() {
+  const r = await fetch('/api/wallet/generate_candidate');
+  const d = await r.json();
+  if (r.ok) {
+    document.getElementById('gateCreatedAddrText').textContent = d.address;
+    const inp = document.getElementById('gateCreatedSeedInput');
+    inp.value = d.master_seed_hex;
+    copyTextReliable(d.master_seed_hex);
+    inp.focus();
+    inp.select();
+    showToast(currentLang === 'zh' ? '✅ 新钱包私钥已生成并自动复制到剪贴板！' : '✅ Generated & copied new 64-hex private key!');
+  }
+}
+
+function wizardCancelOrBack() {
+  if (currentWizStep === 'select') {
+    shutdownNode();
+  } else {
+    showWebWizardStep('select');
+  }
+}
+
+async function wizardNext() {
+  if (currentWizStep === 'select') {
+    const isCreate = document.getElementById('wizOptCreate').checked;
+    if (isCreate) {
+      showWebWizardStep('create');
+      await prepareWebCandidateWallet();
+    } else {
+      showWebWizardStep('existing');
+    }
+    return;
+  }
+  if (currentWizStep === 'existing') {
+    const typed = document.getElementById('gateLoginSeedInput').value.trim();
+    await gateLoginWithSeed(typed ? '' : gateSelectedSavedAddr);
+    return;
+  }
+  if (currentWizStep === 'create') {
+    await gateCreateNewWallet();
+  }
 }
 
 async function logoutWallet() {
   const msg = currentLang === 'zh'
-    ? '确认退出当前抗量子钱包吗？（退出后将返回钱包登录首页，账户保留在本机保险箱，MTX 资产绝不丢失）'
-    : 'Log out of the current Post-Quantum wallet and return to the Wallet Login screen?';
+    ? '确认退出当前抗量子钱包吗？（账户保留在本机保险箱，MTX 资产绝不丢失）'
+    : 'Log out of the current Post-Quantum wallet?';
   if (!confirm(msg)) return;
   const r = await fetch('/api/wallet/logout', {method: 'POST', body: '{}'});
   const d = await r.json();
   if (r.ok) {
     lockToAuthGate();
-    showToast(currentLang === 'zh' ? '🔒 已退出钱包并返回登录首页' : '🔒 Logged out and returned to Login Gate');
+    showToast(currentLang === 'zh' ? '🔒 已退出当前钱包' : '🔒 Wallet logged out');
     refreshState();
   } else {
     showToast('❌ ' + (d.error || 'Logout failed'));
@@ -1828,7 +1976,7 @@ async function gateLoginWithSeed(addrOverride) {
   const seed_or_address = addrOverride || document.getElementById('gateLoginSeedInput').value.trim();
   const wallet_label = addrOverride ? '' : document.getElementById('gateLoginLabelInput').value.trim();
   if (!seed_or_address) {
-    showToast(currentLang === 'zh' ? '请输入 64 位私钥种子或备份 JSON' : 'Please paste your 64-hex private seed or backup JSON');
+    showToast(currentLang === 'zh' ? '请选择一个已存钱包或输入 64 位私钥种子' : 'Select a saved wallet or paste a 64-hex private key');
     return;
   }
   const r = await fetch('/api/wallet/login', {
@@ -1843,8 +1991,8 @@ async function gateLoginWithSeed(addrOverride) {
     walletLoggedIn = true;
     showToast(
       currentLang === 'zh'
-        ? `🔑 登录成功！已进入客户端主界面（余额 ${d.balance_mtx} MTX）`
-        : `🔑 Logged in! Entered Matrix Core (Balance: ${d.balance_mtx} MTX)`
+        ? `🔑 登录成功！（余额 ${d.balance_mtx} MTX）`
+        : `🔑 Logged in! (Balance: ${d.balance_mtx} MTX)`
     );
     unlockMainWorkspace();
   } else {
@@ -1853,28 +2001,25 @@ async function gateLoginWithSeed(addrOverride) {
 }
 
 async function gateCreateNewWallet() {
+  const candSeed = document.getElementById('gateCreatedSeedInput').value.trim();
   const wallet_label = document.getElementById('gateNewWalletLabelInput').value.trim();
-  const r = await fetch('/api/wallet/create', {
+  const url = candSeed ? '/api/wallet/login' : '/api/wallet/create';
+  const payload = candSeed ? {seed_or_address: candSeed, wallet_label} : {wallet_label};
+  const r = await fetch(url, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({wallet_label})
+    body: JSON.stringify(payload)
   });
   const d = await r.json();
   if (r.ok) {
     document.getElementById('gateNewWalletLabelInput').value = '';
     walletLoggedIn = true;
-    const inp = document.getElementById('gateCreatedSeedInput');
-    inp.value = d.master_seed_hex;
-    document.getElementById('gateCreatedKeyPanel').style.display = 'block';
-    copyTextReliable(d.master_seed_hex);
-    inp.focus();
-    inp.select();
     showToast(
       currentLang === 'zh'
-        ? `✨ 新钱包已创建且 64 位私钥已自动复制！请妥善保存后点击【进入客户端】`
-        : `✨ Created new wallet & copied 64-hex private key! Save it and click Enter.`
+        ? `✨ 新建钱包登录成功！`
+        : `✨ Created & logged into new wallet!`
     );
-    refreshState();
+    unlockMainWorkspace();
   } else {
     showToast('❌ ' + (d.error || 'Failed to create wallet'));
   }
@@ -2091,18 +2236,26 @@ async function refreshState() {
     }
     document.getElementById('blocksMined').textContent = s.wallet.blocks_mined + (isZh ? '块' : ' blks');
 
-    // Render Saved Wallets Vault List (both on Launch Auth Gate & Drawer)
+    // Render Saved Wallets Vault List (both on Launch Wizard & Drawer)
     const gateSwBox = document.getElementById('gateSavedWalletsList');
     if (gateSwBox) {
       if (s.saved_wallets && s.saved_wallets.length) {
-        gateSwBox.innerHTML = s.saved_wallets.map(w =>
-          `<div style="display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0.7rem;background:#07150f;border:1px solid #1b4330;border-radius:9px;margin-bottom:0.4rem;flex-wrap:wrap;gap:0.5rem;">
-            <span><b>${escapeHtml(w.node_name)}</b> · <code>${escapeHtml(w.address)}</code> · <b style="color:#6ee7b7;">${w.balance_mtx} MTX</b> (${w.blocks_mined} ${isZh ? '块' : 'blks'})</span>
-            <span><button class="btn btn-primary btn-sm" onclick="gateLoginWithSeed('${escapeHtml(w.address)}')">${isZh ? '🔑 登录并进入 →' : '🔑 Login & Enter →'}</button></span>
-          </div>`
-        ).join('');
+        if (!gateSelectedSavedAddr) {
+          const actW = s.saved_wallets.find(x => x.is_active) || s.saved_wallets[0];
+          gateSelectedSavedAddr = actW ? actW.address : '';
+        }
+        gateSwBox.innerHTML = s.saved_wallets.map(w => {
+          const isSel = gateSelectedSavedAddr === w.address;
+          return `<label style="display:flex;justify-content:space-between;align-items:center;padding:0.48rem 0.7rem;background:${isSel ? '#0c261b' : '#07150f'};border:1px solid ${isSel ? '#10b981' : '#1b4330'};border-radius:9px;margin-bottom:0.4rem;cursor:pointer;flex-wrap:wrap;gap:0.5rem;">
+            <span style="display:inline-flex;align-items:center;gap:0.5rem;">
+              <input type="radio" name="gateSavedPick" value="${escapeHtml(w.address)}" ${isSel ? 'checked' : ''} onchange="gateSelectedSavedAddr='${escapeHtml(w.address)}';refreshState();" style="accent-color:#10b981;">
+              <b>${escapeHtml(w.node_name)}</b> · <code>${escapeHtml(w.address)}</code> · <b style="color:#6ee7b7;">${w.balance_mtx} MTX</b>
+            </span>
+          </label>`;
+        }).join('');
       } else {
-        gateSwBox.textContent = isZh ? '本机暂无已保存账户 — 请在下方输入私钥登录或创建新钱包' : 'No saved accounts yet — login with private key or create a new wallet below';
+        gateSelectedSavedAddr = '';
+        gateSwBox.textContent = isZh ? '本机暂无已保存账户 — 请在下方粘贴私钥种子' : 'No saved accounts yet — paste your 64-hex private key below';
       }
     }
 

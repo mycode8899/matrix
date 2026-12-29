@@ -1,6 +1,6 @@
 """
-Matrix Core v0.2.7 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Strict Two-Stage Wallet Login / Create Gate (Page 1 -> Page 2 Main Client Only After Login),
+Matrix Core v0.2.8 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import queue
+import secrets
 import sys
 import threading
 from typing import Any, Callable
@@ -91,24 +92,32 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "send_amt": "Amount (MTX):",
         "send_memo": "Label / Memo:",
         "btn_send_now": "🔐 Sign with Post-Quantum Key & Broadcast MTX",
-        "gate_header_title": "🔐 MATRIX CORE — Post-Quantum Wallet Login / Create Wallet",
-        "gate_header_sub": "Please log into an existing wallet or create a new wallet first to enter Matrix Core.",
-        "vault_box_title": "1. 🔑 Login to Existing Wallet (Select Saved Wallet or Enter Private Key)",
-        "create_export_box_title": "2. ✨ Create Brand-New Post-Quantum Wallet",
-        "btn_enter_app": "✅ I Have Backed Up My Key — Enter Matrix Core →",
-        "btn_switch_sel": "🔑 Login Selected Wallet & Enter →",
+        "gate_header_title": "Wallet Login",
+        "wiz_prompt_lbl": "How do you want to open your wallet?",
+        "wiz_opt_existing": "Login with existing wallet",
+        "wiz_opt_create": "Create new wallet & login",
+        "wiz_btn_cancel": "Cancel",
+        "wiz_btn_back": "Back",
+        "wiz_btn_next": "Next",
+        "vault_box_title": "Login with existing wallet",
+        "create_export_box_title": "Create new wallet & login",
+        "saved_list_lbl": "Select a saved wallet on this computer (or paste a private key below):",
+        "new_addr_lbl": "New Wallet Address:",
+        "btn_regen_key": "🔄 Regenerate",
+        "btn_enter_app": "Next",
+        "btn_switch_sel": "🔑 Login Selected Wallet",
         "btn_new_wallet": "✨ Create New Wallet",
         "btn_export_seed": "📤 Export Private Key",
         "export_dlg_title": "📤 Export & Copy Current Wallet Private Key Backup",
         "btn_copy_privkey": "📋 Copy Private Key",
         "btn_copy_backup_json": "📋 Copy Full Backup JSON",
         "privkey_field_lbl": "64-Hex Private Key (master_seed_hex):",
-        "new_wallet_name_lbl": "New Wallet Name (Optional):",
+        "new_wallet_name_lbl": "Wallet Name (Optional):",
         "btn_show_hide": "👁 Show/Hide",
         "btn_logout": "🚪 Logout Wallet",
-        "import_seed_lbl": "Login with 64-Hex Private Key / Backup JSON:",
+        "import_seed_lbl": "Or paste 64-Hex Private Key / Backup JSON:",
         "import_name_lbl": "Optional Label:",
-        "btn_import_login": "🔐 Login with Private Key & Enter →",
+        "btn_import_login": "🔐 Login with Private Key",
         "tx_table_title": "📜 My MTX Wallet Transaction History",
         "blk_table_title": "⛓️ Matrix Sovereign Mind Blockchain Explorer",
         "status_ready": "Ready · Zero-Server Background Auto-Mesh Active",
@@ -174,24 +183,32 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "send_amt": "转账金额 (MTX):",
         "send_memo": "备注标签 (可选):",
         "btn_send_now": "🔐 抗量子私钥签名并广播转账",
-        "gate_header_title": "🔐 MATRIX CORE — 抗量子钱包登录 / 创建钱包",
-        "gate_header_sub": "请先登录已有钱包或创建新钱包；只有成功登录钱包后，才可进入客户端主界面。",
-        "vault_box_title": "选项一：🔑 钱包登录（选择本机已存钱包一键登录 · 或输入私钥登录）",
-        "create_export_box_title": "选项二：✨ 创建新钱包（自动生成抗量子私钥并支持一键复制备份）",
-        "btn_enter_app": "✅ 我已复制备份私钥，立即进入客户端 →",
-        "btn_switch_sel": "🔑 登录选中钱包并进入 →",
-        "btn_new_wallet": "✨ 创建新钱包",
+        "gate_header_title": "钱包登录",
+        "wiz_prompt_lbl": "请选择钱包登录方式：",
+        "wiz_opt_existing": "已有钱包登录",
+        "wiz_opt_create": "新建钱包登录",
+        "wiz_btn_cancel": "取消",
+        "wiz_btn_back": "上一步",
+        "wiz_btn_next": "下一步",
+        "vault_box_title": "已有钱包登录",
+        "create_export_box_title": "新建钱包登录",
+        "saved_list_lbl": "选择本机已存钱包（或在下方粘贴 64 位私钥种子）：",
+        "new_addr_lbl": "新钱包抗量子地址:",
+        "btn_regen_key": "🔄 重新生成",
+        "btn_enter_app": "下一步",
+        "btn_switch_sel": "🔑 登录选中钱包",
+        "btn_new_wallet": "✨ 新建钱包登录",
         "btn_export_seed": "📤 导出当前私钥备份",
         "export_dlg_title": "📤 导出并复制当前钱包私钥备份",
         "btn_copy_privkey": "📋 复制私钥",
         "btn_copy_backup_json": "📋 复制完整备份 JSON",
         "privkey_field_lbl": "64 位私钥种子 (master_seed_hex):",
-        "new_wallet_name_lbl": "新钱包备注名 (可选):",
+        "new_wallet_name_lbl": "钱包备注名 (可选):",
         "btn_show_hide": "👁 显示/隐藏",
         "btn_logout": "🚪 退出钱包",
-        "import_seed_lbl": "输入 64 位私钥种子或备份 JSON:",
+        "import_seed_lbl": "或输入 64 位私钥种子 / 备份 JSON:",
         "import_name_lbl": "钱包备注名:",
-        "btn_import_login": "🔐 用私钥登录并进入 →",
+        "btn_import_login": "🔐 用私钥登录",
         "tx_table_title": "📜 我的 MTX 钱包完整收支流水",
         "blk_table_title": "⛓️ 全网 Matrix 母体进化区块链浏览器",
         "status_ready": "就绪 · 零服务器无主自动组网已在后台静默运行",
@@ -1642,46 +1659,147 @@ def run_bitcoin_core_style_client(
         )
 
         # ===================================================================
-        # PAGE 1 (STRICT LAUNCH AUTH GATE): ONLY "Wallet Login" & "Create Wallet"!
-        # All other tabs/pages are hidden & locked until login succeeds!
+        # PAGE 1 (ELECTRUM-STYLE LAUNCH WIZARD):
+        #   Step 1 ("select"): Radio options ONLY -> 1. 已有钱包登录 | 2. 新建钱包登录 + [取消] [下一步]
+        #   Step 2A ("existing"): Select saved wallet or paste 64-hex private key + [上一步] [下一步]
+        #   Step 2B ("create"): Pre-generated 64-hex private key (1-click copy) + [上一步] [下一步]
+        # All main client tabs/pages stay 100% hidden & locked until login finishes!
         # ===================================================================
         p_wa = auth_gate_frame
 
-        gate_hdr = tk.Frame(
-            p_wa,
-            bg="#081a12",
-            padx=18,
-            pady=12,
+        wizard_state: dict[str, Any] = {
+            "step": "select",  # "select" | "existing" | "create"
+            "candidate_seed": "",
+            "candidate_addr": "",
+            "candidate_json": {},
+        }
+        wiz_choice_var = tk.StringVar(value="existing")
+
+        # Outer Electrum-style Wizard Layout: Left Emblem Column + Right Framed Box + Bottom-Right Buttons
+        wiz_body = tk.Frame(p_wa, bg=BG_ROOT)
+        wiz_body.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+
+        wiz_left_col = tk.Frame(wiz_body, bg=BG_ROOT, width=96)
+        wiz_left_col.pack(side="left", fill="y", padx=(4, 18), pady=8)
+        try:
+            wiz_logo_img = tk.PhotoImage(data=matrix_icon_png_base64(64))
+            wiz_logo_lbl = tk.Label(wiz_left_col, image=wiz_logo_img, bg=BG_ROOT)
+            wiz_logo_lbl.image = wiz_logo_img  # type: ignore[attr-defined]
+            wiz_logo_lbl.pack(anchor="n", pady=(6, 6))
+        except Exception:
+            tk.Label(
+                wiz_left_col,
+                text="◉",
+                font=(FONT_FAMILY, 36, "bold"),
+                bg=BG_ROOT,
+                fg=EMERALD,
+            ).pack(anchor="n", pady=(6, 6))
+
+        wiz_main_col = tk.Frame(wiz_body, bg=BG_ROOT)
+        wiz_main_col.pack(side="left", fill="both", expand=True)
+
+        # Main Bordered Wizard Box (matches Electrum Install Wizard inner frame)
+        wiz_box = tk.Frame(
+            wiz_main_col,
+            bg=BG_CARD,
+            padx=26,
+            pady=22,
             highlightthickness=1,
-            highlightbackground=EMERALD,
+            highlightbackground="#24593f",
         )
-        gate_hdr.pack(fill="x", pady=(0, 12))
+        wiz_box.pack(fill="both", expand=True)
+
         gate_title_var = tk.StringVar(value=T("gate_header_title"))
-        gate_sub_var = tk.StringVar(value=T("gate_header_sub"))
         tk.Label(
-            gate_hdr,
+            wiz_box,
             textvariable=gate_title_var,
-            bg="#081a12",
-            fg=EMERALD,
-            font=(FONT_FAMILY, 13, "bold"),
+            bg=BG_CARD,
+            fg="#ffffff",
+            font=(FONT_FAMILY, 15, "bold"),
             anchor="w",
-        ).pack(anchor="w")
+        ).pack(anchor="w", pady=(0, 14))
+
+        # --- Sub-Frame 1: Radio Option Selector (`已有钱包登录` / `新建钱包登录`) ---
+        wiz_step_select = tk.Frame(wiz_box, bg=BG_CARD)
+
+        wiz_prompt_var = tk.StringVar(value=T("wiz_prompt_lbl"))
         tk.Label(
-            gate_hdr,
-            textvariable=gate_sub_var,
-            bg="#081a12",
-            fg=TEXT,
+            wiz_step_select,
+            textvariable=wiz_prompt_var,
+            bg=BG_CARD,
+            fg=MUTED,
+            font=(FONT_FAMILY, 10),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 8))
+
+        radio_card = tk.Frame(
+            wiz_step_select,
+            bg="#10231a",
+            padx=20,
+            pady=16,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+        )
+        radio_card.pack(fill="x")
+
+        opt_existing_var = tk.StringVar(value=T("wiz_opt_existing"))
+        opt_create_var = tk.StringVar(value=T("wiz_opt_create"))
+
+        rb_existing = tk.Radiobutton(
+            radio_card,
+            textvariable=opt_existing_var,
+            variable=wiz_choice_var,
+            value="existing",
+            bg="#10231a",
+            fg="#ffffff",
+            activebackground="#10231a",
+            activeforeground=EMERALD_SOFT,
+            selectcolor="#06130d",
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+            font=(FONT_FAMILY, 11, "bold"),
+            anchor="w",
+            padx=6,
+            pady=6,
+        )
+        rb_existing.pack(fill="x", anchor="w", pady=(0, 6))
+
+        rb_create = tk.Radiobutton(
+            radio_card,
+            textvariable=opt_create_var,
+            variable=wiz_choice_var,
+            value="create",
+            bg="#10231a",
+            fg="#ffffff",
+            activebackground="#10231a",
+            activeforeground=EMERALD_SOFT,
+            selectcolor="#06130d",
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+            font=(FONT_FAMILY, 11, "bold"),
+            anchor="w",
+            padx=6,
+            pady=6,
+        )
+        rb_create.pack(fill="x", anchor="w")
+
+        # --- Sub-Frame 2A: Login with Existing Wallet (`已有钱包登录`) ---
+        wiz_step_existing = tk.Frame(wiz_box, bg=BG_CARD)
+
+        saved_list_lbl_var = tk.StringVar(value=T("saved_list_lbl"))
+        tk.Label(
+            wiz_step_existing,
+            textvariable=saved_list_lbl_var,
+            bg=BG_CARD,
+            fg=MUTED,
             font=(FONT_FAMILY, 9),
             anchor="w",
-        ).pack(anchor="w", pady=(2, 0))
-
-        # Option 1: Wallet Login (Select Saved Account OR Login with Private Key)
-        t_vault_box = tk.StringVar(value=T("vault_box_title"))
-        c_vault_outer, c_vault = mk_card(p_wa, t_vault_box)
-        c_vault_outer.pack(fill="x", pady=(0, 12))
+        ).pack(anchor="w", pady=(0, 6))
 
         vault_tree = ttk.Treeview(
-            c_vault,
+            wiz_step_existing,
             style="Matrix.Treeview",
             columns=("name", "address", "balance", "blocks", "state"),
             show="headings",
@@ -1692,29 +1810,31 @@ def run_bitcoin_core_style_client(
         vault_tree.heading("balance", text="Balance (MTX)")
         vault_tree.heading("blocks", text="Blocks")
         vault_tree.heading("state", text="Saved")
-        vault_tree.column("name", width=150)
-        vault_tree.column("address", width=340)
-        vault_tree.column("balance", width=120, anchor="e")
-        vault_tree.column("blocks", width=80, anchor="e")
-        vault_tree.column("state", width=100, anchor="center")
-        vault_tree.pack(fill="x", pady=(0, 8))
+        vault_tree.column("name", width=115)
+        vault_tree.column("address", width=265)
+        vault_tree.column("balance", width=95, anchor="e")
+        vault_tree.column("blocks", width=65, anchor="e")
+        vault_tree.column("state", width=80, anchor="center")
+        vault_tree.pack(fill="x", pady=(0, 12))
 
-        v_btns = tk.Frame(c_vault, bg=BG_CARD)
-        v_btns.pack(fill="x", pady=(0, 10))
-        btn_sw_var = tk.StringVar(value=T("btn_switch_sel"))
-
-        imp_row = tk.Frame(c_vault, bg=BG_CARD)
-        imp_row.pack(fill="x")
         lbl_imp_seed = tk.StringVar(value=T("import_seed_lbl"))
         lbl_imp_name = tk.StringVar(value=T("import_name_lbl"))
-        btn_imp_var = tk.StringVar(value=T("btn_import_login"))
         btn_show_hide_var = tk.StringVar(value=T("btn_show_hide"))
         import_seed_var = tk.StringVar()
         import_lbl_var = tk.StringVar()
 
         tk.Label(
-            imp_row, textvariable=lbl_imp_seed, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)
-        ).pack(side="left", padx=(0, 6))
+            wiz_step_existing,
+            textvariable=lbl_imp_seed,
+            bg=BG_CARD,
+            fg=EMERALD_SOFT,
+            font=(FONT_FAMILY, 9, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 4))
+
+        imp_row = tk.Frame(wiz_step_existing, bg=BG_CARD)
+        imp_row.pack(fill="x", pady=(0, 8))
+
         imp_seed_entry = tk.Entry(
             imp_row,
             textvariable=import_seed_var,
@@ -1727,9 +1847,8 @@ def run_bitcoin_core_style_client(
             relief="flat",
             highlightthickness=1,
             highlightbackground="#94a3b8",
-            width=30,
         )
-        imp_seed_entry.pack(side="left", ipady=4, padx=(0, 4))
+        imp_seed_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 6))
         attach_edit_context_menu(imp_seed_entry)
 
         def _toggle_imp_mask() -> None:
@@ -1737,14 +1856,21 @@ def run_bitcoin_core_style_client(
                 show="" if imp_seed_entry.cget("show") == "*" else "*"
             )
 
-        mk_btn(imp_row, btn_show_hide_var, _toggle_imp_mask, px=7, py=3).pack(
-            side="left", padx=(0, 10)
+        mk_btn(imp_row, btn_show_hide_var, _toggle_imp_mask, px=8, py=4).pack(
+            side="left"
         )
+
+        imp_name_row = tk.Frame(wiz_step_existing, bg=BG_CARD)
+        imp_name_row.pack(fill="x")
         tk.Label(
-            imp_row, textvariable=lbl_imp_name, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)
-        ).pack(side="left", padx=(0, 6))
+            imp_name_row,
+            textvariable=lbl_imp_name,
+            bg=BG_CARD,
+            fg=MUTED,
+            font=(FONT_FAMILY, 9),
+        ).pack(side="left", padx=(0, 8))
         imp_lbl_entry = tk.Entry(
-            imp_row,
+            imp_name_row,
             textvariable=import_lbl_var,
             bg=WHITE_INPUT_BG,
             fg=WHITE_INPUT_FG,
@@ -1752,22 +1878,19 @@ def run_bitcoin_core_style_client(
             relief="flat",
             highlightthickness=1,
             highlightbackground="#94a3b8",
-            width=14,
+            width=22,
         )
-        imp_lbl_entry.pack(side="left", ipady=4, padx=(0, 8))
+        imp_lbl_entry.pack(side="left", ipady=4)
         attach_edit_context_menu(imp_lbl_entry)
 
-        # Option 2: Create Brand-New Wallet (Generates wallet, lets user copy private key, then enters Page 2!)
-        t_create_exp_box = tk.StringVar(value=T("create_export_box_title"))
-        c_ce_outer, c_ce = mk_card(p_wa, t_create_exp_box)
-        c_ce_outer.pack(fill="both", expand=True)
+        # --- Sub-Frame 2B: Create New Wallet & Login (`新建钱包登录`) ---
+        wiz_step_create = tk.Frame(wiz_box, bg=BG_CARD)
 
-        ce_top_row = tk.Frame(c_ce, bg=BG_CARD)
-        ce_top_row.pack(fill="x", pady=(0, 8))
+        ce_top_row = tk.Frame(wiz_step_create, bg=BG_CARD)
+        ce_top_row.pack(fill="x", pady=(0, 10))
         lbl_new_wname = tk.StringVar(value=T("new_wallet_name_lbl"))
         new_wallet_name_var = tk.StringVar()
-        btn_nw_var = tk.StringVar(value=T("btn_new_wallet"))
-        btn_enter_var = tk.StringVar(value=T("btn_enter_app"))
+        btn_regen_var = tk.StringVar(value=T("btn_regen_key"))
 
         tk.Label(
             ce_top_row,
@@ -1775,7 +1898,7 @@ def run_bitcoin_core_style_client(
             bg=BG_CARD,
             fg=MUTED,
             font=(FONT_FAMILY, 9),
-        ).pack(side="left", padx=(0, 6))
+        ).pack(side="left", padx=(0, 8))
         nw_entry = tk.Entry(
             ce_top_row,
             textvariable=new_wallet_name_var,
@@ -1785,28 +1908,48 @@ def run_bitcoin_core_style_client(
             relief="flat",
             highlightthickness=1,
             highlightbackground="#94a3b8",
-            width=20,
+            width=22,
         )
         nw_entry.pack(side="left", ipady=4, padx=(0, 10))
         attach_edit_context_menu(nw_entry)
 
-        # Newly-Created Wallet Private Key Backup Panel (Hidden until user clicks Create New Wallet!)
-        created_backup_panel = tk.Frame(c_ce, bg=BG_CARD)
-        priv_row = tk.Frame(created_backup_panel, bg=BG_CARD)
-        priv_row.pack(fill="x", pady=(4, 6))
-        lbl_priv_field = tk.StringVar(value=T("privkey_field_lbl"))
-        priv_seed_var = tk.StringVar(value="")
-        backup_json_cache = {"raw": ""}
-        btn_copy_pk_var = tk.StringVar(value=T("btn_copy_privkey"))
-        btn_copy_json_var = tk.StringVar(value=T("btn_copy_backup_json"))
-
+        new_addr_row = tk.Frame(wiz_step_create, bg=BG_CARD)
+        new_addr_row.pack(fill="x", pady=(0, 8))
+        lbl_new_addr_var = tk.StringVar(value=T("new_addr_lbl"))
+        cand_addr_var = tk.StringVar(value="")
         tk.Label(
-            priv_row,
+            new_addr_row,
+            textvariable=lbl_new_addr_var,
+            bg=BG_CARD,
+            fg=MUTED,
+            font=(FONT_FAMILY, 9),
+        ).pack(side="left", padx=(0, 8))
+        tk.Label(
+            new_addr_row,
+            textvariable=cand_addr_var,
+            bg=BG_INPUT,
+            fg=EMERALD_SOFT,
+            font=(MONO_FAMILY, 9, "bold"),
+            padx=8,
+            pady=4,
+        ).pack(side="left")
+
+        lbl_priv_field = tk.StringVar(value=T("privkey_field_lbl"))
+        tk.Label(
+            wiz_step_create,
             textvariable=lbl_priv_field,
             bg=BG_CARD,
             fg=AMBER,
             font=(FONT_FAMILY, 9, "bold"),
-        ).pack(side="left", padx=(0, 8))
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 4))
+
+        priv_row = tk.Frame(wiz_step_create, bg=BG_CARD)
+        priv_row.pack(fill="x", pady=(0, 8))
+        priv_seed_var = tk.StringVar(value="")
+        backup_json_cache = {"raw": ""}
+        btn_copy_pk_var = tk.StringVar(value=T("btn_copy_privkey"))
+        btn_copy_json_var = tk.StringVar(value=T("btn_copy_backup_json"))
 
         priv_seed_entry = tk.Entry(
             priv_row,
@@ -1823,29 +1966,6 @@ def run_bitcoin_core_style_client(
         )
         priv_seed_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
         attach_edit_context_menu(priv_seed_entry, readonly=True)
-
-        backup_text_box = tk.Text(
-            created_backup_panel,
-            bg=BG_INPUT,
-            fg=EMERALD_SOFT,
-            font=(MONO_FAMILY, 8),
-            relief="flat",
-            height=4,
-            padx=10,
-            pady=6,
-            wrap="word",
-        )
-        backup_text_box.pack(fill="x", pady=(0, 8))
-        attach_edit_context_menu(backup_text_box)
-
-        def _populate_exported_key_view(seed_hex: str, full_json_obj: dict[str, Any]) -> None:
-            raw_json = json.dumps(full_json_obj, indent=2, ensure_ascii=False)
-            backup_json_cache["raw"] = raw_json
-            priv_seed_var.set(seed_hex)
-            created_backup_panel.pack(fill="both", expand=True)
-            priv_seed_entry.selection_range(0, "end")
-            backup_text_box.delete("1.0", "end")
-            backup_text_box.insert("1.0", raw_json)
 
         def do_copy_private_key() -> None:
             pk = priv_seed_var.get().strip()
@@ -1865,7 +1985,7 @@ def run_bitcoin_core_style_client(
                 priv_seed_entry.selection_range(0, "end")
 
         def do_copy_backup_json() -> None:
-            raw_j = backup_json_cache["raw"] or backup_text_box.get("1.0", "end-1c").strip()
+            raw_j = backup_json_cache["raw"]
             copy_text_to_clipboard(
                 raw_j,
                 "✅ 已复制完整钱包备份 JSON 到剪贴板！"
@@ -1891,20 +2011,104 @@ def run_bitcoin_core_style_client(
             py=5,
         ).pack(side="left")
 
+        def prepare_new_wallet_candidate() -> None:
+            raw_seed = secrets.token_bytes(32)
+            kp = LatticePQCScheme.keygen(seed=raw_seed)
+            seed_hex = raw_seed.hex()
+            addr = pqc_id_to_address(kp.agent_pqc_id.hex())
+            lbl = (
+                new_wallet_name_var.get().strip()
+                or f"Wallet-{len(eng.wallets_vault) + 1}"
+            )
+            if not new_wallet_name_var.get().strip():
+                new_wallet_name_var.set(lbl)
+            full_obj = {
+                "wallet_label": lbl,
+                "address": addr,
+                "master_seed_hex": seed_hex,
+                "public_key_hex": kp.public_key.to_bytes().hex(),
+                "agent_pqc_id_hex": kp.agent_pqc_id.hex(),
+                "currency": "MTX",
+            }
+            wizard_state["candidate_seed"] = seed_hex
+            wizard_state["candidate_addr"] = addr
+            wizard_state["candidate_json"] = full_obj
+            backup_json_cache["raw"] = json.dumps(full_obj, indent=2, ensure_ascii=False)
+            cand_addr_var.set(addr)
+            priv_seed_var.set(seed_hex)
+            priv_seed_entry.selection_range(0, "end")
+            copy_text_to_clipboard(
+                seed_hex,
+                "✅ 新钱包 64 位私钥已生成并复制到剪贴板！"
+                if lang_state["lang"] == "zh"
+                else "✅ Generated & copied new 64-hex private key!",
+            )
+
+        mk_btn(
+            ce_top_row,
+            btn_regen_var,
+            prepare_new_wallet_candidate,
+            px=10,
+            py=4,
+        ).pack(side="left")
+
+        # Wizard inline feedback message (only visible if user clicks Next with missing/invalid input)
+        wiz_err_var = tk.StringVar(value="")
+        tk.Label(
+            wiz_main_col,
+            textvariable=wiz_err_var,
+            bg=BG_ROOT,
+            fg=ROSE,
+            font=(FONT_FAMILY, 9),
+            anchor="w",
+        ).pack(fill="x", pady=(6, 0))
+
+        # --- Bottom-Right Electrum-Style Wizard Action Bar (`[取消 / 上一步]`  `[下一步]`) ---
+        wiz_footer = tk.Frame(wiz_main_col, bg=BG_ROOT)
+        wiz_footer.pack(fill="x", pady=(10, 4))
+
+        wiz_cancel_back_var = tk.StringVar(value=T("wiz_btn_cancel"))
+        wiz_next_var = tk.StringVar(value=T("wiz_btn_next"))
+
+        def show_wizard_step(step_name: str) -> None:
+            wizard_state["step"] = step_name
+            wiz_err_var.set("")
+            wiz_step_select.pack_forget()
+            wiz_step_existing.pack_forget()
+            wiz_step_create.pack_forget()
+            if step_name == "select":
+                gate_title_var.set(T("gate_header_title"))
+                wiz_cancel_back_var.set(T("wiz_btn_cancel"))
+                wiz_next_var.set(T("wiz_btn_next"))
+                wiz_step_select.pack(fill="both", expand=True)
+            elif step_name == "existing":
+                gate_title_var.set(T("vault_box_title"))
+                wiz_cancel_back_var.set(T("wiz_btn_back"))
+                wiz_next_var.set(T("wiz_btn_next"))
+                wiz_step_existing.pack(fill="both", expand=True)
+                refresh_all()
+            elif step_name == "create":
+                gate_title_var.set(T("create_export_box_title"))
+                wiz_cancel_back_var.set(T("wiz_btn_back"))
+                wiz_next_var.set(T("wiz_btn_next"))
+                if not wizard_state["candidate_seed"]:
+                    prepare_new_wallet_candidate()
+                wiz_step_create.pack(fill="both", expand=True)
+
         # --- Gate <-> Authenticated Workspace Page Transitions ---
         top_logout_btn_holder: dict[str, tk.Button | None] = {"btn": None}
 
         def enter_authenticated_workspace() -> None:
             if not eng.wallet_logged_in or not eng.address:
-                set_status(
-                    "请先登录已有钱包或创建新钱包！"
-                    if lang_state["lang"] == "zh"
-                    else "Please log into a wallet or create a new wallet first!",
-                    is_error=True,
-                )
                 return
             auth_gate_state["authenticated"] = True
             auth_gate_frame.pack_forget()
+            root.minsize(930, 620)
+            mw, mh = 1100, 720
+            mx_pos = max(20, (scr_w - mw) // 2)
+            my_pos = max(20, (scr_h - mh) // 2)
+            root.geometry(f"{mw}x{mh}+{mx_pos}+{my_pos}")
+            statusbar.pack(fill="x", side="bottom")
             nav_frame.pack(side="left")
             if top_logout_btn_holder["btn"] is not None:
                 top_logout_btn_holder["btn"].pack(side="left", padx=(0, 8))
@@ -1917,25 +2121,27 @@ def run_bitcoin_core_style_client(
             auth_gate_state["authenticated"] = False
             content_host.pack_forget()
             nav_frame.pack_forget()
+            statusbar.pack_forget()
             if top_logout_btn_holder["btn"] is not None:
                 top_logout_btn_holder["btn"].pack_forget()
-            created_backup_panel.pack_forget()
+            wizard_state["candidate_seed"] = ""
+            wizard_state["candidate_addr"] = ""
+            wizard_state["candidate_json"] = {}
             priv_seed_var.set("")
+            cand_addr_var.set("")
             backup_json_cache["raw"] = ""
-            backup_text_box.delete("1.0", "end")
+            new_wallet_name_var.set("")
+            import_seed_var.set("")
+            import_lbl_var.set("")
+            wiz_choice_var.set("existing")
+            root.minsize(660, 420)
+            gw, gh = 720, 450
+            gx_pos = max(20, (scr_w - gw) // 2)
+            gy_pos = max(20, (scr_h - gh) // 2)
+            root.geometry(f"{gw}x{gh}+{gx_pos}+{gy_pos}")
             auth_gate_frame.pack(fill="both", expand=True)
+            show_wizard_step("select")
             refresh_all()
-
-        mk_btn(
-            created_backup_panel,
-            btn_enter_var,
-            enter_authenticated_workspace,
-            bg=EMERALD,
-            fg="#03160d",
-            bold=True,
-            px=16,
-            py=7,
-        ).pack(anchor="w")
 
         def do_switch_selected(_evt: Any = None) -> None:
             sel = vault_tree.selection()
@@ -1944,12 +2150,13 @@ def run_bitcoin_core_style_client(
                 if len(children) == 1:
                     sel = (children[0],)
                 else:
-                    set_status(
-                        "请先在列表中点击选择一个要登录的钱包账户"
+                    msg = (
+                        "请选择一个已存钱包，或在下方输入 64 位私钥种子"
                         if lang_state["lang"] == "zh"
-                        else "Select a saved wallet row above first",
-                        is_error=True,
+                        else "Select a saved wallet above or paste a 64-hex private key below"
                     )
+                    wiz_err_var.set(msg)
+                    set_status(msg, is_error=True)
                     return
             addr = str(vault_tree.item(sel[0], "values")[1])
             try:
@@ -1961,58 +2168,14 @@ def run_bitcoin_core_style_client(
                 )
                 enter_authenticated_workspace()
             except Exception as exc:
+                wiz_err_var.set(str(exc))
                 set_status(str(exc), is_error=True)
 
         vault_tree.bind("<Double-1>", do_switch_selected)
 
-        def do_create_wallet() -> None:
-            try:
-                lbl = (
-                    new_wallet_name_var.get().strip()
-                    or import_lbl_var.get().strip()
-                    or f"Wallet-{len(eng.wallets_vault) + 1}"
-                )
-                d = eng.create_new_wallet(wallet_label=lbl)
-                new_wallet_name_var.set("")
-                _populate_exported_key_view(d["master_seed_hex"], d)
-                copy_text_to_clipboard(
-                    d["master_seed_hex"],
-                    f"✨ 已创建新钱包 {d['address'][:18]}..！64 位私钥已自动复制，请妥善保存后点击下方按钮进入客户端。"
-                    if lang_state["lang"] == "zh"
-                    else f"✨ Created new wallet {d['address'][:18]}..! Private key copied — save it and click Enter below.",
-                )
-                refresh_all()
-            except Exception as exc:
-                set_status(str(exc), is_error=True)
-
-        def do_logout_wallet() -> None:
-            eng.logout_wallet()
-            lock_to_auth_gate()
-            set_status(
-                "🔒 已退出钱包并返回登录页（只有重新登录钱包后才可进入客户端主界面）"
-                if lang_state["lang"] == "zh"
-                else "🔒 Logged out and returned to Wallet Login Gate"
-            )
-
-        mk_btn(
-            wallet_act_row,
-            btn_lo_var,
-            do_logout_wallet,
-            bg="#3b121d",
-            fg=ROSE,
-            px=10,
-            py=4,
-        ).pack(side="left")
-
         def do_import_seed() -> None:
             raw = import_seed_var.get().strip()
             if not raw:
-                set_status(
-                    "请输入 64 位私钥种子或粘贴导出的备份 JSON"
-                    if lang_state["lang"] == "zh"
-                    else "Please paste a 64-hex private key seed or backup JSON",
-                    is_error=True,
-                )
                 return
             try:
                 d = eng.login_wallet(
@@ -2027,38 +2190,90 @@ def run_bitcoin_core_style_client(
                 )
                 enter_authenticated_workspace()
             except Exception as exc:
+                wiz_err_var.set(str(exc))
                 set_status(str(exc), is_error=True)
 
+        def do_finalize_new_wallet_login() -> None:
+            seed_hex = str(wizard_state.get("candidate_seed") or "").strip()
+            if not seed_hex:
+                prepare_new_wallet_candidate()
+                seed_hex = str(wizard_state.get("candidate_seed") or "").strip()
+            lbl = (
+                new_wallet_name_var.get().strip()
+                or f"Wallet-{len(eng.wallets_vault) + 1}"
+            )
+            try:
+                d = eng.login_wallet(seed_or_address=seed_hex, wallet_label=lbl)
+                set_status(
+                    f"✨ 新建钱包登录成功：{d['address'][:18]}.."
+                    if lang_state["lang"] == "zh"
+                    else f"✨ Created & logged into new wallet {d['address'][:18]}.."
+                )
+                enter_authenticated_workspace()
+            except Exception as exc:
+                wiz_err_var.set(str(exc))
+                set_status(str(exc), is_error=True)
+
+        def on_wizard_cancel_or_back() -> None:
+            if wizard_state["step"] == "select":
+                on_quit()
+            else:
+                show_wizard_step("select")
+
+        def on_wizard_next() -> None:
+            cur_step = wizard_state["step"]
+            if cur_step == "select":
+                chosen = wiz_choice_var.get()
+                if chosen == "create":
+                    wizard_state["candidate_seed"] = ""
+                    show_wizard_step("create")
+                else:
+                    show_wizard_step("existing")
+            elif cur_step == "existing":
+                if import_seed_var.get().strip():
+                    do_import_seed()
+                else:
+                    do_switch_selected()
+            elif cur_step == "create":
+                do_finalize_new_wallet_login()
+
         mk_btn(
-            v_btns,
-            btn_sw_var,
-            do_switch_selected,
+            wiz_footer,
+            wiz_next_var,
+            on_wizard_next,
             bg=EMERALD,
             fg="#03160d",
             bold=True,
-            px=14,
+            px=22,
             py=6,
-        ).pack(side="left", padx=(0, 8))
+        ).pack(side="right")
         mk_btn(
-            imp_row,
-            btn_imp_var,
-            do_import_seed,
-            bg="#0ea5e9",
-            fg="#031525",
-            bold=True,
-            px=12,
-            py=5,
-        ).pack(side="left")
+            wiz_footer,
+            wiz_cancel_back_var,
+            on_wizard_cancel_or_back,
+            bg="#14291f",
+            fg=TEXT,
+            px=18,
+            py=6,
+        ).pack(side="right", padx=(0, 10))
+
+        def do_logout_wallet() -> None:
+            eng.logout_wallet()
+            lock_to_auth_gate()
+            set_status(
+                "🔒 已退出当前钱包"
+                if lang_state["lang"] == "zh"
+                else "🔒 Wallet logged out"
+            )
 
         mk_btn(
-            ce_top_row,
-            btn_nw_var,
-            do_create_wallet,
-            bg="#0ea5e9",
-            fg="#031525",
-            bold=True,
-            px=14,
-            py=6,
+            wallet_act_row,
+            btn_lo_var,
+            do_logout_wallet,
+            bg="#3b121d",
+            fg=ROSE,
+            px=10,
+            py=4,
         ).pack(side="left")
 
         # ===================================================================
@@ -2283,13 +2498,22 @@ def run_bitcoin_core_style_client(
             lbl_smemo_var.set(T("send_memo"))
             btn_rand_var.set(T("btn_rand_addr"))
             btn_send_var.set(T("btn_send_now"))
-            gate_title_var.set(T("gate_header_title"))
-            gate_sub_var.set(T("gate_header_sub"))
-            t_vault_box.set(T("vault_box_title"))
-            t_create_exp_box.set(T("create_export_box_title"))
-            btn_enter_var.set(T("btn_enter_app"))
-            btn_sw_var.set(T("btn_switch_sel"))
-            btn_nw_var.set(T("btn_new_wallet"))
+            wiz_prompt_var.set(T("wiz_prompt_lbl"))
+            opt_existing_var.set(T("wiz_opt_existing"))
+            opt_create_var.set(T("wiz_opt_create"))
+            saved_list_lbl_var.set(T("saved_list_lbl"))
+            lbl_new_addr_var.set(T("new_addr_lbl"))
+            btn_regen_var.set(T("btn_regen_key"))
+            if wizard_state["step"] == "select":
+                gate_title_var.set(T("gate_header_title"))
+                wiz_cancel_back_var.set(T("wiz_btn_cancel"))
+            elif wizard_state["step"] == "existing":
+                gate_title_var.set(T("vault_box_title"))
+                wiz_cancel_back_var.set(T("wiz_btn_back"))
+            else:
+                gate_title_var.set(T("create_export_box_title"))
+                wiz_cancel_back_var.set(T("wiz_btn_back"))
+            wiz_next_var.set(T("wiz_btn_next"))
             btn_exp_var.set(T("btn_export_seed"))
             btn_copy_pk_var.set(T("btn_copy_privkey"))
             btn_copy_json_var.set(T("btn_copy_backup_json"))
@@ -2299,7 +2523,6 @@ def run_bitcoin_core_style_client(
             btn_lo_var.set(T("btn_logout"))
             lbl_imp_seed.set(T("import_seed_lbl"))
             lbl_imp_name.set(T("import_name_lbl"))
-            btn_imp_var.set(T("btn_import_login"))
             t_tx_tbl.set(T("tx_table_title"))
             t_blk_tbl.set(T("blk_table_title"))
             status_msg_var.set(T("status_ready"))
