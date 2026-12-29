@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.2.3)'
+        description: 'Release tag to create or update (e.g. v0.2.4)'
         required: false
-        default: 'v0.2.3'
+        default: 'v0.2.4'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.3' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.3' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.3' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.3' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Instant-Launch Bitcoin-Core-Style Native Desktop Client & Distributed Swarm Mind (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Windows Startup Fix & Built-In 1-Click GitHub Auto-Updater (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,17 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Instant-Launch Bitcoin-Core-Style Native Desktop Client & Windows Setup Installer (`MTX`)
-            ### 仿 Bitcoin Core (`bitcoin-qt`) 秒开全功能原生桌面客户端 + 彻底消除 Windows 双击启动延迟（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Windows Double-Click Startup Fix & 1-Click GitHub Auto-Updater (`MTX`)
+            ### 彻底修复 Windows 双击启动 `main thread is not in main loop` 报错 + 新增客户端一键在线自动更新版本功能（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** upgrades its desktop experience to a **true Bitcoin-Core-style all-in-one native desktop client (`matrix/desktop_gui.py`)** with an instant `< 0.15s` startup splash screen and native Windows Setup installer — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** ships two critical desktop upgrades in **`${{ steps.ver_meta.outputs.v_upper }}`** while remaining **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **⚡ Instant Windows Launch (`< 0.2s` Splash Screen + Native Inno Setup `--onedir` Architecture) / 彻底解决 Windows 双击卡顿慢弹问题**：
-               - Eliminated PyInstaller `--onefile` unpacking ~1,200 Tcl/Tk files into `%TEMP%` on every launch AND replaced sequential Winsock localhost timeout scans with an O(1) `< 60ms` active-port lockfile (`~/.matrix/active_node_port.json`) + asynchronous background engine boot!
-               - **`Matrix-Core-Windows-x64-${{ steps.ver_meta.outputs.v_upper }}.exe`** is now a native Windows GUI installer (like `bitcoin-win64-setup.exe`, zero Admin UAC required): installs in ~2s, creates a **Desktop & Start Menu `Matrix Core` icon**, and launches the client in **~0.2 seconds** with zero black CMD console window!
-            2. **🖥️ Full Bitcoin-Core-Style All-in-One Native Desktop Client (Zero Web Browser Required!) / 像 Bitcoin Core 一样的全功能原生桌面客户端**：
-               - No longer forces you to open a browser! Built-in native tabs for **`🏠 Overview & Matrix Mind`** (live balance, 5-pillar telemetry, native Swarm Reasoning Q&A & GNW/Skill/Kernel code inspector), **`🤖 Connect AI & Mine MTX`** (1-click Ollama scan, cloud API binding, continuous background mining & MCP JSON), **`💸 Send & Wallets`** (6-decimal micro-`MTX` Post-Quantum transfers & Multi-Wallet Vault login/switch/create/backup), and **`📜 Transactions & Blocks`** (`Treeview` ledger & block explorer + bottom sync status bar).
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心修复与升级
+            1. **🛠️ Fixed Windows Double-Click `main thread is not in main loop` Startup Error & Custom Matrix Window Icon / 彻底修复 Windows 双击无法打开报错**：
+               - Refactored the Bitcoin-Core-style native desktop client (`matrix/desktop_gui.py`) to enter `root.mainloop()` immediately on the main thread and route 100% of background worker callbacks through a thread-safe `queue.Queue` UI event pump (`ui_queue`) — permanently eliminating Python 3.12+ Tkinter `RuntimeError: main thread is not in main loop` on Windows!
+               - Embedded the custom Matrix emerald icon (`matrix/icon_assets.py`) directly into the native window & taskbar (replacing the default Tkinter feather icon).
+            2. **🔄 Built-In 1-Click GitHub Auto-Updater (`matrix/auto_updater.py`) / 新增客户端一键在线自动更新功能**：
+               - Added a **`🔄 Check Update` / `🔄 检查更新`** button (plus passive startup detection showing **`⬆ Update vX.Y.Z`** whenever a new release is published to GitHub!) in the top bar of the client.
+               - Clicking **1-Click Download & Update Now** automatically downloads the matched platform package from GitHub Releases, verifies its **SHA-256** cryptographic digest against `SHA256SUMS`, runs a silent in-place upgrade (`/SILENT /CLOSEAPPLICATIONS` on Windows, `.dmg` bundle swap on macOS, atomic binary swap on Linux), and automatically restarts into the new version with **zero `MTX` or block loss**!
 
             ---
 
