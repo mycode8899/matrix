@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.2.7"
-description = "Matrix Core v0.2.7: Strict Two-Stage Wallet Login/Create Gate, 1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Post-Quantum MTX Currency"
+version = "0.2.8"
+description = "Matrix Core v0.2.8: Electrum-Style Wallet Login Wizard, 1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Post-Quantum MTX Currency"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
