@@ -47,13 +47,13 @@ SYNAPSE_EVAPORATION = 0.96
 PROPOSAL_ENACT_QUORUM_WEIGHT = 3.5
 
 
-def compute_quadratic_merit_weight(balance_mtx: int, blocks_mined: int) -> float:
+def compute_quadratic_merit_weight(balance_mtx: int | float, blocks_mined: int) -> float:
     """
     Anti-Plutocratic Quadratic-Merit Voting Weight (Schmalzried 2026):
       weight = sqrt(max(0, balance_mtx) + 1) + 2.5 * sqrt(max(0, blocks_mined))
     Compresses whale token dominance quadratically while rewarding verified PoIA cognitive labor.
     """
-    bal_term = math.sqrt(max(0, int(balance_mtx)) + 1.0)
+    bal_term = math.sqrt(max(0.0, float(balance_mtx)) + 1.0)
     merit_term = 2.5 * math.sqrt(max(0, int(blocks_mined)))
     return round(bal_term + merit_term, 4)
 
@@ -435,9 +435,9 @@ class GlobalBrainSuperorganism:
         """
         is_en = str(lang or "").lower().startswith("en")
         non_treasury_bals = [
-            int(v)
+            float(v)
             for addr, v in balances_mtx.items()
-            if not addr.endswith("c0de0001") and int(v) > 0
+            if not addr.endswith("c0de0001") and float(v) > 0
         ]
         gini = compute_gini_coefficient(non_treasury_bals)
         organ_div = self.organ_division_of_labor_diversity(role_counts)
@@ -493,9 +493,9 @@ class GlobalBrainSuperorganism:
         syn_factor = min(1.0, 0.5 * mean_syn + 0.5 * min(1.0, len(self.synapses) / 6.0))
         organ_div = self.organ_division_of_labor_diversity(role_counts)
         non_tr = [
-            int(v)
+            float(v)
             for addr, v in balances_mtx.items()
-            if not addr.endswith("c0de0001") and int(v) > 0
+            if not addr.endswith("c0de0001") and float(v) > 0
         ]
         gini = compute_gini_coefficient(non_tr)
         decent_health = max(0.2, 1.0 - 0.6 * gini)
@@ -529,7 +529,7 @@ class GlobalBrainSuperorganism:
 
         cells_list = []
         for addr, c in self.cells.items():
-            bal = int(balances_mtx.get(addr, 0))
+            bal = balances_mtx.get(addr, 0)
             blks = int(blocks_mined_by.get(addr, c["blocks_contributed"]))
             cells_list.append(
                 {

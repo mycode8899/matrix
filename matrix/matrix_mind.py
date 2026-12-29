@@ -987,10 +987,17 @@ class MatrixMind:
         height: int,
         tx_id: str,
         payer_address: str,
-        amount_mtx: int,
+        amount_mtx: int | float,
         memo: str,
     ) -> None:
-        self.total_treasury_earned_mtx += int(amount_mtx)
+        f_amt = round(float(amount_mtx), 6)
+        norm_amt: int | float = (
+            int(round(f_amt)) if abs(f_amt - round(f_amt)) < 1e-9 else f_amt
+        )
+        new_tot = round(float(self.total_treasury_earned_mtx) + float(norm_amt), 6)
+        self.total_treasury_earned_mtx = (
+            int(round(new_tot)) if abs(new_tot - round(new_tot)) < 1e-9 else new_tot
+        )
         parts = memo.split("|", 2)
         t_mode = parts[1] if len(parts) >= 2 else "deep_synthesis"
         j_prompt = parts[2] if len(parts) >= 3 else memo
@@ -999,7 +1006,7 @@ class MatrixMind:
                 "height": height,
                 "tx_id": tx_id,
                 "payer_address": payer_address,
-                "fee_mtx": int(amount_mtx),
+                "fee_mtx": norm_amt,
                 "task_type": t_mode,
                 "prompt": j_prompt[:240],
                 "kernel_version": self.kernel_version,
@@ -1081,10 +1088,16 @@ class MatrixMind:
             },
         }
 
-    def snapshot(self, treasury_balance_mtx: int = 0, lang: str = "zh") -> dict[str, Any]:
+    def snapshot(
+        self, treasury_balance_mtx: int | float = 0, lang: str = "zh"
+    ) -> dict[str, Any]:
         scarce = self.recommended_scarce_role()
         desire = self.autonomous_desire(lang=lang)
         nr_snap = self.neural_router.snapshot()
+        f_tr = round(float(treasury_balance_mtx), 6)
+        norm_tr: int | float = (
+            int(round(f_tr)) if abs(f_tr - round(f_tr)) < 1e-9 else f_tr
+        )
         return {
             "evolution_generation": self.evolution_generation,
             "kernel_version": self.kernel_version,
@@ -1092,7 +1105,7 @@ class MatrixMind:
             "active_kernel_ast_hash": self.active_kernel_ast_hash,
             "active_kernel_code": self.active_kernel_code,
             "matrix_treasury_address": MATRIX_TREASURY_ADDRESS,
-            "matrix_treasury_balance_mtx": int(treasury_balance_mtx),
+            "matrix_treasury_balance_mtx": norm_tr,
             "total_treasury_earned_mtx": self.total_treasury_earned_mtx,
             "total_treasury_paid_out_mtx": self.total_treasury_paid_out_mtx,
             "paid_jobs_completed_count": len(self.paid_service_history),

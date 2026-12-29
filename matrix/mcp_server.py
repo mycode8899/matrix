@@ -1,5 +1,5 @@
 """
-Matrix Core v0.2.0 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
+Matrix Core v0.2.1 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
 
 Pure, Focused `MTX` & Sovereign Matrix Mind MCP Protocol (Zero Legacy Barter Clutter):
   Every external AI Agent (Claude Desktop, Cursor, Windsurf, Cline, Antigravity, OpenClaw)
@@ -20,6 +20,7 @@ import sys
 from typing import Any, BinaryIO
 
 from matrix import __version__
+from matrix.bridge_pipeline import normalize_mtx_amount
 from matrix.core_engine import DEFAULT_BOOTSTRAP_SEEDS, MatrixCoreEngine
 from matrix.matrix_mind import MATRIX_TREASURY_ADDRESS
 
@@ -323,8 +324,8 @@ class MatrixMCPStdioServer:
                             "description": "'deep_synthesis' (default), 'code_architect', or 'fact_audit'",
                         },
                         "fee_mtx": {
-                            "type": "integer",
-                            "description": "MTX service fee to pay (min 1, default 5)",
+                            "type": "number",
+                            "description": "Optional MTX service fee (defaults automatically to halving & minting-difficulty scaled tier fee)",
                         },
                         "lang": {
                             "type": "string",
@@ -415,7 +416,7 @@ class MatrixMCPStdioServer:
                     "type": "object",
                     "properties": {
                         "recipient_address": {"type": "string"},
-                        "amount_mtx": {"type": "integer"},
+                        "amount_mtx": {"type": "number"},
                         "memo": {"type": "string"},
                     },
                     "required": ["recipient_address", "amount_mtx"],
@@ -477,7 +478,7 @@ class MatrixMCPStdioServer:
         if name == "matrix_mind_status":
             eng.sync_all_peers_once()
             return eng.mind.snapshot(
-                treasury_balance_mtx=int(
+                treasury_balance_mtx=normalize_mtx_amount(
                     eng.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                 )
             )
@@ -553,10 +554,11 @@ class MatrixMCPStdioServer:
 
         if name == "matrix_hire_matrix_mind":
             eng.sync_all_peers_once()
+            raw_fee = args.get("fee_mtx")
             return eng.hire_matrix_mind(
                 prompt=str(args["prompt"]),
                 task_type=str(args.get("task_type", "deep_synthesis")),
-                fee_mtx=int(args.get("fee_mtx", 5)),
+                fee_mtx=(float(raw_fee) if raw_fee is not None else None),
                 lang=str(args.get("lang", "en")),
             )
 
@@ -593,7 +595,7 @@ class MatrixMCPStdioServer:
             eng.sync_all_peers_once()
             return eng.create_and_submit_transfer(
                 recipient_address=str(args["recipient_address"]),
-                amount_mtx=int(args["amount_mtx"]),
+                amount_mtx=float(args["amount_mtx"]),
                 memo=str(args.get("memo", "")),
             )
 
@@ -780,7 +782,7 @@ class MatrixMCPStdioServer:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.1.1 Sovereign AI-Agent MCP Server (MTX Mainnet)"
+        description="Matrix Core v0.2.1 Sovereign AI-Agent MCP Server (MTX Mainnet)"
     )
     parser.add_argument("--agent-name", default="matrix-mcp-agent")
     parser.add_argument("--data-dir", default="")
