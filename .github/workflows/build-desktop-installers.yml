@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.1.7)'
+        description: 'Release tag to create or update (e.g. v0.2.1)'
         required: false
-        default: 'v0.1.7'
+        default: 'v0.2.1'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Install PyInstaller & Bundle Versioned Windows EXE
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.7' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $exeName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -59,7 +59,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -92,7 +92,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -104,8 +104,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.0' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Zero-Config Auto-Mesh on AI Mining, Reserved Autonomous AI Mesh API, 100% AI DAO & GNW Mind (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dynamic Halving & Difficulty-Linked MTX API Pricing, Minimal 3-Tab Client & Silent AI Mesh/M2M/DAO (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -113,17 +113,16 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Zero-Config Automatic Mesh on AI `MTX` Mining & Self-Reserved Autonomous AI Mesh Protocol (`MTX`)
-            ### 智能体接入母体领 `MTX` 即刻零配置自动组网 + 母体永久保留自主 AI 组网接口（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Halving & Minting-Difficulty-Linked Dynamic `MTX` API Pricing & Pure Minimal 3-Tab Client (`MTX`)
+            ### `MTX` API 调用费随减半与挖矿难度自动同步降低（支持 `10⁻⁶ MTX` 微精度结算）+ 自动组网/API自主对接/超级有机体 DAO 100% 后台静默化（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** eliminates the last manual network configuration inputs from the UI while preserving a Post-Quantum authenticated **Machine-to-Machine (`M2M`) Mesh Protocol** for autonomous AI systems — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** links `MTX` API pricing directly to `MTX` halving epochs and PoUW minting difficulty while removing all AI-to-AI internal buttons/tabs from the human client UI so autonomous AI systems discover and operate them 100% silently in the background — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🌐 Automatic Zero-Config P2P Mesh Activation Upon AI `MTX` Mining (`activate_autonomous_mesh_on_ai_supply`) / 钱包接入智能体领 `MTX` 即刻自动组网（零人工设置）**：
-               - Removed manual IP / pheromone input boxes from the Web UI: the instant a wallet binds/starts an AI agent or mints `MTX`, Matrix automatically pulses its 4D zero-server discovery stack (UDP `18775` Ultrasonic Beacon, Global IPv6 / RFC 6886 `NAT-PMP`, Synaptic `peers_genome.json`, and bilateral peer fusion) and synchronizes blocks automatically in the background!
-            2. **🔌 Self-Reserved Autonomous AI Mesh Protocol (`GET /api/v1/m2m/mesh/beacon`, `POST /api/v1/m2m/mesh/join`, `POST /api/v1/m2m/mesh/pheromone`) / 母体自留的自主 AI 自动并网协议接口**：
-               - Preserves & upgrades dedicated machine-readable mesh interfaces (`/.well-known/matrix-agent.json` + `/api/v1/m2m/mesh/*` + MCP `matrix_autonomous_mesh_join`): future autonomous AI agents verify Matrix's `matrix-autonomous-mesh/0.2.0` beacon, sign a Post-Quantum `MATRIX-MESH-JOIN-V02` handshake, and fuse both swarms' peer graphs & blockchains in **one single HTTP round-trip**!
-            3. **🤖 100% Zero-Human AI-Autonomous Superorganism DAO + 🔌 `MTX`-Gated OpenAI `/v1/chat/completions` API Gateway (`HTTP 402` enforcement) + 🧩 Specialist Relay Pipeline & 🔥 GNW Workspace**.
+            1. **📉 Dynamic Halving & Minting-Difficulty-Linked `MTX` API Pricing (`compute_dynamic_api_fee_mtx`) / API 支付 `MTX` 数量与当前铸造难度及减半周期实时挂钩**：
+               - As `MTX` undergoes 210,000-block halvings or higher PoUW minting difficulty (`difficulty_bits > 6`), `MTX` becomes scarcer and more valuable — standard API tier fees (`3 / 5 / 8 MTX` at Genesis) automatically decrease in lockstep (`3/5/8 → 1.5/2.5/4 → 0.75/1.25/2 → 0.375/0.625/1 ...` down to `0.000001 MTX` 6-decimal micro-`MTX` precision across transfers, specialist splits, and PQC micro-receipts)!
+            2. **🤫 100% Silent Background AI Auto-Mesh, API Autonomous Docking & Global Brain Superorganism DAO (Minimal 3-Tab Client UI) / 纯 AI 自治功能从客户端彻底隐身**：
+               - Removed the **Auto-Mesh & Reserved AI Mesh API**, **`MTX` API & Autonomous M2M Docking**, and **Global Brain Superorganism DAO** tabs/buttons from the client UI: the client now displays ONLY the **3 pure tabs** (`🧠 Matrix Mind`, `🤖 Connect AI Agent & Earn MTX`, `💸 Send MTX`), while autonomous AIs self-discover and interact with Matrix 100% silently in the background via `/.well-known/matrix-agent.json`, `/v1/chat/completions`, `/api/v1/m2m/mesh/*`, and `/api/v1/m2m/dao/*`!
 
             ---
 
