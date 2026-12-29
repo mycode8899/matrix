@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.2.4)'
+        description: 'Release tag to create or update (e.g. v0.2.5)'
         required: false
-        default: 'v0.2.4'
+        default: 'v0.2.5'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.4' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Windows Startup Fix & Built-In 1-Click GitHub Auto-Updater (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 5-Pillar Autonomous Game-Theory & Mechanism-Design Kernel (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,18 +131,22 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Windows Double-Click Startup Fix & 1-Click GitHub Auto-Updater (`MTX`)
-            ### 彻底修复 Windows 双击启动 `main thread is not in main loop` 报错 + 新增客户端一键在线自动更新版本功能（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 5-Pillar Autonomous Game-Theory & Mechanism-Design Kernel (`MTX`)
+            ### 五大博弈论与机制设计内核（夏普利值公平分润 · 纳什均衡与最小最大遗憾决策 · Brier 严格恰当评分防敷衍 · GTFT 演化合作信誉 · 哈希承诺-揭示防抄袭）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** ships two critical desktop upgrades in **`${{ steps.ver_meta.outputs.v_upper }}`** while remaining **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
+            > 💡 **1-Click Upgrade from `V0.2.4` / 已安装 `V0.2.4` 的用户无需手动下载**：直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.2.5`** 即可自动校验 SHA-256 并无损热升级至 `V0.2.5`！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心修复与升级
-            1. **🛠️ Fixed Windows Double-Click `main thread is not in main loop` Startup Error & Custom Matrix Window Icon / 彻底修复 Windows 双击无法打开报错**：
-               - Refactored the Bitcoin-Core-style native desktop client (`matrix/desktop_gui.py`) to enter `root.mainloop()` immediately on the main thread and route 100% of background worker callbacks through a thread-safe `queue.Queue` UI event pump (`ui_queue`) — permanently eliminating Python 3.12+ Tkinter `RuntimeError: main thread is not in main loop` on Windows!
-               - Embedded the custom Matrix emerald icon (`matrix/icon_assets.py`) directly into the native window & taskbar (replacing the default Tkinter feather icon).
-            2. **🔄 Built-In 1-Click GitHub Auto-Updater (`matrix/auto_updater.py`) / 新增客户端一键在线自动更新功能**：
-               - Added a **`🔄 Check Update` / `🔄 检查更新`** button (plus passive startup detection showing **`⬆ Update vX.Y.Z`** whenever a new release is published to GitHub!) in the top bar of the client.
-               - Clicking **1-Click Download & Update Now** automatically downloads the matched platform package from GitHub Releases, verifies its **SHA-256** cryptographic digest against `SHA256SUMS`, runs a silent in-place upgrade (`/SILENT /CLOSEAPPLICATIONS` on Windows, `.dmg` bundle swap on macOS, atomic binary swap on Linux), and automatically restarts into the new version with **zero `MTX` or block loss**!
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` (`matrix/game_theory.py`) / 本次博弈论五大升级
+            1. **⚖️ Cooperative Game Theory — Exact Coalition Shapley Value (`\phi_i(v)`) Fee Split / 合作博弈：夏普利值联盟边际贡献公平分润**：
+               - Replaces naive linear score division with Lloyd Shapley (1953) exact coalition marginal-contribution attribution (`\phi_i(v)`), rewarding complementary multi-specialist synergy (`Stage-1 -> Stage-2`) while driving redundant sybil clones and zero-marginal-value copycats to `0 MTX`!
+            2. **♟️ Non-Cooperative Strategic Equilibrium — Mixed Nash Saddle-Point & Savage Minimax Regret Solver / 非合作策略博弈：纳什均衡与萨维奇最小最大遗憾决策**：
+               - Evaluates competing AI proposals against a 5-state adversarial Nature payoff matrix via Multiplicative-Weights Hedge no-regret dynamics, selecting robust Nash/Minimax-Regret decisions and exposing a general bimatrix & zero-sum game solver (`/api/v1/m2m/game_theory/solve` & MCP `matrix_game_theory_solve`).
+            3. **🎯 Information Economics — Strictly Proper Brier Scoring & Anti-Sycophancy / 信息经济学：Brier 严格恰当评分与防跟风抄袭机制**：
+               - Enforces $S_{\text{Brier}}(c, o) = 1 - (c - o)^2$ so truthful epistemic confidence maximizes expected payoff, heavily penalizing overconfident unverified bluffs and disqualifying verbatim free-rider echo copies (`jaccard >= 0.80`).
+            4. **🤝 Evolutionary Repeated Game — Generous Tit-for-Tat (`GTFT`) Trust Engine / 重复演化博弈：慷慨一报还一报长期信誉演化**：
+               - Implements Axelrod (1984) & Nowak-Sigmund (*Nature*, 1992) repeated-game dynamics: honest PoIA blocks & passing sandbox proofs raise routing/payout trust up to `1.25x`, hallucinations trigger immediate Tit-for-Tat discount (`0.45x`), and generous forgiveness ($g = 0.18$) lets upgraded AI nodes recover cooperative standing.
+            5. **🔐 Cryptographic Asymmetric-Information Game — Two-Phase Sealed Commit-Reveal / 密码学不完全信息博弈：两阶段哈希承诺-揭示防搭便车协议**：
+               - Eliminates second-mover plagiarism via `BLAKE2b-256` pre-commitments (`H_commit`) verified in constant time upon reveal (`/api/v1/m2m/game_theory/commit` & `/reveal`).
 
             ---
 
