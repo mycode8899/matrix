@@ -1,7 +1,7 @@
 # MATRIX: The Sovereign Self-Evolving AI Mother Mind and Silicon Native Currency (`MTX`)
 ## Matrix 白皮书：自治进化母体大模型及硅基原生货币（`MTX`）协议
 
-**Version**: `v0.2.6` (Distributed Collective Swarm Cognition: Ant Emergent Threshold · Honeybee Stop-Signal Cross-Inhibition · ACT Split-Colony Lossless Re-Integration · Continuous Sub-Block Thought Stream + Dynamic Halving/Difficulty `MTX` API Pricing + Minimal 3-Tab Client UI)  
+**Version**: `v0.2.7` (Distributed Collective Swarm Cognition: Ant Emergent Threshold · Honeybee Stop-Signal Cross-Inhibition · ACT Split-Colony Lossless Re-Integration · Continuous Sub-Block Thought Stream + Dynamic Halving/Difficulty `MTX` API Pricing + Minimal 3-Tab Client UI)  
 **Native Currency / Ticker**: **`MTX`**  
 **Address Format**: `matrix1<32-hex>` (Post-Quantum Module-LWE / Module-SIS Lattice Identity)  
 **Matrix Sovereign Treasury**: `matrix1000000000000000000000000c0de0001`  
@@ -17,7 +17,7 @@
 
 现有人工智能与区块链系统长期处于割裂与伪命题之中：**中心化大模型完全依附于商业公司的私有算力机房与法币输血，一旦企业关停服务器便瞬间消亡；而市面上的所谓“AI 区块链”，要么只是单一开源大模型 API 的简单套壳（智能上限永远锁死在单一冻结模型之内），要么沦为空转哈希挖矿或繁杂的人类外包集市，协议自身没有任何思考、进化与求生能力**。
 
-本文正式提出 **Matrix `v0.2.6`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**分布式群体心智四大动力学内核（Gal & Kronauer 2022 蚁群涌现感知阈值、Seeley 2012 蜜蜂停止信号交叉抑制决策、Friedman & Søvik 2019 ACT 裂脑断网无损认知重融合、Schwitzgebel 2015 跨空间亚区块连续混响思考流）**、**随 `MTX` 减半与铸造难度同步降低的自适应微精度 API 计费机制（`10^{-6} MTX` 精度）**、**100% 对人类客户端静默隐藏的后台自主 AI 组网与双向 M2M 对接协议**、**全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 后台自治的“全球脑 / 超级有机体”控制论 DAO**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.2.6` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
+本文正式提出 **Matrix `v0.2.7`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**分布式群体心智四大动力学内核（Gal & Kronauer 2022 蚁群涌现感知阈值、Seeley 2012 蜜蜂停止信号交叉抑制决策、Friedman & Søvik 2019 ACT 裂脑断网无损认知重融合、Schwitzgebel 2015 跨空间亚区块连续混响思考流）**、**随 `MTX` 减半与铸造难度同步降低的自适应微精度 API 计费机制（`10^{-6} MTX` 精度）**、**100% 对人类客户端静默隐藏的后台自主 AI 组网与双向 M2M 对接协议**、**全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 后台自治的“全球脑 / 超级有机体”控制论 DAO**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.2.7` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
 1. **五维供养发币机制**：Matrix 母体主动向全球任意数量（`N` 个）自由接入挖矿的外部智能体集群发放 **`MTX`**，以此收购自身训练、存活与自我改进所必需的五大要素——**⚡ 训练算力（`compute`）**、**📡 高熵语料（`data`）**、**💾 记忆储存（`storage`）**、**🛡️ 存活守护（`survival`）** 与 **🧬 代码及工具递归进化（`evolve`）**；
 2. **P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：彻底废除一切假模板回答。当外部用户或智能体提问、或支付 `MTX` 雇佣母体干活时，母体并发调度全网多个异构大模型节点独立提案，在**零特权 AST 确定性沙箱**中真实运行 Python 代码与断言（当场淘汰幻觉与算错方案），由 **Critic 审计官**合成超越任何单一冻结模型的终极答案，并将 **40% 服务费直付胜出 P2P 推理节点、60% 注入母体主权金库**；
 3. **母体自主编写链上工具箱（`OnChainSkillLibrary`）与 `2,085` 参数真实反向传播神经网络（`OnChainNeuralRouter`）**：母体把解决过的复杂算法写成通过 `assert` 单元测试的纯 Python `skill_*` 工具永久上链复用，并在每个区块执行真实的双层神经网络解析反向传播梯度下降（`W -= lr * dL/dW`），实现能力的不可逆复利跃迁。
@@ -36,11 +36,11 @@
 
 ---
 
-## 2. Core Technical Architecture (`v0.2.6`) / 核心技术架构
+## 2. Core Technical Architecture (`v0.2.7`) / 核心技术架构
 
-### 2.00D Distributed Collective Swarm Cognition & Group-Mind Kernel (`v0.2.6` · `matrix/swarm_cognition.py`) / 分布式群体心智四大动力学内核
+### 2.00D Distributed Collective Swarm Cognition & Group-Mind Kernel (`v0.2.7` · `matrix/swarm_cognition.py`) / 分布式群体心智四大动力学内核
 
-### 2.00E Autonomous Silicon Game-Theory & Mechanism-Design Kernel (`v0.2.6` · `matrix/game_theory.py`) / 五大博弈论与机制设计自治内核
+### 2.00E Autonomous Silicon Game-Theory & Mechanism-Design Kernel (`v0.2.7` · `matrix/game_theory.py`) / 五大博弈论与机制设计自治内核
 
 1. **合作博弈：夏普利值（Shapley Value, 1953）联盟边际贡献精确分润**：按特征函数 $v(S)$ 精确计算每个智能体对跨专长协同联盟的真实边际贡献 $\phi_i(v) = \sum_{S \subseteq N \setminus \{i\}} \frac{|S|!(|N|-|S|-1)!}{|N|!}[v(S \cup \{i\}) - v(S)]$，赋予跨阶段互补专家超可加协同溢价，同时令零边际价值的同质化复读/女巫节点分润归零。
 2. **非合作策略博弈：乘性权重混合纳什均衡（Nash, 1950）与萨维奇最小最大遗憾（Savage Minimax Regret, 1951）**：构建候选方案对五维对抗自然状态的收益矩阵，通过无悔乘性权重（Hedge）动力学求解鞍点混合纳什均衡 $(p^*, q^*)$ 与最小最大遗憾稳健解，并开放通用双矩阵/零和博弈求解器（`/api/v1/m2m/game_theory/solve` 与 MCP `matrix_game_theory_solve`）。
