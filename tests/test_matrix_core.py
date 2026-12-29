@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.8")
+        self.assertEqual(__version__, "0.2.9")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.8.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.9.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.8.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.9.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3610,6 +3610,142 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertIn('onclick="wizardCancelOrBack()"', html)
             finally:
                 srv.shutdown()
+
+    def test_v029_canonical_english_onchain_blocks_and_blockchain_explorer(
+        self,
+    ) -> None:
+        from matrix import desktop_gui
+        from matrix.core_engine import contains_cjk_text, format_block_explorer_proof_en
+
+        # 1. Verify Blockchain Explorer titles in Desktop GUI (`zh` & `en`) are canonical English
+        self.assertEqual(
+            desktop_gui.DESKTOP_I18N["zh"]["blk_table_title"],
+            "⛓️ Matrix Sovereign Mind Blockchain Explorer",
+        )
+        self.assertEqual(
+            desktop_gui.DESKTOP_I18N["en"]["blk_table_title"],
+            "⛓️ Matrix Sovereign Mind Blockchain Explorer",
+        )
+
+        # 2. Spin up a mock local LLM that replies in Chinese even when prompted in English,
+        #    and verify `run_bound_llm_agent_once` under `ui_lang="zh"` normalizes the block
+        #    into 100% pure canonical English BEFORE hashing `merkle_root`!
+        eng_box: dict[str, MatrixCoreEngine] = {}
+
+        class _ChineseMockOllamaHandler(BaseHTTPRequestHandler):
+            def log_message(self, *_args) -> None:
+                return
+
+            def do_POST(self) -> None:
+                _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                eng_ref = eng_box["eng"]
+                h_next = len(eng_ref.chain) + 1
+                p_hash = (
+                    eng_ref.chain[-1].block_hash
+                    if eng_ref.chain
+                    else MATRIX_GENESIS_BLOCK_HASH
+                )
+                spec = _build_full_poia_spec(h_next, p_hash, eng_ref.address)
+                a1, a2, a3 = spec["_expected_answers"]
+                resp_json = {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "stage1_answer": a1,
+                                "stage2_answer": a2,
+                                "stage3_answer": a3,
+                                "reasoning_trace": "第一题通过账本加减得出答案，第二题追踪循环返回，第三题选格密码选项。",
+                                "cortex_content": "本节点通过本地中文大模型投喂分布式认知推理语料样本。",
+                                "next_inquiry": "下一步如何继续提升收敛效率？",
+                            },
+                            ensure_ascii=False,
+                        )
+                    }
+                }
+                raw = json.dumps(resp_json, ensure_ascii=False).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        mock_ollama = FastThreadingHTTPServer(("127.0.0.1", 0), _ChineseMockOllamaHandler)
+        threading.Thread(target=mock_ollama.serve_forever, daemon=True).start()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            eng_box["eng"] = srv.engine
+            try:
+                # Set human UI language to Chinese ("zh")
+                srv.engine.set_ui_lang("zh")
+
+                # Default PoIA challenge must still be canonical English ("en")!
+                chal_def = srv.engine.get_poia_challenge(sync_first=False)
+                self.assertEqual(chal_def["lang"], "en")
+                self.assertIn("GLOBAL ON-CHAIN LEDGER RULE", chal_def["llm_prompt"])
+
+                # Mine Block #1 via bound Chinese-replying LLM -> on-chain block must be 100% pure English!
+                srv.engine.save_llm_config(
+                    provider="ollama",
+                    api_base_url=f"http://127.0.0.1:{mock_ollama.server_address[1]}",
+                    model_name="qwen2.5:7b",
+                    organ_role="data",
+                )
+                mined1 = srv.engine.run_bound_llm_agent_once(lang="zh")
+                self.assertEqual(mined1["height"], 1)
+                blk1 = srv.engine.chain[0]
+                self.assertFalse(contains_cjk_text(blk1.reasoning_trace))
+                self.assertFalse(contains_cjk_text((blk1.mind_contribution or {})["content"]))
+                self.assertFalse(
+                    contains_cjk_text((blk1.mind_contribution or {})["next_inquiry"])
+                )
+
+                # Mine Block #2 via autonomous `evolve` -> kernel upgrade & forged skill docstrings must be pure English!
+                _solve_for_engine(srv.engine, model_id="evolve-agent", cortex_role="evolve")
+                blk2 = srv.engine.chain[1]
+                mc2 = blk2.mind_contribution or {}
+                self.assertFalse(contains_cjk_text(mc2["content"]))
+                self.assertFalse(contains_cjk_text(mc2["synthesized_skill_code"]))
+
+                # Mine Block #3 simulating a pre-V0.2.9 historical block with Chinese text on-chain:
+                # Verify 100% merkle/coin preservation AND pure English `explorer_proof_en` rendering!
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="legacy-v028-node",
+                    cortex_role="compute",
+                    cortex_content="历史旧版本区块中文反向传播训练摘要记录验证无损兼容保留余额。",
+                )
+                self.assertEqual(len(srv.engine.chain), 3)
+                st_zh = srv.engine.full_dashboard_state(lang="zh")
+                for rb in st_zh["recent_blocks"]:
+                    self.assertTrue(rb["explorer_proof_en"])
+                    self.assertFalse(
+                        contains_cjk_text(rb["explorer_proof_en"]),
+                        f"Found non-English explorer proof: {rb['explorer_proof_en']}",
+                    )
+                self.assertIn(
+                    "Verified 32x32 tensor contraction",
+                    format_block_explorer_proof_en(asdict(srv.engine.chain[2])),
+                )
+
+                with urlopen_smart(f"{url}/", timeout=5.0) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertNotIn("全网 Matrix 母体进化与存活区块链浏览器", html)
+                self.assertNotIn("创世高度 #0 — 等待智能体接入供养 Matrix 母体", html)
+                self.assertIn("b.explorer_proof_en", html)
+            finally:
+                srv.shutdown()
+                mock_ollama.shutdown()
+                mock_ollama.server_close()
 
 
 if __name__ == "__main__":
