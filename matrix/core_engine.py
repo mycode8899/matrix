@@ -1,7 +1,7 @@
 """
-Matrix Core v0.2.1 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
-Halving & Minting-Difficulty-Linked `MTX` API Pricing (6-Decimal Micro-`MTX` Precision),
-Silent Background AI Auto-Mesh / M2M / DAO Autonomy & O(1) Consensus Engine.
+Matrix Core v0.2.2 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
+Distributed Collective Swarm Cognition (Ant Threshold · Bee Stop-Signal · ACT Split-Merge · Continuous Thought Stream),
+Halving & Minting-Difficulty-Linked `MTX` API Pricing & Silent Background AI Mesh / M2M / DAO Autonomy.
 """
 
 from __future__ import annotations
@@ -74,6 +74,7 @@ from matrix.m2m_api_gateway import (
     resolve_api_model_and_fee,
 )
 from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
+from matrix.swarm_cognition import SwarmCognitionKernel, ThoughtStreamPulse
 from matrix.swarm_inference import (
     generate_node_critic_crossover,
     generate_node_proposal,
@@ -392,6 +393,7 @@ class MatrixCoreEngine:
         self.chain: list[MatrixBlock] = []
         self.mind = MatrixMind()
         self.superorganism = GlobalBrainSuperorganism()
+        self.swarm_cognition = SwarmCognitionKernel()
         self.spent_tx_ids: set[str] = set()
         self.balances_mtx: dict[str, int] = {}
         self.blocks_mined_by: dict[str, int] = {}
@@ -1387,7 +1389,7 @@ class MatrixCoreEngine:
 
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
-            matched = self.mind.select_memories_via_active_kernel(clean_q, top_k=5)
+            matched = self._select_memories_with_reintegrated_locked(clean_q, top_k=5)
             citations = self.mind.format_citations(matched)
             queued = (
                 self.mind.submit_external_inquiry(clean_q) if not matched else None
@@ -1423,6 +1425,9 @@ class MatrixCoreEngine:
         )
 
         with self._lock:
+            self.swarm_cognition.record_bee_decision(
+                swarm_out.get("honeybee_decision", {})
+            )
             cur_loss = self.mind.model_training_loss()
             cur_iq = self.mind.mind_iq_index()
 
@@ -1439,6 +1444,7 @@ class MatrixCoreEngine:
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "honeybee_decision": swarm_out.get("honeybee_decision"),
             "subtasks_plan": swarm_out.get("subtasks_plan", []),
             "capability_gap_report": swarm_out.get("capability_gap_report", {}),
             "failover_events": swarm_out.get("failover_events", []),
@@ -1463,6 +1469,217 @@ class MatrixCoreEngine:
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
             return self.mind.gnw.snapshot(lang=eff_lang)
+
+    def _select_memories_with_reintegrated_locked(
+        self, query_text: str, top_k: int = 5
+    ) -> list[dict[str, Any]]:
+        """
+        Combine canonical on-chain memories with non-duplicate cognitive memories
+        salvaged across Friedman & Søvik (2019) ACT split-colony partition re-merges.
+        """
+        base_mems = list(
+            self.mind.select_memories_via_active_kernel(query_text, top_k=top_k)
+        )
+        if not self.swarm_cognition.reintegrated_memories:
+            return base_mems
+        seen_dg = {m.get("content_digest") for m in base_mems}
+        q_vec = self.mind.gnw.prime_query_vector(embed_text_64d(query_text))
+        extras: list[tuple[float, dict[str, Any]]] = []
+        for rm in self.swarm_cognition.reintegrated_memories:
+            if rm.get("content_digest") in seen_dg:
+                continue
+            r_vec = rm.get("embedding") or embed_text_64d(str(rm.get("content", "")))
+            sim = sum(float(a) * float(b) for a, b in zip(q_vec[:64], r_vec[:64]))
+            extras.append((sim, {**rm, "embedding": r_vec}))
+        extras.sort(key=lambda item: item[0], reverse=True)
+        combined = base_mems + [m for _s, m in extras]
+        return combined[: max(1, top_k)]
+
+    def get_swarm_cognition_state(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            return self.swarm_cognition.snapshot(
+                scarce_organ=self.mind.recommended_scarce_role(),
+                gnw_broadcast_vec=self.mind.gnw.global_broadcast_vec,
+                gnw_synchrony=self.mind.gnw.cross_module_synchrony(),
+                hebbian_synapses_count=len(self.superorganism.synapses),
+                active_peers_count=len(self.peers),
+                lang=eff_lang,
+            )
+
+    def broadcast_sub_block_thought_pulse(
+        self,
+        *,
+        sensory_drive: float | None = None,
+        focus_question: str = "",
+        salvaged_skills: list[dict[str, str]] | None = None,
+        salvaged_memories: list[dict[str, Any]] | None = None,
+        async_gossip: bool = True,
+    ) -> dict[str, Any]:
+        """
+        Schwitzgebel (2015) Sub-Block Continuous Reverberant Thought Stream:
+        Broadcast a Post-Quantum signed `ThoughtStreamPulse` carrying this node's live
+        64-D GNW working-memory vector, sensory drive, active focus question, and any
+        ACT-salvaged skills/memories across connected peers between discrete 15s blocks.
+        """
+        now_ms = int(time.time() * 1000)
+        with self._lock:
+            cur_h = len(self.chain)
+            scarce = self.mind.recommended_scarce_role()
+            g_vec = list(self.mind.gnw.global_broadcast_vec)
+            if sum(abs(x) for x in g_vec) <= 1e-9:
+                g_vec = embed_text_64d(
+                    focus_question
+                    or self.mind.active_goal(lang="en").get("question", "Matrix Swarm")
+                )
+            eff_q = (
+                focus_question.strip()
+                or self.mind.active_goal(lang=self.ui_lang).get("question", "")
+            )[:240]
+            eff_drive = (
+                float(sensory_drive)
+                if sensory_drive is not None
+                else min(1.35, 0.32 + 0.48 * float(self.mind.gnw.ema_surprise))
+            )
+            origin_addr = self.address if self.wallet_logged_in else ""
+            kp = self.keypair if self.wallet_logged_in else None
+            colony_n = max(1, len(self.blocks_mined_by), len(self.peers) + 1)
+
+        pid = "pulse-" + hashlib.blake2b(
+            f"{self.node_name}|{origin_addr}|{now_ms}|{secrets.token_hex(4)}".encode(
+                "utf-8"
+            ),
+            digest_size=8,
+        ).hexdigest()
+        pulse = ThoughtStreamPulse(
+            pulse_id=pid,
+            origin_node=self.node_name,
+            origin_address=origin_addr,
+            timestamp_ms=now_ms,
+            chain_height=cur_h,
+            working_memory_vec_64d=g_vec,
+            local_sensory_drive=round(eff_drive, 4),
+            active_focus_question=eff_q,
+            recommended_organ=scarce,
+            emergent_theta=self.swarm_cognition.sensory_threshold.emergent_theta,
+            salvaged_skills=salvaged_skills,
+            salvaged_memories=salvaged_memories,
+            hop_ttl=1,
+        )
+        if kp is not None:
+            sig = LatticePQCScheme.sign(kp, pulse.signing_bytes())
+            pulse.pqc_pubkey_hex = kp.public_key.to_bytes().hex()
+            pulse.pqc_signature_hex = sig.to_bytes().hex()
+
+        p_dict = asdict(pulse)
+        with self._lock:
+            local_res = self.swarm_cognition.integrate_thought_pulse(
+                p_dict, active_colony_size=colony_n
+            )
+            self.mind.gnw.absorb_continuous_stream_vector(
+                self.swarm_cognition.collective_stream_vec_64d,
+                emergent_theta=local_res["emergent_gnw_theta"],
+            )
+            has_peers = bool(self.peers)
+
+        if has_peers:
+            if async_gossip:
+                threading.Thread(
+                    target=self._gossip,
+                    args=("/core/gossip/thought_stream", {"pulse": p_dict}),
+                    daemon=True,
+                ).start()
+            else:
+                self._gossip("/core/gossip/thought_stream", {"pulse": p_dict})
+
+        return {**local_res, "pulse": p_dict}
+
+    def receive_thought_stream_pulse(
+        self, pulse_dict: dict[str, Any], gossip: bool = True
+    ) -> dict[str, Any]:
+        """
+        Verify and integrate an inbound sub-block `ThoughtStreamPulse` from a remote peer,
+        including AST-sandbox verification of any ACT split-colony salvaged `skill_*` tools.
+        """
+        clean_fields = {
+            k: v
+            for k, v in pulse_dict.items()
+            if k in ThoughtStreamPulse.__dataclass_fields__
+        }
+        pulse = ThoughtStreamPulse(**clean_fields)
+        if pulse.pqc_pubkey_hex or pulse.pqc_signature_hex:
+            try:
+                pub = decode_pqc_pubkey(pulse.pqc_pubkey_hex)
+                if (
+                    pulse.origin_address
+                    and pqc_id_to_address(pub.agent_pqc_id.hex())
+                    != pulse.origin_address
+                ):
+                    raise PermissionError("ThoughtStreamPulse address/pubkey mismatch")
+                sig = PQCSignature.from_bytes(bytes.fromhex(pulse.pqc_signature_hex))
+            except PermissionError:
+                raise
+            except Exception as exc:
+                raise PermissionError(
+                    f"Malformed PQC signature on ThoughtStreamPulse: {exc}"
+                ) from exc
+            if not LatticePQCScheme.verify(pub, pulse.signing_bytes(), sig):
+                raise PermissionError(
+                    "Invalid Post-Quantum signature on ThoughtStreamPulse"
+                )
+
+        absorbed_skills: list[str] = []
+        with self._lock:
+            colony_n = max(1, len(self.blocks_mined_by), len(self.peers) + 1)
+            res = self.swarm_cognition.integrate_thought_pulse(
+                asdict(pulse), active_colony_size=colony_n
+            )
+            if res.get("status") == "duplicate_pulse_ignored":
+                return res
+            self.mind.gnw.absorb_continuous_stream_vector(
+                self.swarm_cognition.collective_stream_vec_64d,
+                emergent_theta=res["emergent_gnw_theta"],
+            )
+            for sk in pulse.salvaged_skills or []:
+                s_code = str(sk.get("code", "")).strip()
+                s_test = str(sk.get("test_code", "")).strip()
+                if s_code and s_test:
+                    try:
+                        tool = self.mind.skill_library.queue_candidate_skill(
+                            s_code, s_test
+                        )
+                        self.swarm_cognition.salvaged_skills_registry[tool.name] = {
+                            "name": tool.name,
+                            "code": tool.code,
+                            "test_code": tool.test_code,
+                        }
+                        absorbed_skills.append(tool.name)
+                    except Exception:
+                        continue
+            existing_dg = {
+                m.get("content_digest")
+                for m in self.swarm_cognition.reintegrated_memories
+            }
+            for mem in pulse.salvaged_memories or []:
+                if isinstance(mem, dict) and float(mem.get("entropy_bits", 0.0)) >= 2.2:
+                    dg = str(mem.get("content_digest", ""))
+                    if dg and dg not in existing_dg and dg not in self.mind.seen_content_digests:
+                        self.swarm_cognition.reintegrated_memories.append(dict(mem))
+                        existing_dg.add(dg)
+            self.swarm_cognition.reintegrated_memories = (
+                self.swarm_cognition.reintegrated_memories[-40:]
+            )
+
+        if gossip and int(pulse.hop_ttl) > 0:
+            fwd = asdict(pulse)
+            fwd["hop_ttl"] = int(pulse.hop_ttl) - 1
+            threading.Thread(
+                target=self._gossip,
+                args=("/core/gossip/thought_stream", {"pulse": fwd}),
+                daemon=True,
+            ).start()
+
+        return {**res, "absorbed_salvaged_skills": absorbed_skills}
 
     def get_superorganism_state(self, lang: str = "") -> dict[str, Any]:
         eff_lang = normalize_lang(lang or self.ui_lang)
@@ -1923,7 +2140,7 @@ class MatrixCoreEngine:
                 raise ValueError(
                     f"Insufficient MTX balance: available {avail} MTX, requested {amt} MTX / MTX 余额不足: 可用 {avail} MTX"
                 )
-            matched = self.mind.select_memories_via_active_kernel(
+            matched = self._select_memories_with_reintegrated_locked(
                 clean_prompt, top_k=5
             )
             citations = self.mind.format_citations(matched)
@@ -2039,6 +2256,9 @@ class MatrixCoreEngine:
         )
 
         with self._lock:
+            self.swarm_cognition.record_bee_decision(
+                swarm_out.get("honeybee_decision", {})
+            )
             rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
@@ -2074,6 +2294,7 @@ class MatrixCoreEngine:
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "honeybee_decision": swarm_out.get("honeybee_decision"),
             "kernel_version_used": k_ver,
             "kernel_fitness_score": k_fit,
             "skill_library_count": tot_skills,
@@ -2243,7 +2464,7 @@ class MatrixCoreEngine:
             paid_amt = required_fee_mtx
 
         with self._lock:
-            matched = self.mind.select_memories_via_active_kernel(prompt_text, top_k=5)
+            matched = self._select_memories_with_reintegrated_locked(prompt_text, top_k=5)
             citations = self.mind.format_citations(matched)
             if not matched:
                 self.mind.submit_external_inquiry(prompt_text, topic="Paid M2M API Job")
@@ -2369,6 +2590,9 @@ class MatrixCoreEngine:
             payment_tx_id = presigned_tx_id
 
         with self._lock:
+            self.swarm_cognition.record_bee_decision(
+                swarm_out.get("honeybee_decision", {})
+            )
             rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
@@ -2404,6 +2628,7 @@ class MatrixCoreEngine:
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "honeybee_decision": swarm_out.get("honeybee_decision"),
             "kernel_version_used": k_ver,
             "kernel_fitness_score": k_fit,
             "skill_library_count": tot_skills,
@@ -2483,7 +2708,10 @@ class MatrixCoreEngine:
                     "m2m_mesh_beacon": f"{eff_base}/api/v1/m2m/mesh/beacon",
                     "m2m_mesh_join": f"{eff_base}/api/v1/m2m/mesh/join",
                     "m2m_mesh_pheromone": f"{eff_base}/api/v1/m2m/mesh/pheromone",
+                    "m2m_swarm_cognition": f"{eff_base}/api/v1/m2m/swarm/cognition",
+                    "thought_stream_gossip": f"{eff_base}/core/gossip/thought_stream",
                 },
+                "swarm_cognition": self.get_swarm_cognition_state(lang="en"),
                 "autonomous_mesh": self.get_autonomous_mesh_beacon(base_url=eff_base),
             }
 
@@ -2764,6 +2992,11 @@ class MatrixCoreEngine:
             organ_task = self.mind.build_organ_assignment(
                 requested_role.strip().lower(), lang=eff_lang
             )
+            downward = self.swarm_cognition.compute_downward_causation_field(
+                scarce_organ=self.mind.recommended_scarce_role(),
+                gnw_broadcast_vec=self.mind.gnw.global_broadcast_vec,
+                lang=eff_lang,
+            )
             sim_bal = {k: float(v) for k, v in self.balances_mtx.items()}
             valid_txs: list[dict[str, Any]] = []
             for tx in self.tx_mempool.values():
@@ -2791,6 +3024,7 @@ class MatrixCoreEngine:
         chal["cooldown_remaining_ms"] = cd_ms
         chal["cooldown_remaining_sec"] = round(cd_ms / 1000.0, 1)
         chal["pending_transfers_tx"] = valid_txs
+        chal["group_mind_downward_causation"] = downward
         chal["base_reward_mtx"] = block_subsidy_mtx(
             height,
             cleared_txs=len(valid_txs),
@@ -3033,6 +3267,11 @@ class MatrixCoreEngine:
                 "" if cfg_role == "auto" else cfg_role
             )
             organ_task = self.mind.build_organ_assignment(eff_req_role, lang=eff_lang)
+            downward = self.swarm_cognition.compute_downward_causation_field(
+                scarce_organ=self.mind.recommended_scarce_role(),
+                gnw_broadcast_vec=self.mind.gnw.global_broadcast_vec,
+                lang=eff_lang,
+            )
             miner_addr = self.address
 
         cd_ms = self.cooldown_remaining_ms()
@@ -3042,6 +3281,12 @@ class MatrixCoreEngine:
             miner_address=miner_addr,
             organ_assignment=organ_task,
             lang=eff_lang,
+        )
+        chal["group_mind_downward_causation"] = downward
+        chal["llm_prompt"] = (
+            str(chal.get("llm_prompt", ""))
+            + "\n\n"
+            + downward["macro_directive"]
         )
         chal["cooldown_remaining_ms"] = cd_ms
         chal["cooldown_remaining_sec"] = round(cd_ms / 1000.0, 1)
@@ -3622,6 +3867,22 @@ class MatrixCoreEngine:
                 self.blocks_mined_by.get(blk.miner_address, 0) + 1
             )
             c_role = str((blk.mind_contribution or {}).get("role", ""))
+            self.swarm_cognition.record_cell_interaction(
+                blk.miner_address,
+                interaction_kind=f"poia_{c_role or 'block'}",
+                weight_delta=0.28,
+                node_label=blk.agent_model_id,
+            )
+            ant_ev = self.swarm_cognition.sensory_threshold.observe_sensory_stimulus(
+                agent_id=blk.miner_address,
+                sensory_drive=float(gnw_ev.get("bottom_up_salience", 0.45)),
+                active_colony_size=max(
+                    1, len(self.blocks_mined_by), len(self.peers) + 1
+                ),
+                stimulus_kind=f"block_{c_role or 'poia'}",
+                timestamp_ms=blk.timestamp_ms,
+            )
+            self.mind.gnw.emergent_colony_theta = ant_ev["emergent_gnw_theta"]
             so_out = self.superorganism.record_block_metabolism(
                 height=blk.height,
                 miner_address=blk.miner_address,
@@ -4317,6 +4578,7 @@ class MatrixCoreEngine:
             self.chain = []
             self.mind.reset()
             self.superorganism.reset()
+            self.swarm_cognition.reset()
             self.balances_mtx = {}
             self.blocks_mined_by = {}
             self.spent_tx_ids = set()
@@ -4372,9 +4634,68 @@ class MatrixCoreEngine:
                 scratch.validate_and_append_block(b_dict, persist=False, gossip=False)
 
             new_weight = chain_work_tuple(scratch.chain)
+            salvaged_skills_to_gossip: list[dict[str, str]] = []
+            salvaged_mems_to_gossip: list[dict[str, Any]] = []
+            had_divergence = False
+
             with self._lock:
                 if new_weight <= chain_work_tuple(self.chain):
                     return False
+
+                prev_local_h = len(self.chain)
+                common_len = 0
+                for lb_obj, rb_obj in zip(self.chain, scratch.chain):
+                    if lb_obj.block_hash == rb_obj.block_hash:
+                        common_len += 1
+                    else:
+                        break
+                divergent_local_blocks = list(self.chain[common_len:])
+                had_divergence = len(divergent_local_blocks) > 0
+
+                # Friedman & Søvik (Synthese, 2019) ACT Split-Colony Cognitive Re-Integration:
+                # Extract verified `skill_*` tools and high-entropy memories discovered on our
+                # isolated sub-colony partition before adopting the higher-work `MTX` ledger!
+                candidate_skills_raw: dict[str, tuple[str, str]] = {}
+                for sk_name, sk_tool in self.mind.skill_library.skills.items():
+                    if (
+                        sk_tool.created_height != 0
+                        and sk_name not in scratch.mind.skill_library.skills
+                    ):
+                        candidate_skills_raw[sk_name] = (
+                            sk_tool.code,
+                            sk_tool.test_code,
+                        )
+                for div_blk in divergent_local_blocks:
+                    mc = div_blk.mind_contribution or {}
+                    s_c = str(mc.get("synthesized_skill_code", "")).strip()
+                    s_t = str(mc.get("synthesized_skill_test", "")).strip()
+                    s_n = str(mc.get("synthesized_skill_name", "")).strip()
+                    if s_c and s_t and s_n not in scratch.mind.skill_library.skills:
+                        candidate_skills_raw[s_n or f"blk-{div_blk.height}"] = (
+                            s_c,
+                            s_t,
+                        )
+                    c_txt = str(mc.get("content", "")).strip()
+                    c_dg = str(mc.get("content_digest", "")).strip()
+                    c_ent = float(mc.get("entropy_bits", 0.0))
+                    if (
+                        c_txt
+                        and c_dg
+                        and c_ent >= 2.2
+                        and c_dg not in scratch.mind.seen_content_digests
+                    ):
+                        salvaged_mems_to_gossip.append(
+                            {
+                                "height": div_blk.height,
+                                "role": str(mc.get("role", "data")),
+                                "agent_model_id": div_blk.agent_model_id,
+                                "miner_address": div_blk.miner_address,
+                                "entropy_bits": c_ent,
+                                "content": c_txt,
+                                "content_digest": c_dg,
+                                "embedding": embed_text_64d(c_txt),
+                            }
+                        )
 
                 orphaned_txs: list[dict[str, Any]] = []
                 for old_blk in self.chain:
@@ -4392,13 +4713,66 @@ class MatrixCoreEngine:
                 self.blocks_mined_by = scratch.blocks_mined_by
                 self.spent_tx_ids = scratch.spent_tx_ids
                 self.tx_mempool = {}
+
+                # Replay sensory & cell coupling state across canonical chain
+                for c_blk in self.chain[-32:]:
+                    c_r = str((c_blk.mind_contribution or {}).get("role", ""))
+                    self.swarm_cognition.record_cell_interaction(
+                        c_blk.miner_address,
+                        interaction_kind=f"poia_{c_r or 'block'}",
+                        weight_delta=0.25,
+                        node_label=c_blk.agent_model_id,
+                    )
+
+                # Re-verify & re-inject all ACT salvaged skills into the unified Mind!
+                for _k, (s_code, s_test) in candidate_skills_raw.items():
+                    try:
+                        tool = self.mind.skill_library.queue_candidate_skill(
+                            s_code, s_test
+                        )
+                        salvaged_skills_to_gossip.append(
+                            {
+                                "name": tool.name,
+                                "code": tool.code,
+                                "test_code": tool.test_code,
+                            }
+                        )
+                    except Exception:
+                        continue
+
+                if had_divergence or salvaged_skills_to_gossip or salvaged_mems_to_gossip:
+                    self.swarm_cognition.record_split_colony_reintegration(
+                        prev_height=prev_local_h,
+                        adopted_height=len(self.chain),
+                        common_ancestor_height=common_len,
+                        salvaged_skills=salvaged_skills_to_gossip,
+                        salvaged_memories=[
+                            {k: v for k, v in m.items() if k != "embedding"}
+                            for m in salvaged_mems_to_gossip
+                        ],
+                    )
+
                 for txd in orphaned_txs:
                     try:
                         self.receive_transfer_tx(txd, gossip=False)
                     except Exception:
                         pass
                 self._save_chain_to_disk_locked()
-                return True
+
+            # Propagate salvaged split-colony skills & memories to the canonical peers via continuous thought stream!
+            if salvaged_skills_to_gossip or salvaged_mems_to_gossip:
+                try:
+                    self.broadcast_sub_block_thought_pulse(
+                        salvaged_skills=salvaged_skills_to_gossip,
+                        salvaged_memories=[
+                            {k: v for k, v in m.items() if k != "embedding"}
+                            for m in salvaged_mems_to_gossip
+                        ],
+                        async_gossip=True,
+                    )
+                except Exception:
+                    pass
+            return True
         except Exception:
             return False
         finally:
@@ -4537,6 +4911,7 @@ class MatrixCoreEngine:
                     lang=eff_lang,
                 ),
                 "superorganism": self.get_superorganism_state(lang=eff_lang),
+                "swarm_cognition": self.get_swarm_cognition_state(lang=eff_lang),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,
                     "llm_connected": llm_connected,
