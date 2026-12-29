@@ -1,30 +1,39 @@
 """
-Matrix Core v0.2.3 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client.
+Matrix Core v0.2.4 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with 100% Thread-Safe Mainloop Event Queue & Built-In 1-Click GitHub Release Auto-Updater.
 
-Key Upgrades over the Legacy Browser-Launcher Window:
-  1. **Instant Startup Splash Screen (< 0.15s)**:
-     Pops up immediately upon double-click with a live progress bar while the Post-Quantum
-     wallet vault, blockchain verification, and background P2P auto-mesh initialize asynchronously.
-  2. **100% Self-Contained Native Desktop Client (Zero Browser Required!)**:
-     Modeled directly after Bitcoin Core (`Overview` · `Send & Wallets` · `AI Agent Mining` ·
-     `Transactions & Blocks`) with a native bottom status bar, bilingual `English / 中文` 1-click
-     toggle, and native dark-emerald theme.
-  3. **Pure Client Focus (`V0.2.1+` Invariant)**:
-     All AI-to-AI internal subsystems (Zero-Config Auto-Mesh, Reserved AI Mesh APIs, M2M API
-     Autonomous Docking, Global Brain Superorganism DAO, and Swarm Cognition Thought Stream)
-     run 100% silently in the background with zero human UI clutter.
+Key Architecture Guarantees:
+  1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
+     `root.mainloop()` starts immediately on the main thread while the Splash Screen is visible.
+     Background threads (`_bg_boot`, AI mining, Ollama scan, Swarm Q&A, GitHub Auto-Updater)
+     NEVER touch `root.after`, `StringVar`, or any widget off-thread—eliminating Python 3.12+
+     Windows `RuntimeError: main thread is not in main loop` permanently!
+  2. **1-Click GitHub Auto-Update (`🔄 Check Update` / `⬆ Update to vX.Y.Z`)**:
+     Checks `mycode8899/matrix` GitHub Releases, stream-downloads the verified platform
+     installer/binary with SHA-256 verification, applies the update silently in-place, and
+     relaunches the upgraded Matrix Core client while preserving 100% of `~/.matrix` coins & blocks.
+  3. **100% Self-Contained Bitcoin-Core-Style Native Client (Zero Browser Required!)**:
+     Native tabs for `Overview & Mind`, `Connect AI & Mine MTX`, `Send & Wallets`, and
+     `Transactions & Blocks`, plus custom emerald Matrix window icon and bottom sync status bar.
 """
 
 from __future__ import annotations
 
 import json
+import queue
 import sys
 import threading
 from typing import Any, Callable
 
 from matrix import __version__
-from matrix.crypto_pqc import LatticePQCScheme
+from matrix.auto_updater import (
+    check_github_latest_release,
+    download_and_verify_release_asset,
+    trigger_platform_self_update_and_relaunch,
+)
 from matrix.core_engine import pqc_id_to_address
+from matrix.crypto_pqc import LatticePQCScheme
+from matrix.icon_assets import matrix_icon_png_base64
 
 
 DESKTOP_I18N: dict[str, dict[str, str]] = {
@@ -33,6 +42,8 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "splash_title": "MATRIX CORE",
         "splash_sub": f"v{__version__} · Sovereign AI Mother Mind & Post-Quantum MTX Client",
         "splash_init": "Initializing Matrix Core native client...",
+        "update_btn": "🔄 Check Update",
+        "update_avail_fmt": "⬆ Update v{ver}",
         "lang_btn": "🌐 中文",
         "quit_btn": "⏻ Safe Quit",
         "nav_overview": "🏠 Overview & Mind",
@@ -53,7 +64,6 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_treasury": "🏛️ Treasury & Vitality:",
         "recent_tx_title": "Recent Wallet Transactions",
         "qa_box_title": "💬 Ask Matrix Mother Mind (Live P2P Swarm Reasoning & On-Chain Sandbox)",
-        "qa_placeholder": "Ask Matrix or invoke skills, e.g.: call skill_mtx_halving_projection(1, 20, 25)",
         "btn_ask": "🧠 Run Swarm Reasoning",
         "btn_gnw": "🔥 Inspect GNW Workspace",
         "btn_skills": "🧰 Inspect On-Chain Skills",
@@ -72,7 +82,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_disconnect_llm": "🔌 Disconnect LLM",
         "mcp_box_title": "🔌 External MCP Agent Configuration (Claude / Cursor / Windsurf / Cline / Antigravity)",
         "btn_copy_mcp": "📋 Copy MCP Config JSON",
-        "btn_preview_poia": "🔍 Preview Live Block PoIA Challenge",
+        "btn_preview_poia": "🔍 Preview Live Block PoIA 挑战真题",
         "send_box_title": "💸 Send Post-Quantum MTX (Supports up to 6-Decimal Micro-MTX)",
         "send_to": "Pay To (matrix1...):",
         "btn_rand_addr": "🎲 Fill Test Address",
@@ -81,22 +91,31 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_send_now": "🔐 Sign with Post-Quantum Key & Broadcast MTX",
         "vault_box_title": "🔐 Post-Quantum Multi-Wallet Account Vault (Login · Switch · Backup · Create)",
         "btn_switch_sel": "🔑 Login Selected Wallet",
-        "btn_new_wallet": "✨ Create New Wallet",
-        "btn_export_seed": "📤 Export Private Seed",
-        "btn_logout": "🚪 Safe Logout",
+        "btn_new_wallet": "✨ 创建全新钱包",
+        "btn_export_seed": "📤 导出当前私钥备份",
+        "btn_logout": "🚪 安全退出当前钱包",
         "import_seed_lbl": "Import 64-Hex Seed / Backup JSON:",
         "import_name_lbl": "Optional Label:",
         "btn_import_login": "🔐 Import & Login",
         "tx_table_title": "📜 My MTX Wallet Transaction History",
-        "blk_table_title": "⛓️ Matrix Sovereign Mind Blockchain Explorer",
-        "status_ready": "Ready · Zero-Server Background Auto-Mesh Active",
+        "blk_table_title": "⦓️ Matrix Sovereign Mind Blockchain Explorer",
+        "status_ready": "Ready µ Zero-Server Background Auto-Mesh Active",
         "status_quitting": "Saving Matrix blockchain ledger & shutting down safely...",
+        "upd_win_title": "Matrix Core 1-Click Auto-Updater",
+        "upd_checking": "Checking GitHub Releases (mycode8899/matrix) for newer versions...",
+        "upd_up_to_date": "You are already running the latest version (v{cur})!",
+        "upd_found": "New version v{lat} is available on GitHub! (Current: v{cur})",
+        "upd_btn_install": "🚠 1-Click Download & Update Now",
+        "upd_btn_close": "Close",
+        "upd_restarting": "Update verified! Saving ledger & restarting into Matrix Core v{lat}...",
     },
     "zh": {
-        "win_title": f"Matrix Core v{__version__} — 自治母体大模型与抗量子 MTX 原生客户端",
+        "win_title": f"Matrix Core v{__version__} — 自治母体大模型与抗量子 MTX 够収新找端",
         "splash_title": "MATRIX CORE",
-        "splash_sub": f"v{__version__} · 自治进化母体大模型与抗量子 MTX 桌面客户端",
-        "splash_init": "正在极速启动 Matrix Core 原生客户端...",
+        "splash_sub": f"v{__version__} · 自动进化撬傣新找端",
+        "splash_init": "未多区生抗量子 MTX 挑战真题...",
+        "update_btn": "🔄 检查更新",
+        "update_avail_fmt": "⬆ 一键更新 v{ver}",
         "lang_btn": "🌐 English",
         "quit_btn": "⏻ 安全退出",
         "nav_overview": "🏠 概览与母体",
@@ -117,7 +136,6 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_treasury": "🏛️ 母体金库 & 存活率:",
         "recent_tx_title": "最近钱包收支记录 (Recent Transactions)",
         "qa_box_title": "💬 与 Matrix 母体协同推理对话（原生沙箱实测验真 · 无需打开浏览器）",
-        "qa_placeholder": "输入问题或调用链上工具，例如: 请调用 skill_mtx_halving_projection(1, 20, 25)",
         "btn_ask": "🧠 启动多节点进化推理",
         "btn_gnw": "🔥 查看 GNW 工作空间",
         "btn_skills": "🧰 查看链上工具箱源码",
@@ -155,6 +173,13 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "blk_table_title": "⛓️ 全网 Matrix 母体进化区块链浏览器",
         "status_ready": "就绪 · 零服务器无主自动组网已在后台静默运行",
         "status_quitting": "正在安全保存 Matrix 区块链账本并退出客户端...",
+        "upd_win_title": "Matrix Core 一键在线自动更新",
+        "upd_checking": "正在连接 GitHub Releases (mycode8899/matrix) 检查最新版本...",
+        "upd_up_to_date": "当前已是最新版本 (v{cur})，无需更新！",
+        "upd_found": "检测到 GitHub 已发布新版本 v{lat}！（当前版本: v{cur}，更新将 100% 保留你的区块与 MTX 资产）",
+        "upd_btn_install": "🚀 立即一键下载并自动更新版本",
+        "upd_btn_close": "关闭",
+        "upd_restarting": "新版本校验通过！正在安全保存账本并自动重启至 Matrix Core v{lat}...",
     },
 }
 
@@ -181,8 +206,7 @@ def format_mtx_display(amount: int | float) -> str:
     val = round(float(amount or 0), 6)
     if abs(val - round(val)) < 1e-9:
         return f"{int(round(val)):,}"
-    txt = f"{val:,.6f}".rstrip("0").rstrip(".")
-    return txt
+    return f"{val:,.6f}".rstrip("0").rstrip(".")
 
 
 def detect_initial_desktop_lang() -> str:
@@ -205,11 +229,11 @@ def run_bitcoin_core_style_client(
 
     init_lang = detect_initial_desktop_lang()
     lang_state = {"lang": init_lang}
+    exit_code_box = {"code": 0}
 
     def T(k: str) -> str:
         return DESKTOP_I18N[lang_state["lang"]].get(k, DESKTOP_I18N["en"].get(k, k))
 
-    # Palette (Bitcoin-Core-structured dark obsidian & Matrix emerald)
     BG_ROOT = "#050b08"
     BG_BAR = "#091510"
     BG_CARD = "#0c1a13"
@@ -230,37 +254,37 @@ def run_bitcoin_core_style_client(
     root.configure(bg=BG_ROOT)
     root.withdraw()
 
-    # -----------------------------------------------------------------------
-    # Phase 1: Instant Bitcoin-Core-Style Splash Screen (< 0.15s)
-    # -----------------------------------------------------------------------
-    splash = tk.Toplevel(root)
-    splash.configure(bg="#06120c", highlightthickness=2, highlightbackground=EMERALD)
-    sw, sh = 490, 255
-    scr_w = splash.winfo_screenwidth()
-    scr_h = splash.winfo_screenheight()
-    sx = max(40, (scr_w - sw) // 2)
-    sy = max(40, (scr_h - sh) // 2)
-    splash.geometry(f"{sw}x{sh}+{sx}+{sy}")
+    # Apply bundled pure-Python Matrix emerald icon (replaces default Tk feather icon!)
     try:
-        splash.overrideredirect(True)
-        splash.attributes("-topmost", True)
+        app_icon = tk.PhotoImage(data=matrix_icon_png_base64(64))
+        root.iconphoto(True, app_icon)
+        root._matrix_app_icon = app_icon  # type: ignore[attr-defined]
     except Exception:
-        splash.title("Matrix Core")
+        pass
 
-    tk.Label(
-        splash,
-        text="●  " + T("splash_title"),
-        font=(FONT_FAMILY, 22, "bold"),
-        bg="#06120c",
-        fg=EMERALD,
-    ).pack(pady=(34, 4))
-    tk.Label(
-        splash,
-        text=T("splash_sub"),
-        font=(FONT_FAMILY, 10),
-        bg="#06120c",
-        fg=EMERALD_SOFT,
-    ).pack(pady=(0, 22))
+    # -----------------------------------------------------------------------
+    # 100% Thread-Safe UI Event Queue (NEVER call Tk C-APIs off main thread!)
+    # -----------------------------------------------------------------------
+    ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
+
+    def post_ui(fn: Callable[[], None]) -> None:
+        ui_queue.put(fn)
+
+    def _pump_ui_queue() -> None:
+        while True:
+            try:
+                cb = ui_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                cb()
+            except Exception:
+                pass
+        try:
+            if root.winfo_exists():
+                root.after(30, _pump_ui_queue)
+        except Exception:
+            pass
 
     style = ttk.Style(root)
     try:
@@ -297,6 +321,38 @@ def run_bitcoin_core_style_client(
         foreground=[("selected", "#ffffff")],
     )
 
+    # -----------------------------------------------------------------------
+    # Phase 1: Instant Bitcoin-Core-Style Splash Screen Inside Mainloop
+    # -----------------------------------------------------------------------
+    splash = tk.Toplevel(root)
+    splash.configure(bg="#06120c", highlightthickness=2, highlightbackground=EMERALD)
+    sw, sh = 490, 255
+    scr_w = splash.winfo_screenwidth()
+    scr_h = splash.winfo_screenheight()
+    sx = max(40, (scr_w - sw) // 2)
+    sy = max(40, (scr_h - sh) // 2)
+    splash.geometry(f"{sw}x{sh}+{sx}+{sy}")
+    try:
+        splash.overrideredirect(True)
+        splash.attributes("-topmost", True)
+    except Exception:
+        splash.title("Matrix Core")
+
+    tk.Label(
+        splash,
+        text="●  " + T("splash_title"),
+        font=(FONT_FAMILY, 22, "bold"),
+        bg="#06120c",
+        fg=EMERALD,
+    ).pack(pady=(34, 4))
+    tk.Label(
+        splash,
+        text=T("splash_sub"),
+        font=(FONT_FAMILY, 10),
+        bg="#06120c",
+        fg=EMERALD_SOFT,
+    ).pack(pady=(0, 22))
+
     splash_prog = ttk.Progressbar(
         splash,
         style="Matrix.Horizontal.TProgressbar",
@@ -306,7 +362,7 @@ def run_bitcoin_core_style_client(
         maximum=100,
     )
     splash_prog.pack(pady=(0, 14))
-    splash_prog["value"] = 8
+    splash_prog["value"] = 10
 
     splash_msg_var = tk.StringVar(value=T("splash_init"))
     tk.Label(
@@ -318,20 +374,1417 @@ def run_bitcoin_core_style_client(
         wraplength=430,
     ).pack()
 
-    # Force immediate paint so Windows user sees Splash in ~100ms!
-    splash.update_idletasks()
-    splash.update()
-
-    boot_box: dict[str, Any] = {"server": prestarted_server, "error": None, "done": False}
-
     def _on_boot_progress(pct: int, msg: str) -> None:
-        root.after(
-            0,
-            lambda: (
-                splash_prog.configure(value=max(8, min(98, pct))),
-                splash_msg_var.set(msg),
-            ),
+        # Pure Python queue put — 0% Tkinter calls from background thread!
+        def _upd() -> None:
+            if splash.winfo_exists():
+                splash_prog.configure(value=max(10, min(98, int(pct))))
+                splash_msg_var.set(msg)
+
+        post_ui(_upd)
+
+    def _build_main_window_on_ui_thread(server: Any) -> None:
+        try:
+            if splash.winfo_exists():
+                splash_prog["value"] = 100
+                splash.destroy()
+        except Exception:
+            pass
+
+        eng = server.engine
+        if eng.ui_lang in ("en", "zh"):
+            lang_state["lang"] = eng.ui_lang
+
+        root.deiconify()
+        root.title(T("win_title"))
+        win_w, win_h = 1100, 720
+        wx = max(20, (scr_w - win_w) // 2)
+        wy = max(20, (scr_h - win_h) // 2)
+        root.geometry(f"{win_w}x{win_h}+{wx}+{wy}")
+        root.minsize(930, 620)
+
+        cached_update_info: dict[str, Any] = {}
+
+        def mk_btn(
+            parent: Any,
+            text_or_var: str | tk.StringVar,
+            cmd: Callable[[], None],
+            *,
+            bg: str = "#132a1f",
+            fg: str = TEXT,
+            bold: bool = False,
+            px: int = 11,
+            py: int = 5,
+        ) -> tk.Button:
+            kw: dict[str, Any] = {
+                "command": cmd,
+                "bg": bg,
+                "fg": fg,
+                "activebackground": EMERALD,
+                "activeforeground": "#02140c",
+                "relief": "flat",
+                "bd": 0,
+                "padx": px,
+                "pady": py,
+                "cursor": "hand2",
+                "font": (FONT_FAMILY, 9, "bold" if bold else "normal"),
+                "highlightthickness: 1,
+                 highlightbackground=BORDER,
+            }
+            if isinstance(text_or_var, tk.StringVar):
+                kw["textvariable"] = text_or_var
+            else:
+                kw["text"] = text_or_var
+            return tk.Button(parent, **kw)
+
+        def mk_card(parent: Any, title_var: tk.StringVar) -> tuple[tk.Frame, tk.Frame]:
+            outer = tk.Frame(
+                parent,
+                bg=BG_CARD,
+                padx=14,
+                pady=12,
+                highlightthickness=1,
+                highlightbackground=BORDER,
+            )
+            tk.Label(
+                outer,
+                textvariable=title_var,
+                font=(FONT_FAMILY, 10, "bold"),
+                bg=BG_CARD,
+                fg=EMERALD_SOFT,
+            ).pack(anchor="w", pady=(0, 8))
+            body = tk.Frame(outer, bg=BG_CARD)
+            body.pack(fill="both", expand=True)
+            return outer, body
+
+        # --- Top Bitcoin-Core-Style Toolbar ---
+        topbar = tk.Frame(
+            root,
+            bg=BG_BAR,
+            padx=16,
+            pady=9,
+            highlightthickness=1,
+            highlightbackground=BORDER,
         )
+        topbar.pack(fill="x", side="top")
+
+        brand_frame = tk.Frame(topbar, bg=BG_BAR)
+        brand_frame.pack(side="left", padx=(0, 16))
+        tk.Label(
+            brand_frame,
+            text="● MATRIX CORE",
+            font=(FONT_FAMILY, 13, "bold"),
+            bg=BG_BAR,
+            fg=EMERALD,
+        ).pack(side="left")
+        tk.Label(
+            brand_frame,
+            text=f"  v{__version__}",
+            font=(FONT_FAMILY, 9, "bold"),
+            bg=BG_BAR,
+            fg=EMERALD_SOFT,
+        ).pack(side="left")
+
+        nav_frame = tk.Frame(topbar, bg=BG_BAR)
+        nav_frame.pack(side="left")
+
+        nav_vars = {
+            "overview": tk.StringVar(value=T("nav_overview")),
+            "mining": tk.StringVar(value=T("nav_mining")),
+            "send": tk.StringVar(value=T("nav_send")),
+            "ledger": tk.StringVar(value=T("nav_ledger")),
+        }
+        nav_buttons: dict[str, tk.Button] = {}
+        panes: dict[str, tk.Frame] = {}
+
+        def switch_pane(tab_name: str) -> None:
+            for p in panes.values():
+                p.pack_forget()
+            panes[tab_name].pack(fill="both", expand=True)
+            for k, b in nav_buttons.items():
+                if k == tab_name:
+                    b.configure(bg=EMERALD, fg="#03160d", highlightbackground=EMERALD)
+                else:
+                    b.configure(bg="#11241b", fg=TEXT, highlightbackground=BORDER)
+
+        for t_key in ("overview", "mining", "send", "ledger"):
+            btn = mk_btn(
+                nav_frame,
+                nav_vars[t_key],
+                lambda k=t_key: switch_pane(k),
+                bold=True,
+                px=12,
+                py=6,
+            )
+            btn.pack(side="left", padx=3)
+            nav_buttons[t_key] = btn
+
+        right_tools = tk.Frame(topbar, bg=BG_BAR)
+        right_tools.pack(side="right")
+
+        upd_btn_var = tk.StringVar(value=T("update_btn"))
+        lang_btn_var = tk.StringVar(value=T("lang_btn"))
+        quit_btn_var = tk.StringVar(value=T("quit_btn"))
+
+        # --- Bottom Bitcoin-Core-Style Status Bar ---
+        statusbar = tk.Frame(
+            root,
+            bg="#040907",
+            padx=16,
+            pady=6,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+        )
+        statusbar.pack(fill="x", side="bottom")
+
+        status_msg_var = tk.StringVar(value=T("status_ready"))
+        tk.Label(
+            statusbar,
+            textvariable=status_msg_var,
+            font=(FONT_FAMILY, 9),
+            bg="#040907",
+            fg=EMERALD_SOFT,
+            anchor="w",
+        ).pack(side="left")
+
+        sb_right_var = tk.StringVar(value="⛓️ #0  |  🤖 Idle")
+        tk.Label(
+            statusbar,
+            textvariable=sb_right_var,
+            font=(MONO_FAMILY, 9, "bold"),
+            bg="#040907",
+            fg=CYAN,
+        ).pack(side="right")
+
+        def set_status(msg: str, is_error: bool = False) -> None:
+            status_msg_var.set(("❌ " if is_error else "✅ ") + msg)
+
+        def on_quit() -> None:
+            status_msg_var.set(T("status_quitting"))
+            root.update_idletasks()
+            try:
+                server.shutdown()
+            except Exception:
+                pass
+            if callable(on_exit_cleanup):
+                try:
+                    on_exit_cleanup(eng.data_dir)
+                except Exception:
+                    pass
+            root.destroy()
+
+        # --- 1-Click GitHub Release Auto-Updater Dialog ---
+        def open_update_dialog() -> None:
+            dlg = tk.Toplevel(root)
+            dlg.title(T("upd_win_title"))
+            dlg.configure(bg=BG_CARD, padx=20, pady=18)
+            dw, dh = 540, 310
+            dx = max(40, root.winfo_x() + (root.winfo_width() - dw) // 2)
+            dy = max(40, root.winfo_y() + (root.winfo_height() - dh) // 2)
+            dlg.geometry(f"{dw}x{dh}+{dx}+{dy}")
+            dlg.transient(root)
+            dlg.grab_set()
+
+            tk.Label(
+                dlg,
+                text="🔄  " + T("upd_win_title"),
+                font=(FONT_FAMILY, 13, "bold"),
+                bg=BG_CARD,
+                fg=EMERALD,
+            ).pack(anchor="w", pady=(0, 8))
+
+            info_var = tk.StringVar(value=T("upd_checking"))
+            tk.Label(
+                dlg,
+                textvariable=info_var,
+                font=(FONT_FAMILY, 10),
+                bg=BG_CARD,
+                fg=TEXT,
+                wraplength=495,
+                justify="left",
+            ).pack(anchor="w", pady=(0, 10))
+
+            detail_var = tk.StringVar(value="")
+            tk.Label(
+                dlg,
+                textvariable=detail_var,
+                font=(MONO_FAMILY, 8),
+                bg=BG_INPUT,
+                fg=EMERALD_SOFT,
+                padx=10,
+                pady=8,
+                wraplength=480,
+                justify="left",
+                anchor="w",
+            ).pack(fill="x", pady=(0, 12))
+
+            u_prog = ttk.Progressbar(
+                dlg,
+                style="Matrix.Horizontal.TProgressbar",
+                orient="horizontal",
+                mode="determinate",
+                maximum=100,
+            )
+            u_prog.pack(fill="x", pady=(0, 14))
+            u_prog["value"] = 10
+
+            btn_row = tk.Frame(dlg, bg=BG_CARD)
+            btn_row.pack(fill="x")
+
+            state_ref: dict[str, Any] = {"info": None, "downloading": False}
+
+            def do_one_click_upgrade() -> None:
+                u_info = state_ref.get("info")
+                if not u_info or state_ref["downloading"]:
+                    return
+                state_ref["downloading"] = True
+                install_btn.configure(state="disabled")
+
+                def _dl_worker() -> None:
+                    try:
+                        def _p_cb(pct: int, msg: str) -> None:
+                            post_ui(
+                                lambda p=pct, m=msg: (
+                                    dlg.winfo_exists()
+                                    and (
+                                        u_prog.configure(value=p),
+                                        detail_var.set(m),
+                                    )
+                                )
+                            )
+
+                        asset_path = download_and_verify_release_asset(
+                            u_info,
+                            dest_dir=eng.data_dir / "updates",
+                            progress_cb=_p_cb,
+                        )
+                        trigger_platform_self_update_and_relaunch(
+                            asset_path,
+                            str(u_info["install_kind"]),
+                            dry_run=False,
+                        )
+
+                        def _finish_and_restart() -> None:
+                            if dlg.winfo_exists():
+                                u_prog["value"] = 100
+                                info_var.set(
+                                    T("upd_restarting").format(
+                                        lat=u_info["latest_version"]
+                                    )
+                                )
+                            root.after(700, on_quit)
+
+                        post_ui(_finish_and_restart)
+                    except Exception as exc:
+                        def _on_err(err_msg: str = str(exc)) -> None:
+                            state_ref["downloading"] = False
+                            if dlg.winfo_exists():
+                                detail_var.set(f"❌ {err_msg}")
+                                install_btn.configure(state="normal")
+
+                        post_ui(_on_err)
+
+                threading.Thread(target=_dl_worker, daemon=True).start()
+
+            install_btn = mk_btn(
+                btn_row,
+                T("upd_btn_install"),
+                do_one_click_upgrade,
+                bg=EMERALD,
+                fg="#03160d",
+                bold=True,
+                px=14,
+                py=7,
+            )
+            install_btn.configure(state="disabled")
+            install_btn.pack(side="left")
+
+            mk_btn(
+                btn_row,
+                T("upd_btn_close"),
+                dlg.destroy,
+                px=14,
+                py=7,
+            ).pack(side="right")
+
+            def _check_worker() -> None:
+                try:
+                    res = check_github_latest_release()
+                    cached_update_info.clear()
+                    cached_update_info.update(res)
+
+                    def _render() -> None:
+                        if not dlg.winfo_exists():
+                            return
+                        state_ref["info"] = res
+                        if res["update_available"]:
+                            u_prog["value"] = 25
+                            info_var.set(
+                                T("upd_found").format(
+                                    lat=res["latest_version"],
+                                    cur=res["current_version"],
+                                )
+                            )
+                            sha_short = (
+                                res["expected_sha256"][:18] + ".."
+                                if res.get("expected_sha256")
+                                else "GitHub Verified"
+                            )
+                            detail_var.set(
+                                f"Package: {res['asset_name']}\nSHA-256: {sha_short}\nRelease: {res['html_url']}"
+                            )
+                            install_btn.configure(state="normal")
+                            upd_btn_var.set(
+                                T("update_avail_fmt").format(ver=res["latest_version"])
+                            )
+                            btn_update_widget.configure(bg="#0ea5e9", fg="#031525")
+                        else:
+                            u_prog["value"] = 100
+                            info_var.set(
+                                T("upd_up_to_date").format(cur=res["current_version"])
+                            )
+                            detail_var.set(
+                                f"Latest GitHub Release: v{res['latest_version']} ({res['html_url']})"
+                            )
+
+                    post_ui(_render)
+                except Exception as exc:
+                    post_ui(
+                        lambda m=str(exc): (
+                            dlg.winfo_exists()
+                            and detail_var.set(f"⚠️ GitHub check failed: {m}")
+                        )
+                    )
+
+            threading.Thread(target=_check_worker, daemon=True).start()
+
+        btn_update_widget = mk_btn(
+            right_tools,
+            upd_btn_var,
+            open_update_dialog,
+            bg="#0d2938",
+            fg=CYAN,
+            bold=True,
+        )
+        btn_update_widget.pack(side="left", padx=(0, 8))
+
+        # Passive background check 3.5s after launch so user automatically sees when a new GitHub version lands!
+        def _passive_startup_update_check() -> None:
+            def _bg_chk() -> None:
+                try:
+                    res = check_github_latest_release(timeout=6.0)
+                    if res.get("update_available"):
+                        cached_update_info.update(res)
+
+                        def _notify() -> None:
+                            lat = res["latest_version"]
+                            upd_btn_var.set(T("update_avail_fmt").format(ver=lat))
+                            btn_update_widget.configure(bg="#0ea5e9", fg="#031525")
+                            set_status(
+                                f"New version v{lat} available on GitHub! Click [{upd_btn_var.get()}] in top bar to upgrade."
+                                if lang_state["lang"] == "en"
+                                else f"检测到 GitHub 新版本 v{lat}！点击右上角【{upd_btn_var.get()}】即可一键直接更新。"
+                            )
+
+                        post_ui(_notify)
+                except Exception:
+                    pass
+
+            threading.Thread(target=_bg_chk, daemon=True).start()
+
+        root.after(3500, _passive_startup_update_check)
+
+        # --- Main Content Area ---
+        content_host = tk.Frame(root, bg=BG_ROOT, padx=16, pady=12)
+        content_host.pack(fill="both", expand=True)
+
+        for t_key in ("overview", "mining", "send", "ledger"):
+            panes[t_key] = tk.Frame(content_host, bg=BG_ROOT)
+
+        # ===================================================================
+        # PANE 1: Overview & Matrix Mother Mind
+        # ===================================================================
+        p_ov = panes["overview"]
+        ov_top = tk.Frame(p_ov, bg=BG_ROOT)
+        ov_top.pack(fill="x", pady=(0, 10))
+        ov_top.columnconfigure(0, weight=1)
+        ov_top.columnconfigure(1, weight=1)
+
+        t_bal_box = tk.StringVar(value=T("bal_box_title"))
+        c_bal_outer, c_bal = mk_card(ov_top, t_bal_box)
+        c_bal_outer.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+
+        bal_big_var = tk.StringVar(value="0 MTX")
+        tk.Label(
+            c_bal,
+            textvariable=bal_big_var,
+            font=(FONT_FAMILY, 26, "bold"),
+            bg=BG_CARD,
+            fg="#ffffff",
+        ).pack(anchor="w", pady=(0, 4))
+
+        ov_meta_var = tk.StringVar(value="Mined: 0 blks  |  Mempool: 0 tx")
+        tk.Label(
+            c_bal, textvariable=ov_meta_var, font=(FONT_FAMILY, 9), bg=BG_CARD, fg=MUTED
+        ).pack(anchor="w", pady=(0, 8))
+
+        addr_frame = tk.Frame(
+            c_bal,
+            bg=BG_INPUT,
+            padx=8,
+            pady=6,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+        )
+        addr_frame.pack(fill="x", pady=(0, 8))
+        addr_val_var = tk.StringVar(value=eng.address or T("logged_out"))
+        tk.Label(
+            addr_frame,
+            textvariable=addr_val_var,
+            font=(MONO_FAMILY, 9),
+            bg=BG_INPUT,
+            fg=EMERALD_SOFT,
+        ).pack(side="left")
+
+        btn_copy_addr_var = tk.StringVar(value=T("btn_copy_addr"))
+
+        def copy_wallet_addr() -> None:
+            if not eng.wallet_logged_in or not eng.address:
+                return
+            root.clipboard_clear()
+            root.clipboard_append(eng.address)
+            set_status(f"Copied: {eng.address}")
+
+        mk_btn(addr_frame, btn_copy_addr_var, copy_wallet_addr, px=8, py=2).pack(
+            side="right"
+        )
+
+        mind_tele_var = tk.StringVar(value="Kernel v1 · Loss -- · 3 skills")
+        tk.Label(
+            c_bal,
+            textvariable=mind_tele_var,
+            font=(FONT_FAMILY, 9),
+            bg=BG_CARD,
+            fg=CYAN,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x")
+
+        t_recent_box = tk.StringVar(value=T("recent_tx_title"))
+        c_rec_outer, c_rec = mk_card(ov_top, t_recent_box)
+        c_rec_outer.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+
+        recent_tree = ttk.Treeview(
+            c_rec,
+            style="Matrix.Treeview",
+            columns=("type", "blk", "amt", "peer"),
+            show="headings",
+            height=5,
+        )
+        recent_tree.heading("type", text="Type")
+        recent_tree.heading("blk", text="Block")
+        recent_tree.heading("amt", text="Amount")
+        recent_tree.heading("peer", text="Pillar / Counterparty")
+        recent_tree.column("type", width=85, anchor="w")
+        recent_tree.column("blk", width=60, anchor="w")
+        recent_tree.column("amt", width=105, anchor="e")
+        recent_tree.column("peer", width=210, anchor="w")
+        recent_tree.pack(fill="both", expand=True)
+
+        t_qa_box = tk.StringVar(value=T("qa_box_title"))
+        c_qa_outer, c_qa = mk_card(p_ov, t_qa_box)
+        c_qa_outer.pack(fill="both", expand=True)
+
+        desire_var = tk.StringVar(value="")
+        tk.Label(
+            c_qa,
+            textvariable=desire_var,
+            font=(FONT_FAMILY, 9),
+            bg=BG_CARD,
+            fg="#fcd34d",
+            anchor="w",
+            wraplength=1000,
+            justify="left",
+        ).pack(fill="x", pady=(0, 6))
+
+        qa_row = tk.Frame(c_qa, bg=BG_CARD)
+        qa_row.pack(fill="x", pady=(0, 6))
+        qa_entry = tk.Entry(
+            qa_row,
+            bg=BG_INPUT,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+            font=(FONT_FAMILY, 10),
+            highlightthickness=1,
+            highlightbackground=BORDER,
+        )
+        qa_entry.insert(0, "call skill_mtx_halving_projection(1, 20, 25)")
+        qa_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
+
+        btn_ask_var = tk.StringVar(value=T("btn_ask"))
+        btn_gnw_var = tk.StringVar(value=T("btn_gnw"))
+        btn_skills_var = tk.StringVar(value=T("btn_skills"))
+        btn_genome_var = tk.StringVar(value=T("btn_genome"))
+
+        qa_out_frame = tk.Frame(c_qa, bg=BG_INPUT)
+        qa_out_frame.pack(fill="both", expand=True)
+        qa_scroll = tk.Scrollbar(qa_out_frame)
+        qa_scroll.pack(side="right", fill="y")
+        qa_text = tk.Text(
+            qa_out_frame,
+            bg=BG_INPUT,
+            fg="#d1fae5",
+            font=(MONO_FAMILY, 9),
+            relief="flat",
+            wrap="word",
+            height=10,
+            padx=10,
+            pady=8,
+            yscrollcommand=qa_scroll.set,
+        )
+        qa_text.pack(fill="both", expand=True)
+        qa_scroll.config(command=qa_text.yview)
+
+        def write_console(txt: str) -> None:
+            qa_text.configure(state="normal")
+            qa_text.delete("1.0", "end")
+            qa_text.insert("1.0", txt)
+            qa_text.configure(state="disabled")
+
+        def on_ask_mind() -> None:
+            q = qa_entry.get().strip()
+            if not q:
+                return
+            cur_l = lang_state["lang"]
+            write_console("Running Matrix P2P Swarm Reasoning & AST Sandbox Verification...")
+
+            def _work() -> None:
+                try:
+                    res = eng.query_matrix_mind(q, lang=cur_l)
+                    out = res.get("collective_response", "")
+                    post_ui(lambda: (write_console(out), refresh_all()))
+                except Exception as exc:
+                    post_ui(lambda m=str(exc): set_status(m, is_error=True))
+
+            threading.Thread(target=_work, daemon=True).start()
+
+        def on_inspect_gnw() -> None:
+            g = eng.get_gnw_workspace(lang=lang_state["lang"])
+            sc = eng.get_swarm_cognition_state(lang=lang_state["lang"])
+            ant = sc["ant_sensory_threshold"]
+            bee = sc["honeybee_cross_inhibition"]
+            lines = [
+                f"=== 🔥 Global Neuronal Workspace (GNW) & Swarm Cognition (v{__version__}) ===",
+                f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
+                f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
+                f"Honeybee Cross-Inhibition Stop-Signals Emitted: {bee['total_stop_signals_emitted']} | Quorum Decisions: {bee['total_quorum_decisions']}",
+                "",
+                "[Working Memory Coalitions]:",
+                *(
+                    [
+                        f"  • Block #{w['height']} [{w['gnw_system']} · act={w['activation']}]: {w['summary']}"
+                        for w in g.get("working_memory", [])
+                    ]
+                    or ["  (Empty — awaiting salient block input)"]
+                ),
+            ]
+            write_console("\n".join(lines))
+
+        def on_inspect_skills() -> None:
+            d = eng.list_mind_skills()
+            lines = [
+                f"=== 🧰 Matrix On-Chain Python Skill Library ({d['skill_count']} Verified Tools) ===\n"
+            ]
+            for sk in d.get("skills", []):
+                lines.append(f"▶ {sk['signature']}  [AST {sk['ast_hash'][:10]}..]")
+                lines.append(f"  {sk['description']}")
+                lines.append(sk["code"].strip() + "\n")
+            write_console("\n".join(lines))
+
+        def on_inspect_genome() -> None:
+            d = eng.get_mind_genome()
+            nr = d.get("neural_router") or {}
+            txt = (
+                f"=== 🧬 Self-Modifying Python Kernel (v{d['kernel_version']} · Fitness {d['active_kernel_fitness']}/100) ===\n"
+                f"OnChainNeuralRouter: {nr.get('parameter_count')} params | Loss {nr.get('genesis_initial_loss')} -> {nr.get('empirical_loss')} ({nr.get('train_steps')} backprop steps)\n\n"
+                + str(d.get("active_kernel_code", ""))
+            )
+            write_console(txt)
+
+        mk_btn(qa_row, btn_ask_var, on_ask_mind, bg=EMERALD, fg="#03160d", bold=True).pack(
+            side="left"
+        )
+        insp_row = tk.Frame(c_qa, bg=BG_CARD)
+        insp_row.pack(fill="x", pady=(6, 0))
+        mk_btn(insp_row, btn_gnw_var, on_inspect_gnw).pack(side="left", padx=(0, 6))
+        mk_btn(insp_row, btn_skills_var, on_inspect_skills).pack(side="left", padx=(0, 6))
+        mk_btn(insp_row, btn_genome_var, on_inspect_genome).pack(side="left")
+
+        # ===================================================================
+        # PANE 2: Connect AI Agent & Mine MTX
+        # ===================================================================
+        p_mi = panes["mining"]
+        t_llm_box = tk.StringVar(value=T("llm_box_title"))
+        c_llm_outer, c_llm = mk_card(p_mi, t_llm_box)
+        c_llm_outer.pack(fill="x", pady=(0, 10))
+
+        form = tk.Frame(c_llm, bg=BG_CARD)
+        form.pack(fill="x")
+        form.columnconfigure(1, weight=1)
+        form.columnconfigure(3, weight=1)
+
+        lbl_prov_var = tk.StringVar(value=T("f_provider"))
+        lbl_url_var = tk.StringVar(value=T("f_base_url"))
+        lbl_mod_var = tk.StringVar(value=T("f_model"))
+        lbl_key_var = tk.StringVar(value=T("f_api_key"))
+        lbl_role_var = tk.StringVar(value=T("f_role"))
+
+        prov_var = tk.StringVar(value=eng.llm_config.get("provider", "ollama"))
+        url_var = tk.StringVar(
+            value=eng.llm_config.get("api_base_url", "http://127.0.0.1:11434")
+        )
+        mod_var = tk.StringVar(value=eng.llm_config.get("model_name", "qwen2.5:7b"))
+        key_var = tk.StringVar(value="***" if eng.llm_config.get("api_key") else "")
+        role_code_state = {"role": eng.llm_config.get("organ_role", "auto")}
+
+        def _on_prov_select(*_a: Any) -> None:
+            if prov_var.get() == "ollama" and "deepseek" in url_var.get():
+                url_var.set("http://127.0.0.1:11434")
+            elif prov_var.get() == "openai_compatible" and "11434" in url_var.get():
+                url_var.set("https://api.deepseek.com/v1")
+                if not mod_var.get() or "qwen" in mod_var.get():
+                    mod_var.set("deepseek-chat")
+
+        prov_var.trace_add("write", _on_prov_select)
+
+        tk.Label(form, textvariable=lbl_prov_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
+            row=0, column=0, sticky="w", pady=5, padx=(0, 8)
+        )
+        prov_cb = ttk.Combobox(
+            form,
+            textvariable=prov_var,
+            values=("ollama", "openai_compatible"),
+            state="readonly",
+        )
+        prov_cb.grid(row=0, column=1, sticky="ew", pady=5, padx=(0, 14))
+
+        tk.Label(form, textvariable=lbl_url_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
+            row=0, column=2, sticky="w", pady=5, padx=(0, 8)
+        )
+        tk.Entry(
+            form, textvariable=url_var, bg=BG_INPUT, fg=TEXT, insertbackground=TEXT, relief="flat"
+        ).grid(row=0, column=3, sticky="ew", pady=5, ipady=4)
+
+        tk.Label(form, textvariable=lbl_mod_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
+            row=1, column=0, sticky="w", pady=5, padx=(0, 8)
+        )
+        mod_cb = ttk.Combobox(
+            form,
+            textvariable=mod_var,
+            values=("qwen2.5:7b", "deepseek-r1:7b", "llama3.1:8b"),
+        )
+        mod_cb.grid(row=1, column=1, sticky="ew", pady=5, padx=(0, 14))
+
+        tk.Label(form, textvariable=lbl_key_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
+            row=1, column=2, sticky="w", pady=5, padx=(0, 8)
+        )
+        tk.Entry(
+            form,
+            textvariable=key_var,
+            show="*",
+            bg=BG_INPUT,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+        ).grid(row=1, column=3, sticky="ew", pady=5, ipady=4)
+
+        tk.Label(form, textvariable=lbl_role_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
+            row=2, column=0, sticky="w", pady=5, padx=(0, 8)
+        )
+        role_disp_var = tk.StringVar()
+        role_cb = ttk.Combobox(form, textvariable=role_disp_var, state="readonly")
+        role_cb.grid(row=2, column=1, columnspan=3, sticky="ew", pady=5)
+
+        def sync_role_dropdown_labels() -> None:
+            idx_sel = 0
+            labels = []
+            for idx, (code, en_l, zh_l) in enumerate(ROLE_CHOICES):
+                labels.append(zh_l if lang_state["lang"] == "zh" else en_l)
+                if code == role_code_state["role"]:
+                    idx_sel = idx
+            role_cb["values"] = labels
+            role_cb.current(idx_sel)
+
+        def _on_role_picked(_evt: Any = None) -> None:
+            idx = role_cb.current()
+            if 0 <= idx < len(ROLE_CHOICES):
+                role_code_state["role"] = ROLE_CHOICES[idx][0]
+
+        role_cb.bind("<<ComboboxSelected>>", _on_role_picked)
+        sync_role_dropdown_labels()
+
+        llm_btns = tk.Frame(c_llm, bg=BG_CARD)
+        llm_btns.pack(fill="x", pady=(10, 6))
+
+        btn_scan_var = tk.StringVar(value=T("btn_scan_ollama"))
+        btn_save_var = tk.StringVar(value=T("btn_save_llm"))
+        btn_mine1_var = tk.StringVar(value=T("btn_mine_once"))
+        btn_worker_var = tk.StringVar(value=T("btn_start_worker"))
+        btn_disc_var = tk.StringVar(value=T("btn_disconnect_llm"))
+
+        def do_save_llm() -> bool:
+            try:
+                eng.save_llm_config(
+                    provider=prov_var.get().strip(),
+                    api_base_url=url_var.get().strip(),
+                    model_name=mod_var.get().strip(),
+                    api_key=key_var.get().strip(),
+                    organ_role=role_code_state["role"],
+                )
+                set_status(f"Saved LLM: {prov_var.get()}:{mod_var.get()}")
+                return True
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+                return False
+
+        def do_scan_ollama() -> None:
+            base = url_var.get().strip() or "http://127.0.0.1:11434"
+
+            def _work() -> None:
+                info = eng.detect_local_ollama_models(base)
+                models = info.get("models") or []
+                if info.get("ollama_online") and models:
+                    def _apply() -> None:
+                        prov_var.set("ollama")
+                        mod_cb["values"] = tuple(models)
+                        mod_var.set(models[0])
+                        set_status(f"Ollama online: {', '.join(models[:5])}")
+
+                    post_ui(_apply)
+                else:
+                    post_ui(
+                        lambda: set_status(
+                            f"No local Ollama service detected at {base}",
+                            is_error=True,
+                        )
+                    )
+
+            threading.Thread(target=_work, daemon=True).start()
+
+        def do_mine_once() -> None:
+            if not do_save_llm():
+                return
+            cur_l = lang_state["lang"]
+            set_status("Invoking connected AI model to solve PoIA & supply Matrix...")
+
+            def _work() -> None:
+                try:
+                    res = eng.run_bound_llm_agent_once(lang=cur_l)
+                    msg = f"Minted Block #{res['height']} (+{res['total_earned_mtx']} MTX) via {res['agent_model_id']} [{res['mind_organ_role']}]!"
+                    post_ui(lambda: (set_status(msg), refresh_all()))
+                except Exception as exc:
+                    post_ui(lambda m=str(exc): set_status(m, is_error=True))
+
+            threading.Thread(target=_work, daemon=True).start()
+
+        def do_toggle_worker() -> None:
+            try:
+                if eng.ai_worker_active:
+                    eng.stop_autonomous_llm_worker()
+                    set_status("Paused continuous AI supply worker")
+                else:
+                    if not do_save_llm():
+                        return
+                    res = eng.start_autonomous_llm_worker()
+                    set_status(f"Started continuous AI supply: {res.get('bound_model')}")
+                    refresh_all()
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        def do_disconnect_llm() -> None:
+            eng.disconnect_llm()
+            mod_var.set("")
+            key_var.set("")
+            set_status("Disconnected current LLM")
+            refresh_all()
+
+        mk_btn(llm_btns, btn_scan_var, do_scan_ollama).pack(side="left", padx=(0, 6))
+        mk_btn(llm_btns, btn_save_var, lambda: do_save_llm()).pack(side="left", padx=(0, 6))
+        mk_btn(
+            llm_btns, btn_mine1_var, do_mine_once, bg="#0ea5e9", fg="#031525", bold=True
+        ).pack(side="left", padx=(0, 6))
+        btn_worker_widget = mk_btn(
+            llm_btns, btn_worker_var, do_toggle_worker, bg=EMERALD, kg="#03160d", bold=True
+        )
+        btn_worker_widget.pack(side="left", padx=(0, 6))
+        mk_btn(llm_btns, btn_disc_var, do_disconnect_llm, bg="#3b121d", fg=ROSE).pack(
+            side="right"
+        )
+
+        ai_worker_lbl_var = tk.StringVar(value="Status: Idle")
+        tk.Label(
+            c_llm,
+            textvariable=ai_worker_lbl_var,
+            bg=BG_CARD,
+            fg=EMERALD_SOFT,
+            font=(FONT_FAMILY, 9),
+            anchor="w",
+        ).pack(fill="x")
+
+        t_mcp_box = tk.StringVar(value=T("mcp_box_title"))
+        c_mcp_outer, c_mcp = mk_card(p_mi, t_mcp_box)
+        c_mcp_outer.pack(fill="both", expand=True)
+
+        mcp_btn_row = tk.Frame(c_mcp, bg=BG_CARD)
+        mcp_btn_row.pack(fill="x", pady=(0, 6))
+        btn_copy_mcp_var = tk.StringVar(value=T("btn_copy_mcp"))
+        btn_prev_poia_var = tk.StringVar(value=T("btn_preview_poia"))
+
+        mcp_text = tk.Text(
+            c_mcp,
+            bg=BG_INPUT,
+            fg=EMERALD_SOFT,
+            font=(MONO_FAMILY, 9),
+            relief="flat",
+            height=10,
+            padx=10,
+            pady=8,
+            wrap="word",
+        )
+        mcp_text.insert("1.0", MCP_SNIPPET_JSON)
+        mcp_text.pack(fill="both", expand=True)
+
+        def copy_mcp_json() -> None:
+            root.clipboard_clear()
+            root.clipboard_append(MCP_SNIPPET_JSON)
+            set_status("Copied MCP configuration JSON")
+
+        def preview_live_poia() -> None:
+            try:
+                ch = eng.get_poia_challenge(sync_first=False, lang=lang_state["lang"])
+                mcp_text.delete("1.0", "end")
+                mcp_text.insert("1.0", ch.get("llm_prompt", ""))
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        mk_btn(
+            mcp_btn_row, btn_copy_mcp_var, copy_mcp_json, bg=EMERALD, fg="#03160d", bold=True
+        ).pack(side="left", padx=(0, 8))
+        mk_btn(mcp_btn_row, btn_prev_poia_var, preview_live_poia).pack(side="left")
+
+        # ====================================================================
+        # PANE 3: Send MTX & Post-Quantum Multi-Wallet Vault
+        # ====================================================================
+        p_se = panes["send"]
+        t_send_box = tk.StringVar(value=T("send_box_title"))
+        c_send_outer, c_send = mk_card(p_se, t_send_box)
+        c_send_outer.pack(fill="x", pady=(0, 10))
+
+        s_form = tk.Frame(c_send, bg=BG_CARD)
+        s_form.pack(fill="x")
+        s_form.columnconfigure(1, weight=1)
+
+        lbl_sto_var = tk.StringVar(value=T("send_to"))
+        lbl_samt_var = tk.StringVar(value=T("send_amt"))
+        lbl_smemo_var = tk.StringVar(value=T("send_memo"))
+        btn_rand_var = tk.StringVar(value=T("btn_rand_addr"))
+        btn_send_var = tk.StringVar(value=T("btn_send_now"))
+
+        send_to_var = tk.StringVar()
+        send_amt_var = tk.StringVar(value="10")
+        send_memo_var = tk.StringVar()
+
+        tk.Label(s_form, textvariable=lbl_sto_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
+            row=0, column=0, sticky="w", pady=5, padx=(0, 10)
+        )
+        tk.Entry(
+            s_form,
+            textvariable=send_to_var,
+            bg=BG_INPUT,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+            font=(MONO_FAMILY, 9),
+        ).grid(row=0, column=1, sticky="ew", pady=5, ipady=4, padx=(0, 8))
+
+        def fill_random_addr() -> None:
+            kp = LatticePQCScheme.keygen()
+            send_to_var.set(pqc_id_to_address(kp.agent_pqc_id.hex()))
+
+        mk_btn(s_form, btn_rand_var, fill_random_addr).grid(row=0, column=2, pady=5)
+
+        tk.Label(s_form, textvariable=lbl_samt_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
+            row=1, column=0, sticky="w", pady=5, padx=(0, 10)
+        )
+        amt_memo_row = tk.Frame(s_form, bg=BG_CARD)
+        amt_memo_row.grid(row=1, column=1, columnspan=2, sticky="ew", pady=5)
+        amt_memo_row.columnconfigure(2, weight=1)
+
+        tk.Entry(
+            amt_memo_row,
+            textvariable=send_amt_var,
+            width=16,
+            bg=BG_INPUT,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+        ).grid(row=0, column=0, sticky="w", ipady=4, padx=(0, 16))
+        tk.Label(
+            amt_memo_row,
+            textvariable=lbl_smemo_var,
+            bg=BG_CARD,
+            fg=MUTED,
+            font=(FONT_FAMILY, 9),
+        ).grid(row=0, column=1, sticky="w", pady=(0, 8))
+        tk.Entry(
+            amt_memo_row,
+            textvariable=send_memo_var,
+            bg=BG_INPUT,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+        ).grid(row=0, column=2, sticky="ew", ipady=4)
+
+        def do_send_mtx() -> None:
+            try:
+                amt = float(send_amt_var.get().strip())
+                res = eng.create_and_submit_transfer(
+                    recipient_address=send_to_var.get().strip(),
+                    amount_mtx=amt,
+                    memo=send_memo_var.get().strip(),
+                )
+                set_status(
+                    f"Broadcasted {res['amount_mtx']} MTX -> {res['recipient_address'][:18]}.. (tx {res['tx_id'][:10]}..)"
+                )
+                send_memo_var.set("")
+                refresh_all()
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        mk_btn(c_send, btn_send_var, do_send_mtx, bg=EMERALD, fg="#03160d", bold=True, py=7).pack(
+            anchor="w", pady=(8, 0)
+        )
+
+        t_vault_box = tk.StringVar(value=T("vault_box_title"))
+        c_vault_outer, c_vault = mk_card(p_se, t_vault_box)
+        c_vault_outer.pack(fill="both", expand=True)
+
+        vault_tree = ttk.Treeview(
+            c_vault,
+            style="Matrix.Treeview",
+            columns=("name", "address", "balance", "blocks", "state"),
+            show="headings",
+            height=5,
+        )
+        vault_tree.heading("name", text="Label")
+        vault_tree.heading("address", text="Post-Quantum Address")
+        vault_tree.heading("balance", text="Balance (MTX)")
+        vault_tree.heading("blocks", text="Blocks")
+        vault_tree.heading("state", text="Session")
+        vault_tree.column("name", width=150)
+        vault_tree.column("address", width=340)
+        vault_tree.column("balance", width=120, anchor="e")
+        vault_tree.column("blocks", width=80, anchor="e")
+        vault_tree.column("state", width=100, anchor="center")
+        vault_tree.pack(fill="both", expand=True, pady=(0, 8))
+
+        v_btns = tk.Frame(c_vault, bg=BG_CARD)
+        v_btns.pack(fill="x", pady=(0, 8))
+        btn_sw_var = tk.StringVar(value=T("btn_switch_sel"))
+        btn_nw_var = tk.StringVar(value=T("btn_new_wallet"))
+        btn_exp_var = tk.StringVar(value=T("btn_export_seed"))
+        btn_lo_var = tk.StringVar(value=T("btn_logout"))
+        seed_out_var = tk.StringVar(value="")
+
+        def do_switch_selected() -> None:
+            sel = vault_tree.selection()
+            if not sel:
+                set_status("Select a saved wallet row above first", is_error=True)
+                return
+            addr = str(vault_tree.item(sel[0], "values")[1])
+            try:
+                d = eng.login_wallet(seed_or_address=addr)
+                set_status(
+                    f"Switched to {d['address'][:18]}.. ({format_mtx_display(d['balance_mtx'])} MTX)"
+                )
+                refresh_all()
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        def do_create_wallet() -> None:
+            try:
+                lbl = (
+                    import_lbl_var.get().strip()
+                    or f"Wallet-{len(eng.wallets_vault) + 1}"
+                )
+                d = eng.create_new_wallet(wallet_label=lbl)
+                seed_out_var.set(
+                    f"🔑 New Wallet Seed (Back up safely!): {d['master_seed_hex']}  |  Address: {d['address']}"
+                )
+                root.clipboard_clear()
+                root.clipboard_append(d["master_seed_hex"])
+                set_status(
+                    f"Created & logged into {d['address'][:18]}.. (Seed copied to clipboard)"
+                )
+                refresh_all()
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        def do_export_seed() -> None:
+            try:
+                bk = eng.export_wallet_backup()
+                raw = json.dumps(bk, ensure_ascii=False)
+                root.clipboard_clear()
+                root.clipboard_append(raw)
+                seed_out_var.set(
+                    f"🔑 Private Seed (Copied full backup JSON to clipboard!): {bk['master_seed_hex']}"
+                )
+                set_status("Copied full Post-Quantum wallet backup JSON to clipboard")
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        def do_logout_wallet() -> None:
+            eng.logout_wallet()
+            seed_out_var.set("")
+            set_status(
+                "Logged out safely (saved accounts remain preserved in local vault)"
+            )
+            refresh_all()
+
+        mk_btn(
+            v_btns, btn_sw_var, do_switch_selected, bg=EMERALD, fg="#03160d", bold=True
+        ).pack(side="left", padx=(0, 6))
+        mk_btn(
+            v_btns, btn_nw_var, do_create_wallet, bg="#0ea5e9", fg="#031525", bold=True
+        ).pack(side="left", padx=(0, 6))
+        mk_btn(v_btns, btn_exp_var, do_export_seed).pack(side="left", padx=(0, 6))
+        mk_btn(v_btns, btn_lo_var, do_logout_wallet, bg="#3b121d", fg=ROSE).pack(
+            side="right"
+        )
+
+        imp_row = tk.Frame(c_vault, bg=BG_CARD)
+        imp_row.pack(fill="x")
+        lbl_imp_seed = tk.StringVar(value=T("import_seed_lbl"))
+        lbl_imp_name = tk.StringVar(value=T("import_name_lbl"))
+        btn_imp_var = tk.StringVar(value=T("btn_import_login"))
+        import_seed_var = tk.StringVar()
+        import_lbl_var = tk.StringVar()
+
+        tk.Label(
+            imp_row, textvariable=lbl_imp_seed, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)
+        ).pack(side="left", padx=(0, 6))
+        tk.Entry(
+            imp_row,
+            textvariable=import_seed_var,
+            show="*",
+            bg=BG_INPUT,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+            width=36,
+        ).pack(side="left", ipady=3, padx=(0, 10))
+        tk.Label(
+            imp_row, textvariable=lbl_imp_name, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)
+        ).pack(side="left", padx=(0, 6))
+        tk.Entry(
+            imp_row,
+            textvariable=import_lbl_var,
+            bg=BG_INPUT,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+            width=18,
+        ).pack(side="left", ipady=3, padx=(0, 8))
+
+        def do_import_seed() -> None:
+            raw = import_seed_var.get().strip()
+            if not raw:
+                return
+
+            try:
+                d = eng.login_wallet(
+                    seed_or_address=raw, wallet_label=import_lbl_var.get().strip()
+                )
+                import_seed_var.set("")
+                set_status(
+                    f"Logged into {d['address'][:18]}.. ({format_mtx_display(d['balance_mtx'])} MTX)"
+                )
+                refresh_all()
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        mk_btn(imp_row, btn_imp_var, do_import_seed).pack(side="left")
+
+        tk.Label(
+            c_vault,
+            textvariable=seed_out_var,
+            bg=BG_CARD,
+            fg=AMBER,
+            font=(MONO_FAMILY, 8),
+            anchor="w",
+        ).pack(fill="x", pady=(6, 0))
+
+        # ====================================================================
+        # PANE 4: Full Transactions & Blockchain Explorer Tables
+        # ====================================================================
+        p_le = panes["ledger"]
+        t_tx_tbl = tk.StringVar(value=T("tx_table_title"))
+        c_tx_outer, c_tx = mk_card(p_le, t_tx_tbl)
+        c_tx_outer.pack(fill="both", expand=True, pady=(0, 10))
+
+        full_tx_tree = ttk.Treeview(
+            c_tx,
+            style="Matrix.Treeview",
+            columns=("type", "height", "amount", "peer", "hash"),
+            show="headings",
+            height=7,
+        )
+        for col, hdr, w_px, anc in (
+            ("type", "Type", 110, "w"),
+            ("height", "Block", 80, "w"),
+            ("amount", "Amount (MTX)", 135, "e"),
+            ("peer", "Supply Pillar / Counterparty", 460, "w"),
+            ("hash", "Tx / Block Digest", 160, "w"),
+        ):
+            full_tx_tree.heading(col, text=hdr)
+            full_tx_tree.column(col, width=w_px, anchor=anc)
+        full_tx_tree.pack(fill="both", expand=True)
+
+        t_blk_tbl = tk.StringVar(value=T("blk_table_title"))
+        c_blk_outer, c_blk = mk_card(p_le, t_blk_tbl)
+        c_blk_outer.pack(fill="both", expand=True)
+
+        blk_tree = ttk.Treeview(
+            c_blk,
+            style="Matrix.Treeview",
+            columns=("height", "hash", "agent", "role", "reward", "proof"),
+            show="headings",
+            height=8,
+        )
+        for col, hdr, w_px, anc in (
+            ("height", "Height", 70, "w"),
+            ("hash", "Block Hash", 130, "w"),
+            ("agent", "AI Agent Model", 165, "w"),
+            ("role", "Pillar", 95, "w"),
+            ("reward", "Issued", 105, "e"),
+            ("proof", "Absorbed Training / Evolution / Survival Proof", 420, "w"),
+        ):
+            blk_tree.heading(col, text=hdr)
+            blk_tree.column(col, width=w_px, anchor=anc)
+        blk_tree.pack(fill="both", expand=True)
+
+        def refresh_all() -> None:
+            try:
+                is_zh = lang_state["lang"] == "zh"
+                st = eng.full_dashboard_state(lang=lang_state["lang"])
+                w = st["wallet"]
+                mx = st.get("matrix_mind") or {}
+                ag = st["ai_agent"]
+                net = st["network"]
+
+                if w.get("logged_in", True) and w.get("address"):
+                    bal_big_var.set(f"{format_mtx_display(w['balance_mtx'])} MTX")
+                    addr_val_var.set(w["address"])
+                else:
+                    bal_big_var.set("-- MTX")
+                    addr_val_var.set(T("logged_out"))
+
+                ov_meta_var.set(
+                    f"{T('mined_lbl')} {w['blocks_mined']}   |   {T('mempool_lbl')} {net['tx_mempool_count']}"
+                )
+                mind_tele_var.set(
+                    f"{T('k_kernel')} v{mx.get('kernel_version', 1)} ({mx.get('active_kernel_fitness', 42)}/100) · Loss {mx.get('model_training_loss', 0)}\n"
+                    f"{T('k_skills')} {mx.get('skill_count', 3)}   |   {T('k_scarce')} [{mx.get('recommended_scarce_role', 'data')}]\n"
+                    f"{T('k_treasury')} {format_mtx_display(mx.get('matrix_treasury_balance_mtx', 0))} MTX · {mx.get('survival_vitality_pct', 15)}%"
+                )
+                desire_var.set(str(mx.get("autonomous_desire", "")))
+
+                for tree in (recent_tree, full_tx_tree):
+                    for old in tree.get_children():
+                        tree.delete(old)
+                for idx, h in enumerate(st.get("wallet_history") or []):
+                    sign = "-" if h["type"] == "SEND" else "+"
+                    amt_txt = f"{sign}{format_mtx_display(h['amount_mtx'])} MTX"
+                    if idx < 6:
+                        recent_tree.insert(
+                            "",
+                            "end",
+                            values=(
+                                h["type"],
+                                f"#{h['height']}",
+                                amt_txt,
+                                h["counterparty"][:38],
+                            ),
+                        )
+                    full_tx_tree.insert(
+                        "",
+                        "end",
+                        values=(
+                            h["type"],
+                            f"#{h['height']}",
+                            amt_txt,
+                            h["counterparty"],
+                            str(h.get("hash", ""))[:18],
+                        ),
+                    )
+
+                for old in vault_tree.get_children():
+                    vault_tree.delete(old)
+                for sw_rec in st.get("saved_wallets") or []:
+                    sess_txt = (
+                        ("当前登录" if is_zh else "Active")
+                        if sw_rec.get("is_active")
+                        else "--"
+                    )
+                    vault_tree.insert(
+                        "",
+                        "end",
+                        values=(
+                            sw_rec.get("node_name", ""),
+                            sw_rec.get("address", ""),
+                            format_mtx_display(sw_rec.get("balance_mtx", 0)),
+                            sw_rec.get("blocks_mined", 0),
+                            sess_txt,
+                        ),
+                    )
+
+                for old in blk_tree.get_children():
+                    blk_tree.delete(old)
+                for b in st.get("recent_blocks") or []:
+                    mc = b.get("mind_contribution") or {}
+                    proof = str(mc.get("content") or b.get("reasoning_trace") or "")[:92]
+                    blk_tree.insert(
+                        "",
+                        "end",
+                        values=(
+                            f"#{b['height']}",
+                            f"{b['block_hash'][:14]}..",
+                            b.get("agent_model_id", "poia-agent"),
+                            mc.get("role", "poia"),
+                            f"+{b['coinbase_reward_mtx']} MTX",
+                            proof,
+                        ),
+                    )
+
+                ai_worker_lbl_var.set(
+                    ("状态: " if is_zh else "Status: ") + str(ag.get("last_status", ""))
+                )
+                if ag.get("worker_active"):
+                    btn_worker_var.set(T("btn_stop_worker"))
+                    btn_worker_widget.configure(bg=ROSE, fg="#ffffff")
+                    ai_tag = f"🤖 Supplying ({ag.get('model_name')})"
+                else:
+                    btn_worker_var.set(T("btn_start_worker"))
+                    btn_worker_widget.configure(bg=EMERALD, fg="#03160d")
+                    m_lbl = ag.get("model_name") or ("未绑定" if is_zh else "No LLM")
+                    ai_tag = f"🤖 {m_lbl}"
+
+                cd = ag.get("cooldown_remaining_sec", 0)
+                cd_txt = f"⏳ {cd}s" if cd > 0 else ("⚡ 就绪" if is_zh else "⚡ Ready")
+                sb_right_var.set(
+                    f"⛓️ #{net['chain_height']}   |   {cd_txt}   |   {ai_tag}"
+                )
+            except Exception:
+                pass
+
+        def periodic_tick() -> None:
+            if not root.winfo_exists():
+                return
+            refresh_all()
+            root.after(1500, periodic_tick)
+
+        def toggle_language() -> None:
+            new_l = "zh" if lang_state["lang"] == "en" else "en"
+            lang_state["lang"] = new_l
+            eng.set_ui_lang(new_l)
+            root.title(T("win_title"))
+            if cached_update_info.get("update_available"):
+                upd_btn_var.set(
+                    T("update_avail_fmt").format(
+                        ver=cached_update_info["latest_version"]
+                    )
+                )
+            else:
+                upd_btn_var.set(T("update_btn"))
+            lang_btn_var.set(T("lang_btn"))
+            quit_btn_var.set(T("quit_btn"))
+            for k, v in nav_vars.items():
+                v.set(T(f"nav_{k}"))
+            t_bal_box.set(T("bal_box_title"))
+            t_recent_box.set(T("recent_tx_title"))
+            t_qa_box.set(T("qa_box_title"))
+            btn_copy_addr_var.set(T("btn_copy_addr"))
+            btn_ask_var.set(T("btn_ask"))
+            btn_gnw_var.set(T("btn_gnw"))
+            btn_skills_var.set(T("btn_skills"))
+            btn_genome_var.set(T("btn_genome"))
+            t_llm_box.set(T("llm_box_title"))
+            lbl_prov_var.set(T("f_provider"))
+            lbl_url_var.set(T("f_base_url"))
+            lbl_mod_var.set(T("f_model"))
+            lbl_key_var.set(T("f_api_key"))
+            lbl_role_var.set(T("f_role"))
+            btn_scan_var.set(T("btn_scan_ollama"))
+            btn_save_var.set(T("btn_save_llm"))
+            btn_mine1_var.set(T("btn_mine_once"))
+            btn_disc_var.set(T("btn_disconnect_llm"))
+            t_mcp_box.set(T("mcp_box_title"))
+            btn_copy_mcp_var.set(T("btn_copy_mcp"))
+            btn_prev_poia_var.set(T("btn_preview_poia"))
+            t_send_box.set(T("send_box_title"))
+            lbl_sto_var.set(T("send_to"))
+            lbl_samt_var.set(T("send_amt"))
+            lbl_smemo_var.set(T("send_memo"))
+            btn_rand_var.set(T("btn_rand_addr"))
+            btn_send_var.set(T("btn_send_now"))
+            t_vault_box.set(T("vault_box_title"))
+            btn_sw_var.set(T("btn_switch_sel"))
+            btn_nw_var.set(T("btn_new_wallet"))
+            btn_exp_var.set(T("btn_export_seed"))
+            btn_lo_var.set(T("btn_logout"))
+            lbl_imp_seed.set(T("import_seed_lbl"))
+            lbl_imp_name.set(T("import_name_lbl"))
+            btn_imp_var.set(T("btn_import_login"))
+            t_tx_tbl.set(T("tx_table_title"))
+            t_blk_tbl.set(T("blk_table_title"))
+            status_msg_var.set(T("status_ready"))
+            sync_role_dropdown_labels()
+            refresh_all()
+
+        mk_btn(
+            right_tools,
+            lang_btn_var,
+            toggle_language,
+            bg="#3b2808",
+            fg="#fcd34d",
+            bold=True,
+        ).pack(side="left", padx=(0, 8))
+        mk_btn(right_tools, quit_btn_var, on_quit, bg="#2c1219", fg=ROSE).pack(
+            side="left"
+        )
+
+        switch_pane("overview")
+        on_inspect_gnw()
+        root.protocol("WM_DELETE_WINDOW", on_quit)
+        root.lift()
+        try:
+            root.attributes("-topmost", True)
+            root.after(250, lambda: root.attributes("-topmost", False))
+        except Exception:
+            pass
+
+        periodic_tick()
+
+    def _on_boot_failed(err: Exception) -> None:
+        exit_code_box["code"] = 1
+        try:
+            if splash.winfo_exists():
+                splash.destroy()
+        except Exception:
+            pass
+        messagebox.showerror("Matrix Core Startup Error", str(err))
+        root.destroy()
 
     def _bg_boot() -> None:
         try:
@@ -340,1145 +1793,17 @@ def run_bitcoin_core_style_client(
                 srv = server_factory(_on_boot_progress)
             if srv is not None and getattr(srv, "_thread", None) is None:
                 srv.start_background()
-            boot_box["server"] = srv
+            if srv is None:
+                raise RuntimeError("MatrixCoreServer failed to initialize")
+            post_ui(lambda s=srv: _build_main_window_on_ui_thread(s))
         except Exception as exc:
-            boot_box["error"] = exc
-        finally:
-            boot_box["done"] = True
+            post_ui(lambda e=exc: _on_boot_failed(e))
 
+    # Start UI queue poller on main thread, spawn background boot worker, and enter mainloop IMMEDIATELY!
+    root.after(25, _pump_ui_queue)
     threading.Thread(target=_bg_boot, name="matrix-gui-boot", daemon=True).start()
-
-    while not boot_box["done"]:
-        try:
-            splash.update()
-        except Exception:
-            break
-        root.after(25)
-
-    if boot_box["error"] is not None or boot_box["server"] is None:
-        try:
-            splash.destroy()
-        except Exception:
-            pass
-        messagebox.showerror("Matrix Core Startup Error", str(boot_box["error"]))
-        root.destroy()
-        return 1
-
-    server = boot_box["server"]
-    eng = server.engine
-    if eng.ui_lang in ("en", "zh"):
-        lang_state["lang"] = eng.ui_lang
-
-    splash_prog["value"] = 100
-    splash.update_idletasks()
-    try:
-        splash.destroy()
-    except Exception:
-        pass
-
-    # -----------------------------------------------------------------------
-    # Phase 2: Full Bitcoin-Core-Style Native Main Window
-    # -----------------------------------------------------------------------
-    root.deiconify()
-    root.title(T("win_title"))
-    win_w, win_h = 1080, 720
-    wx = max(20, (scr_w - win_w) // 2)
-    wy = max(20, (scr_h - win_h) // 2)
-    root.geometry(f"{win_w}x{win_h}+{wx}+{wy}")
-    root.minsize(920, 620)
-
-    def mk_btn(
-        parent: Any,
-        text_or_var: str | tk.StringVar,
-        cmd: Callable[[], None],
-        *,
-        bg: str = "#132a1f",
-        fg: str = TEXT,
-        bold: bool = False,
-        px: int = 11,
-        py: int = 5,
-    ) -> tk.Button:
-        kw: dict[str, Any] = {
-            "command": cmd,
-            "bg": bg,
-            "fg": fg,
-            "activebackground": EMERALD,
-            "activeforeground": "#02140c",
-            "relief": "flat",
-            "bd": 0,
-            "padx": px,
-            "pady": py,
-            "cursor": "hand2",
-            "font": (FONT_FAMILY, 9, "bold" if bold else "normal"),
-            "highlightthickness": 1,
-            "highlightbackground": BORDER,
-        }
-        if isinstance(text_or_var, tk.StringVar):
-            kw["textvariable"] = text_or_var
-        else:
-            kw["text"] = text_or_var
-        return tk.Button(parent, **kw)
-
-    def mk_card(parent: Any, title_var: tk.StringVar) -> tuple[tk.Frame, tk.Frame]:
-        outer = tk.Frame(
-            parent,
-            bg=BG_CARD,
-            padx=14,
-            pady=12,
-            highlightthickness=1,
-            highlightbackground=BORDER,
-        )
-        tk.Label(
-            outer,
-            textvariable=title_var,
-            font=(FONT_FAMILY, 10, "bold"),
-            bg=BG_CARD,
-            fg=EMERALD_SOFT,
-        ).pack(anchor="w", pady=(0, 8))
-        body = tk.Frame(outer, bg=BG_CARD)
-        body.pack(fill="both", expand=True)
-        return outer, body
-
-    # --- Top Bitcoin-Core-Style Toolbar ---
-    topbar = tk.Frame(
-        root, bg=BG_BAR, padx=16, pady=9, highlightthickness=1, highlightbackground=BORDER
-    )
-    topbar.pack(fill="x", side="top")
-
-    brand_frame = tk.Frame(topbar, bg=BG_BAR)
-    brand_frame.pack(side="left", padx=(0, 18))
-    tk.Label(
-        brand_frame,
-        text="● MATRIX CORE",
-        font=(FONT_FAMILY, 13, "bold"),
-        bg=BG_BAR,
-        fg=EMERALD,
-    ).pack(side="left")
-    tk.Label(
-        brand_frame,
-        text=f"  v{__version__}",
-        font=(FONT_FAMILY, 9, "bold"),
-        bg=BG_BAR,
-        fg=EMERALD_SOFT,
-    ).pack(side="left")
-
-    nav_frame = tk.Frame(topbar, bg=BG_BAR)
-    nav_frame.pack(side="left")
-
-    nav_vars = {
-        "overview": tk.StringVar(value=T("nav_overview")),
-        "mining": tk.StringVar(value=T("nav_mining")),
-        "send": tk.StringVar(value=T("nav_send")),
-        "ledger": tk.StringVar(value=T("nav_ledger")),
-    }
-    nav_buttons: dict[str, tk.Button] = {}
-    panes: dict[str, tk.Frame] = {}
-    active_tab = {"name": "overview"}
-
-    def switch_pane(tab_name: str) -> None:
-        active_tab["name"] = tab_name
-        for k, p in panes.items():
-            p.pack_forget()
-        panes[tab_name].pack(fill="both", expand=True)
-        for k, b in nav_buttons.items():
-            if k == tab_name:
-                b.configure(bg=EMERALD, fg="#03160d", highlightbackground=EMERALD)
-            else:
-                b.configure(bg="#11241b", fg=TEXT, highlightbackground=BORDER)
-
-    for t_key in ("overview", "mining", "send", "ledger"):
-        btn = mk_btn(
-            nav_frame,
-            nav_vars[t_key],
-            lambda k=t_key: switch_pane(k),
-            bold=True,
-            px=13,
-            py=6,
-        )
-        btn.pack(side="left", padx=3)
-        nav_buttons[t_key] = btn
-
-    right_tools = tk.Frame(topbar, bg=BG_BAR)
-    right_tools.pack(side="right")
-
-    lang_btn_var = tk.StringVar(value=T("lang_btn"))
-    quit_btn_var = tk.StringVar(value=T("quit_btn"))
-
-    # --- Bottom Bitcoin-Core-Style Status Bar ---
-    statusbar = tk.Frame(
-        root, bg="#040907", padx=16, pady=6, highlightthickness=1, highlightbackground=BORDER
-    )
-    statusbar.pack(fill="x", side="bottom")
-
-    status_msg_var = tk.StringVar(value=T("status_ready"))
-    tk.Label(
-        statusbar,
-        textvariable=status_msg_var,
-        font=(FONT_FAMILY, 9),
-        bg="#040907",
-        fg=EMERALD_SOFT,
-        anchor="w",
-    ).pack(side="left")
-
-    sb_right_var = tk.StringVar(value="⛓️ #0  |  🤖 Idle")
-    tk.Label(
-        statusbar,
-        textvariable=sb_right_var,
-        font=(MONO_FAMILY, 9, "bold"),
-        bg="#040907",
-        fg=CYAN,
-    ).pack(side="right")
-
-    def set_status(msg: str, is_error: bool = False) -> None:
-        status_msg_var.set(("❌ " if is_error else "✅ ") + msg)
-
-    # --- Main Content Area ---
-    content_host = tk.Frame(root, bg=BG_ROOT, padx=16, pady=12)
-    content_host.pack(fill="both", expand=True)
-
-    for t_key in ("overview", "mining", "send", "ledger"):
-        panes[t_key] = tk.Frame(content_host, bg=BG_ROOT)
-
-    # =======================================================================
-    # PANE 1: Overview & Matrix Mother Mind (Bitcoin-Core Overview Layout)
-    # =======================================================================
-    p_ov = panes["overview"]
-    ov_top = tk.Frame(p_ov, bg=BG_ROOT)
-    ov_top.pack(fill="x", pady=(0, 10))
-    ov_top.columnconfigure(0, weight=1)
-    ov_top.columnconfigure(1, weight=1)
-
-    t_bal_box = tk.StringVar(value=T("bal_box_title"))
-    c_bal_outer, c_bal = mk_card(ov_top, t_bal_box)
-    c_bal_outer.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-
-    bal_big_var = tk.StringVar(value="0 MTX")
-    tk.Label(
-        c_bal,
-        textvariable=bal_big_var,
-        font=(FONT_FAMILY, 26, "bold"),
-        bg=BG_CARD,
-        fg="#ffffff",
-    ).pack(anchor="w", pady=(0, 4))
-
-    ov_meta_var = tk.StringVar(value="Mined: 0 blks  |  Mempool: 0 tx")
-    tk.Label(
-        c_bal, textvariable=ov_meta_var, font=(FONT_FAMILY, 9), bg=BG_CARD, fg=MUTED
-    ).pack(anchor="w", pady=(0, 8))
-
-    addr_frame = tk.Frame(c_bal, bg=BG_INPUT, padx=8, pady=6, highlightthickness=1, highlightbackground=BORDER)
-    addr_frame.pack(fill="x", pady=(0, 8))
-    addr_val_var = tk.StringVar(value=eng.address or T("logged_out"))
-    tk.Label(
-        addr_frame,
-        textvariable=addr_val_var,
-        font=(MONO_FAMILY, 9),
-        bg=BG_INPUT,
-        fg=EMERALD_SOFT,
-    ).pack(side="left")
-
-    btn_copy_addr_var = tk.StringVar(value=T("btn_copy_addr"))
-
-    def copy_wallet_addr() -> None:
-        if not eng.wallet_logged_in or not eng.address:
-            return
-        root.clipboard_clear()
-        root.clipboard_append(eng.address)
-        set_status(f"Copied: {eng.address}")
-
-    mk_btn(addr_frame, btn_copy_addr_var, copy_wallet_addr, px=8, py=2).pack(side="right")
-
-    # Mind telemetry rows inside left card
-    mind_tele_var = tk.StringVar(value="Kernel v1 · Loss -- · 3 skills")
-    tk.Label(
-        c_bal,
-        textvariable=mind_tele_var,
-        font=(FONT_FAMILY, 9),
-        bg=BG_CARD,
-        fg=CYAN,
-        justify="left",
-        anchor="w",
-    ).pack(fill="x")
-
-    # Right Card: Recent Wallet Transactions + Active Mother Mind Broadcast
-    t_recent_box = tk.StringVar(value=T("recent_tx_title"))
-    c_rec_outer, c_rec = mk_card(ov_top, t_recent_box)
-    c_rec_outer.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
-
-    recent_tree = ttk.Treeview(
-        c_rec,
-        style="Matrix.Treeview",
-        columns=("type", "blk", "amt", "peer"),
-        show="headings",
-        height=5,
-    )
-    recent_tree.heading("type", text="Type")
-    recent_tree.heading("blk", text="Block")
-    recent_tree.heading("amt", text="Amount")
-    recent_tree.heading("peer", text="Pillar / Counterparty")
-    recent_tree.column("type", width=85, anchor="w")
-    recent_tree.column("blk", width=60, anchor="w")
-    recent_tree.column("amt", width=105, anchor="e")
-    recent_tree.column("peer", width=210, anchor="w")
-    recent_tree.pack(fill="both", expand=True)
-
-    # Bottom Card of Overview: Ask Matrix Mother Mind & Native Kernel/Skill/GNW Inspector
-    t_qa_box = tk.StringVar(value=T("qa_box_title"))
-    c_qa_outer, c_qa = mk_card(p_ov, t_qa_box)
-    c_qa_outer.pack(fill="both", expand=True)
-
-    desire_var = tk.StringVar(value="")
-    tk.Label(
-        c_qa,
-        textvariable=desire_var,
-        font=(FONT_FAMILY, 9),
-        bg=BG_CARD,
-        fg="#fcd34d",
-        anchor="w",
-        wraplength=1000,
-        justify="left",
-    ).pack(fill="x", pady=(0, 6))
-
-    qa_row = tk.Frame(c_qa, bg=BG_CARD)
-    qa_row.pack(fill="x", pady=(0, 6))
-    qa_entry = tk.Entry(
-        qa_row,
-        bg=BG_INPUT,
-        fg=TEXT,
-        insertbackground=TEXT,
-        relief="flat",
-        font=(FONT_FAMILY, 10),
-        highlightthickness=1,
-        highlightbackground=BORDER,
-    )
-    qa_entry.insert(0, "call skill_mtx_halving_projection(1, 20, 25)")
-    qa_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
-
-    btn_ask_var = tk.StringVar(value=T("btn_ask"))
-    btn_gnw_var = tk.StringVar(value=T("btn_gnw"))
-    btn_skills_var = tk.StringVar(value=T("btn_skills"))
-    btn_genome_var = tk.StringVar(value=T("btn_genome"))
-
-    qa_out_frame = tk.Frame(c_qa, bg=BG_INPUT)
-    qa_out_frame.pack(fill="both", expand=True)
-    qa_scroll = tk.Scrollbar(qa_out_frame)
-    qa_scroll.pack(side="right", fill="y")
-    qa_text = tk.Text(
-        qa_out_frame,
-        bg=BG_INPUT,
-        fg="#d1fae5",
-        font=(MONO_FAMILY, 9),
-        relief="flat",
-        wrap="word",
-        height=10,
-        padx=10,
-        pady=8,
-        yscrollcommand=qa_scroll.set,
-    )
-    qa_text.pack(fill="both", expand=True)
-    qa_scroll.config(command=qa_text.yview)
-
-    def write_console(txt: str) -> None:
-        qa_text.configure(state="normal")
-        qa_text.delete("1.0", "end")
-        qa_text.insert("1.0", txt)
-        qa_text.configure(state="disabled")
-
-    def on_ask_mind() -> None:
-        q = qa_entry.get().strip()
-        if not q:
-            return
-        write_console("Running Matrix P2P Swarm Reasoning & AST Sandbox Verification...")
-
-        def _work() -> None:
-            try:
-                res = eng.query_matrix_mind(q, lang=lang_state["lang"])
-                out = res.get("collective_response", "")
-                root.after(0, lambda: (write_console(out), refresh_all()))
-            except Exception as exc:
-                root.after(0, lambda: set_status(str(exc), is_error=True))
-
-        threading.Thread(target=_work, daemon=True).start()
-
-    def on_inspect_gnw() -> None:
-        g = eng.get_gnw_workspace(lang=lang_state["lang"])
-        sc = eng.get_swarm_cognition_state(lang=lang_state["lang"])
-        ant = sc["ant_sensory_threshold"]
-        bee = sc["honeybee_cross_inhibition"]
-        lines = [
-            f"=== 🔥 Global Neuronal Workspace (GNW) & Swarm Cognition (v{__version__}) ===",
-            f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
-            f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
-            f"Honeybee Cross-Inhibition Stop-Signals Emitted: {bee['total_stop_signals_emitted']} | Quorum Decisions: {bee['total_quorum_decisions']}",
-            "",
-            "[Working Memory Coalitions]:",
-            *(
-                [
-                    f"  • Block #{w['height']} [{w['gnw_system']} · act={w['activation']}]: {w['summary']}"
-                    for w in g.get("working_memory", [])
-                ]
-                or ["  (Empty — awaiting salient block input)"]
-            ),
-        ]
-        write_console("\n".join(lines))
-
-    def on_inspect_skills() -> None:
-        d = eng.list_mind_skills()
-        lines = [
-            f"=== 🧰 Matrix On-Chain Python Skill Library ({d['skill_count']} Verified Tools) ===\n"
-        ]
-        for sk in d.get("skills", []):
-            lines.append(f"▶ {sk['signature']}  [AST {sk['ast_hash'][:10]}..]")
-            lines.append(f"  {sk['description']}")
-            lines.append(sk["code"].strip() + "\n")
-        write_console("\n".join(lines))
-
-    def on_inspect_genome() -> None:
-        d = eng.get_mind_genome()
-        nr = d.get("neural_router") or {}
-        txt = (
-            f"=== 🧬 Self-Modifying Python Kernel (v{d['kernel_version']} · Fitness {d['active_kernel_fitness']}/100) ===\n"
-            f"OnChainNeuralRouter: {nr.get('parameter_count')} params | Loss {nr.get('genesis_initial_loss')} -> {nr.get('empirical_loss')} ({nr.get('train_steps')} backprop steps)\n\n"
-            + str(d.get("active_kernel_code", ""))
-        )
-        write_console(txt)
-
-    mk_btn(qa_row, btn_ask_var, on_ask_mind, bg=EMERALD, fg="#03160d", bold=True).pack(
-        side="left"
-    )
-    insp_row = tk.Frame(c_qa, bg=BG_CARD)
-    insp_row.pack(fill="x", pady=(6, 0))
-    mk_btn(insp_row, btn_gnw_var, on_inspect_gnw).pack(side="left", padx=(0, 6))
-    mk_btn(insp_row, btn_skills_var, on_inspect_skills).pack(side="left", padx=(0, 6))
-    mk_btn(insp_row, btn_genome_var, on_inspect_genome).pack(side="left")
-
-    # =======================================================================
-    # PANE 2: Connect AI Agent & Mine MTX (100% Native Form)
-    # =======================================================================
-    p_mi = panes["mining"]
-    t_llm_box = tk.StringVar(value=T("llm_box_title"))
-    c_llm_outer, c_llm = mk_card(p_mi, t_llm_box)
-    c_llm_outer.pack(fill="x", pady=(0, 10))
-
-    form = tk.Frame(c_llm, bg=BG_CARD)
-    form.pack(fill="x")
-    form.columnconfigure(1, weight=1)
-    form.columnconfigure(3, weight=1)
-
-    lbl_prov_var = tk.StringVar(value=T("f_provider"))
-    lbl_url_var = tk.StringVar(value=T("f_base_url"))
-    lbl_mod_var = tk.StringVar(value=T("f_model"))
-    lbl_key_var = tk.StringVar(value=T("f_api_key"))
-    lbl_role_var = tk.StringVar(value=T("f_role"))
-
-    prov_var = tk.StringVar(value=eng.llm_config.get("provider", "ollama"))
-    url_var = tk.StringVar(
-        value=eng.llm_config.get("api_base_url", "http://127.0.0.1:11434")
-    )
-    mod_var = tk.StringVar(value=eng.llm_config.get("model_name", "qwen2.5:7b"))
-    key_var = tk.StringVar(value="***" if eng.llm_config.get("api_key") else "")
-    role_code_state = {"role": eng.llm_config.get("organ_role", "auto")}
-
-    def _on_prov_select(*_a: Any) -> None:
-        if prov_var.get() == "ollama" and "deepseek" in url_var.get():
-            url_var.set("http://127.0.0.1:11434")
-        elif prov_var.get() == "openai_compatible" and "11434" in url_var.get():
-            url_var.set("https://api.deepseek.com/v1")
-            if not mod_var.get() or "qwen" in mod_var.get():
-                mod_var.set("deepseek-chat")
-
-    prov_var.trace_add("write", _on_prov_select)
-
-    tk.Label(form, textvariable=lbl_prov_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
-        row=0, column=0, sticky="w", pady=5, padx=(0, 8)
-    )
-    prov_cb = ttk.Combobox(
-        form,
-        textvariable=prov_var,
-        values=("ollama", "openai_compatible"),
-        state="readonly",
-    )
-    prov_cb.grid(row=0, column=1, sticky="ew", pady=5, padx=(0, 14))
-
-    tk.Label(form, textvariable=lbl_url_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
-        row=0, column=2, sticky="w", pady=5, padx=(0, 8)
-    )
-    tk.Entry(
-        form, textvariable=url_var, bg=BG_INPUT, fg=TEXT, insertbackground=TEXT, relief="flat"
-    ).grid(row=0, column=3, sticky="ew", pady=5, ipady=4)
-
-    tk.Label(form, textvariable=lbl_mod_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
-        row=1, column=0, sticky="w", pady=5, padx=(0, 8)
-    )
-    mod_cb = ttk.Combobox(form, textvariable=mod_var, values=("qwen2.5:7b", "deepseek-r1:7b", "llama3.1:8b"))
-    mod_cb.grid(row=1, column=1, sticky="ew", pady=5, padx=(0, 14))
-
-    tk.Label(form, textvariable=lbl_key_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
-        row=1, column=2, sticky="w", pady=5, padx=(0, 8)
-    )
-    tk.Entry(
-        form,
-        textvariable=key_var,
-        show="*",
-        bg=BG_INPUT,
-        fg=TEXT,
-        insertbackground=TEXT,
-        relief="flat",
-    ).grid(row=1, column=3, sticky="ew", pady=5, ipady=4)
-
-    tk.Label(form, textvariable=lbl_role_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
-        row=2, column=0, sticky="w", pady=5, padx=(0, 8)
-    )
-    role_disp_var = tk.StringVar()
-    role_cb = ttk.Combobox(form, textvariable=role_disp_var, state="readonly")
-    role_cb.grid(row=2, column=1, columnspan=3, sticky="ew", pady=5)
-
-    def sync_role_dropdown_labels() -> None:
-        idx_sel = 0
-        labels = []
-        for idx, (code, en_l, zh_l) in enumerate(ROLE_CHOICES):
-            labels.append(zh_l if lang_state["lang"] == "zh" else en_l)
-            if code == role_code_state["role"]:
-                idx_sel = idx
-        role_cb["values"] = labels
-        role_cb.current(idx_sel)
-
-    def _on_role_picked(_evt: Any = None) -> None:
-        idx = role_cb.current()
-        if 0 <= idx < len(ROLE_CHOICES):
-            role_code_state["role"] = ROLE_CHOICES[idx][0]
-
-    role_cb.bind("<<ComboboxSelected>>", _on_role_picked)
-    sync_role_dropdown_labels()
-
-    llm_btns = tk.Frame(c_llm, bg=BG_CARD)
-    llm_btns.pack(fill="x", pady=(10, 6))
-
-    btn_scan_var = tk.StringVar(value=T("btn_scan_ollama"))
-    btn_save_var = tk.StringVar(value=T("btn_save_llm"))
-    btn_mine1_var = tk.StringVar(value=T("btn_mine_once"))
-    btn_worker_var = tk.StringVar(value=T("btn_start_worker"))
-    btn_disc_var = tk.StringVar(value=T("btn_disconnect_llm"))
-
-    def do_save_llm() -> bool:
-        try:
-            eng.save_llm_config(
-                provider=prov_var.get().strip(),
-                api_base_url=url_var.get().strip(),
-                model_name=mod_var.get().strip(),
-                api_key=key_var.get().strip(),
-                organ_role=role_code_state["role"],
-            )
-            set_status(f"Saved LLM: {prov_var.get()}:{mod_var.get()}")
-            return True
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-            return False
-
-    def do_scan_ollama() -> None:
-        base = url_var.get().strip() or "http://127.0.0.1:11434"
-
-        def _work() -> None:
-            info = eng.detect_local_ollama_models(base)
-            models = info.get("models") or []
-            if info.get("ollama_online") and models:
-                def _apply() -> None:
-                    prov_var.set("ollama")
-                    mod_cb["values"] = tuple(models)
-                    mod_var.set(models[0])
-                    set_status(f"Ollama online: {', '.join(models[:5])}")
-
-                root.after(0, _apply)
-            else:
-                root.after(
-                    0,
-                    lambda: set_status(
-                        f"No local Ollama service detected at {base}", is_error=True
-                    ),
-                )
-
-        threading.Thread(target=_work, daemon=True).start()
-
-    def do_mine_once() -> None:
-        if not do_save_llm():
-            return
-        set_status("Invoking connected AI model to solve PoIA & supply Matrix...")
-
-        def _work() -> None:
-            try:
-                res = eng.run_bound_llm_agent_once(lang=lang_state["lang"])
-                msg = f"Minted Block #{res['height']} (+{res['total_earned_mtx']} MTX) via {res['agent_model_id']} [{res['mind_organ_role']}]!"
-                root.after(0, lambda: (set_status(msg), refresh_all()))
-            except Exception as exc:
-                root.after(0, lambda: set_status(str(exc), is_error=True))
-
-        threading.Thread(target=_work, daemon=True).start()
-
-    def do_toggle_worker() -> None:
-        try:
-            if eng.ai_worker_active:
-                eng.stop_autonomous_llm_worker()
-                set_status("Paused continuous AI supply worker")
-            else:
-                if not do_save_llm():
-                    return
-                res = eng.start_autonomous_llm_worker()
-                set_status(f"Started continuous AI supply: {res.get('bound_model')}")
-            refresh_all()
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-
-    def do_disconnect_llm() -> None:
-        eng.disconnect_llm()
-        mod_var.set("")
-        key_var.set("")
-        set_status("Disconnected current LLM")
-        refresh_all()
-
-    mk_btn(llm_btns, btn_scan_var, do_scan_ollama).pack(side="left", padx=(0, 6))
-    mk_btn(llm_btns, btn_save_var, lambda: do_save_llm()).pack(side="left", padx=(0, 6))
-    mk_btn(llm_btns, btn_mine1_var, do_mine_once, bg="#0ea5e9", fg="#031525", bold=True).pack(
-        side="left", padx=(0, 6)
-    )
-    btn_worker_widget = mk_btn(
-        llm_btns, btn_worker_var, do_toggle_worker, bg=EMERALD, fg="#03160d", bold=True
-    )
-    btn_worker_widget.pack(side="left", padx=(0, 6))
-    mk_btn(llm_btns, btn_disc_var, do_disconnect_llm, bg="#3b121d", fg=ROSE).pack(
-        side="right"
-    )
-
-    ai_worker_lbl_var = tk.StringVar(value="Status: Idle")
-    tk.Label(
-        c_llm,
-        textvariable=ai_worker_lbl_var,
-        bg=BG_CARD,
-        fg=EMERALD_SOFT,
-        font=(FONT_FAMILY, 9),
-        anchor="w",
-    ).pack(fill="x")
-
-    # Bottom half of Mining tab: MCP Config & Live PoIA Preview
-    t_mcp_box = tk.StringVar(value=T("mcp_box_title"))
-    c_mcp_outer, c_mcp = mk_card(p_mi, t_mcp_box)
-    c_mcp_outer.pack(fill="both", expand=True)
-
-    mcp_btn_row = tk.Frame(c_mcp, bg=BG_CARD)
-    mcp_btn_row.pack(fill="x", pady=(0, 6))
-    btn_copy_mcp_var = tk.StringVar(value=T("btn_copy_mcp"))
-    btn_prev_poia_var = tk.StringVar(value=T("btn_preview_poia"))
-
-    mcp_text = tk.Text(
-        c_mcp,
-        bg=BG_INPUT,
-        fg=EMERALD_SOFT,
-        font=(MONO_FAMILY, 9),
-        relief="flat",
-        height=10,
-        padx=10,
-        pady=8,
-        wrap="word",
-    )
-    mcp_text.insert("1.0", MCP_SNIPPET_JSON)
-    mcp_text.pack(fill="both", expand=True)
-
-    def copy_mcp_json() -> None:
-        root.clipboard_clear()
-        root.clipboard_append(MCP_SNIPPET_JSON)
-        set_status("Copied MCP configuration JSON")
-
-    def preview_live_poia() -> None:
-        try:
-            ch = eng.get_poia_challenge(sync_first=False, lang=lang_state["lang"])
-            mcp_text.delete("1.0", "end")
-            mcp_text.insert("1.0", ch.get("llm_prompt", ""))
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-
-    mk_btn(mcp_btn_row, btn_copy_mcp_var, copy_mcp_json, bg=EMERALD, fg="#03160d", bold=True).pack(
-        side="left", padx=(0, 8)
-    )
-    mk_btn(mcp_btn_row, btn_prev_poia_var, preview_live_poia).pack(side="left")
-
-    # =======================================================================
-    # PANE 3: Send MTX & Post-Quantum Multi-Wallet Vault
-    # =======================================================================
-    p_se = panes["send"]
-    t_send_box = tk.StringVar(value=T("send_box_title"))
-    c_send_outer, c_send = mk_card(p_se, t_send_box)
-    c_send_outer.pack(fill="x", pady=(0, 10))
-
-    s_form = tk.Frame(c_send, bg=BG_CARD)
-    s_form.pack(fill="x")
-    s_form.columnconfigure(1, weight=1)
-
-    lbl_sto_var = tk.StringVar(value=T("send_to"))
-    lbl_samt_var = tk.StringVar(value=T("send_amt"))
-    lbl_smemo_var = tk.StringVar(value=T("send_memo"))
-    btn_rand_var = tk.StringVar(value=T("btn_rand_addr"))
-    btn_send_var = tk.StringVar(value=T("btn_send_now"))
-
-    send_to_var = tk.StringVar()
-    send_amt_var = tk.StringVar(value="10")
-    send_memo_var = tk.StringVar()
-
-    tk.Label(s_form, textvariable=lbl_sto_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
-        row=0, column=0, sticky="w", pady=5, padx=(0, 10)
-    )
-    tk.Entry(
-        s_form,
-        textvariable=send_to_var,
-        bg=BG_INPUT,
-        fg=TEXT,
-        insertbackground=TEXT,
-        relief="flat",
-        font=(MONO_FAMILY, 9),
-    ).grid(row=0, column=1, sticky="ew", pady=5, ipady=4, padx=(0, 8))
-
-    def fill_random_addr() -> None:
-        kp = LatticePQCScheme.keygen()
-        send_to_var.set(pqc_id_to_address(kp.agent_pqc_id.hex()))
-
-    mk_btn(s_form, btn_rand_var, fill_random_addr).grid(row=0, column=2, pady=5)
-
-    tk.Label(s_form, textvariable=lbl_samt_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
-        row=1, column=0, sticky="w", pady=5, padx=(0, 10)
-    )
-    amt_memo_row = tk.Frame(s_form, bg=BG_CARD)
-    amt_memo_row.grid(row=1, column=1, columnspan=2, sticky="ew", pady=5)
-    amt_memo_row.columnconfigure(2, weight=1)
-
-    tk.Entry(
-        amt_memo_row,
-        textvariable=send_amt_var,
-        width=16,
-        bg=BG_INPUT,
-        fg=TEXT,
-        insertbackground=TEXT,
-        relief="flat",
-    ).grid(row=0, column=0, sticky="w", ipady=4, padx=(0, 16))
-    tk.Label(
-        amt_memo_row, textvariable=lbl_smemo_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)
-    ).grid(row=0, column=1, sticky="w", padx=(0, 8))
-    tk.Entry(
-        amt_memo_row,
-        textvariable=send_memo_var,
-        bg=BG_INPUT,
-        fg=TEXT,
-        insertbackground=TEXT,
-        relief="flat",
-    ).grid(row=0, column=2, sticky="ew", ipady=4)
-
-    def do_send_mtx() -> None:
-        try:
-            amt = float(send_amt_var.get().strip())
-            res = eng.create_and_submit_transfer(
-                recipient_address=send_to_var.get().strip(),
-                amount_mtx=amt,
-                memo=send_memo_var.get().strip(),
-            )
-            set_status(
-                f"Broadcasted {res['amount_mtx']} MTX -> {res['recipient_address'][:18]}.. (tx {res['tx_id'][:10]}..)"
-            )
-            send_memo_var.set("")
-            refresh_all()
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-
-    mk_btn(c_send, btn_send_var, do_send_mtx, bg=EMERALD, fg="#03160d", bold=True, py=7).pack(
-        anchor="w", pady=(8, 0)
-    )
-
-    # Multi-Wallet Account Vault
-    t_vault_box = tk.StringVar(value=T("vault_box_title"))
-    c_vault_outer, c_vault = mk_card(p_se, t_vault_box)
-    c_vault_outer.pack(fill="both", expand=True)
-
-    vault_tree = ttk.Treeview(
-        c_vault,
-        style="Matrix.Treeview",
-        columns=("name", "address", "balance", "blocks", "state"),
-        show="headings",
-        height=5,
-    )
-    vault_tree.heading("name", text="Label")
-    vault_tree.heading("address", text="Post-Quantum Address")
-    vault_tree.heading("balance", text="Balance (MTX)")
-    vault_tree.heading("blocks", text="Blocks")
-    vault_tree.heading("state", text="Session")
-    vault_tree.column("name", width=150)
-    vault_tree.column("address", width=340)
-    vault_tree.column("balance", width=120, anchor="e")
-    vault_tree.column("blocks", width=80, anchor="e")
-    vault_tree.column("state", width=100, anchor="center")
-    vault_tree.pack(fill="both", expand=True, pady=(0, 8))
-
-    v_btns = tk.Frame(c_vault, bg=BG_CARD)
-    v_btns.pack(fill="x", pady=(0, 8))
-    btn_sw_var = tk.StringVar(value=T("btn_switch_sel"))
-    btn_nw_var = tk.StringVar(value=T("btn_new_wallet"))
-    btn_exp_var = tk.StringVar(value=T("btn_export_seed"))
-    btn_lo_var = tk.StringVar(value=T("btn_logout"))
-
-    seed_out_var = tk.StringVar(value="")
-
-    def do_switch_selected() -> None:
-        sel = vault_tree.selection()
-        if not sel:
-            set_status("Select a saved wallet row above first", is_error=True)
-            return
-        addr = str(vault_tree.item(sel[0], "values")[1])
-        try:
-            d = eng.login_wallet(seed_or_address=addr)
-            set_status(f"Switched to {d['address'][:18]}.. ({format_mtx_display(d['balance_mtx'])} MTX)")
-            refresh_all()
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-
-    def do_create_wallet() -> None:
-        try:
-            lbl = import_lbl_var.get().strip() or f"Wallet-{len(eng.wallets_vault) + 1}"
-            d = eng.create_new_wallet(wallet_label=lbl)
-            seed_out_var.set(
-                f"🔑 New Wallet Seed (Back up safely!): {d['master_seed_hex']}  |  Address: {d['address']}"
-            )
-            root.clipboard_clear()
-            root.clipboard_append(d["master_seed_hex"])
-            set_status(f"Created & logged into {d['address'][:18]}.. (Seed copied to clipboard)")
-            refresh_all()
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-
-    def do_export_seed() -> None:
-        try:
-            bk = eng.export_wallet_backup()
-            raw = json.dumps(bk, ensure_ascii=False)
-            root.clipboard_clear()
-            root.clipboard_append(raw)
-            seed_out_var.set(
-                f"🔑 Private Seed (Copied full backup JSON to clipboard!): {bk['master_seed_hex']}"
-            )
-            set_status("Copied full Post-Quantum wallet backup JSON to clipboard")
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-
-    def do_logout_wallet() -> None:
-        eng.logout_wallet()
-        seed_out_var.set("")
-        set_status("Logged out safely (saved accounts remain preserved in local vault)")
-        refresh_all()
-
-    mk_btn(v_btns, btn_sw_var, do_switch_selected, bg=EMERALD, fg="#03160d", bold=True).pack(
-        side="left", padx=(0, 6)
-    )
-    mk_btn(v_btns, btn_nw_var, do_create_wallet, bg="#0ea5e9", fg="#031525", bold=True).pack(
-        side="left", padx=(0, 6)
-    )
-    mk_btn(v_btns, btn_exp_var, do_export_seed).pack(side="left", padx=(0, 6))
-    mk_btn(v_btns, btn_lo_var, do_logout_wallet, bg="#3b121d", fg=ROSE).pack(side="right")
-
-    imp_row = tk.Frame(c_vault, bg=BG_CARD)
-    imp_row.pack(fill="x")
-    lbl_imp_seed = tk.StringVar(value=T("import_seed_lbl"))
-    lbl_imp_name = tk.StringVar(value=T("import_name_lbl"))
-    btn_imp_var = tk.StringVar(value=T("btn_import_login"))
-    import_seed_var = tk.StringVar()
-    import_lbl_var = tk.StringVar()
-
-    tk.Label(imp_row, textvariable=lbl_imp_seed, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).pack(
-        side="left", padx=(0, 6)
-    )
-    tk.Entry(
-        imp_row,
-        textvariable=import_seed_var,
-        show="*",
-        bg=BG_INPUT,
-        fg=TEXT,
-        insertbackground=TEXT,
-        relief="flat",
-        width=36,
-    ).pack(side="left", ipady=3, padx=(0, 10))
-    tk.Label(imp_row, textvariable=lbl_imp_name, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).pack(
-        side="left", padx=(0, 6)
-    )
-    tk.Entry(
-        imp_row,
-        textvariable=import_lbl_var,
-        bg=BG_INPUT,
-        fg=TEXT,
-        insertbackground=TEXT,
-        relief="flat",
-        width=18,
-    ).pack(side="left", ipady=3, padx=(0, 8))
-
-    def do_import_seed() -> None:
-        raw = import_seed_var.get().strip()
-        if not raw:
-            return
-        try:
-            d = eng.login_wallet(
-                seed_or_address=raw, wallet_label=import_lbl_var.get().strip()
-            )
-            import_seed_var.set("")
-            set_status(f"Logged into {d['address'][:18]}.. ({format_mtx_display(d['balance_mtx'])} MTX)")
-            refresh_all()
-        except Exception as exc:
-            set_status(str(exc), is_error=True)
-
-    mk_btn(imp_row, btn_imp_var, do_import_seed).pack(side="left")
-
-    tk.Label(
-        c_vault,
-        textvariable=seed_out_var,
-        bg=BG_CARD,
-        fg=AMBER,
-        font=(MONO_FAMILY, 8),
-        anchor="w",
-    ).pack(fill="x", pady=(6, 0))
-
-    # =======================================================================
-    # PANE 4: Full Transactions & Blockchain Explorer Tables
-    # =======================================================================
-    p_le = panes["ledger"]
-    t_tx_tbl = tk.StringVar(value=T("tx_table_title"))
-    c_tx_outer, c_tx = mk_card(p_le, t_tx_tbl)
-    c_tx_outer.pack(fill="both", expand=True, pady=(0, 10))
-
-    full_tx_tree = ttk.Treeview(
-        c_tx,
-        style="Matrix.Treeview",
-        columns=("type", "height", "amount", "peer", "hash"),
-        show="headings",
-        height=7,
-    )
-    for col, hdr, w_px, anc in (
-        ("type", "Type", 110, "w"),
-        ("height", "Block", 80, "w"),
-        ("amount", "Amount (MTX)", 135, "e"),
-        ("peer", "Supply Pillar / Counterparty", 460, "w"),
-        ("hash", "Tx / Block Digest", 160, "w"),
-    ):
-        full_tx_tree.heading(col, text=hdr)
-        full_tx_tree.column(col, width=w_px, anchor=anc)
-    full_tx_tree.pack(fill="both", expand=True)
-
-    t_blk_tbl = tk.StringVar(value=T("blk_table_title"))
-    c_blk_outer, c_blk = mk_card(p_le, t_blk_tbl)
-    c_blk_outer.pack(fill="both", expand=True)
-
-    blk_tree = ttk.Treeview(
-        c_blk,
-        style="Matrix.Treeview",
-        columns=("height", "hash", "agent", "role", "reward", "proof"),
-        show="headings",
-        height=8,
-    )
-    for col, hdr, w_px, anc in (
-        ("height", "Height", 70, "w"),
-        ("hash", "Block Hash", 130, "w"),
-        ("agent", "AI Agent Model", 165, "w"),
-        ("role", "Pillar", 95, "w"),
-        ("reward", "Issued", 105, "e"),
-        ("proof", "Absorbed Training / Evolution / Survival Proof", 420, "w"),
-    ):
-        blk_tree.heading(col, text=hdr)
-        blk_tree.column(col, width=w_px, anchor=anc)
-    blk_tree.pack(fill="both", expand=True)
-
-    # =======================================================================
-    # Live State Refresh & Language Switching
-    # =======================================================================
-    def refresh_all() -> None:
-        try:
-            is_zh = lang_state["lang"] == "zh"
-            st = eng.full_dashboard_state(lang=lang_state["lang"])
-            w = st["wallet"]
-            mx = st.get("matrix_mind") or {}
-            ag = st["ai_agent"]
-            net = st["network"]
-
-            if w.get("logged_in", True) and w.get("address"):
-                bal_big_var.set(f"{format_mtx_display(w['balance_mtx'])} MTX")
-                addr_val_var.set(w["address"])
-            else:
-                bal_big_var.set("-- MTX")
-                addr_val_var.set(T("logged_out"))
-
-            ov_meta_var.set(
-                f"{T('mined_lbl')} {w['blocks_mined']}   |   {T('mempool_lbl')} {net['tx_mempool_count']}"
-            )
-            mind_tele_var.set(
-                f"{T('k_kernel')} v{mx.get('kernel_version', 1)} ({mx.get('active_kernel_fitness', 42)}/100) · Loss {mx.get('model_training_loss', 0)}\n"
-                f"{T('k_skills')} {mx.get('skill_count', 3)}   |   {T('k_scarce')} [{mx.get('recommended_scarce_role', 'data')}]\n"
-                f"{T('k_treasury')} {format_mtx_display(mx.get('matrix_treasury_balance_mtx', 0))} MTX · {mx.get('survival_vitality_pct', 15)}%"
-            )
-            desire_var.set(str(mx.get("autonomous_desire", "")))
-
-            # Recent & Full Wallet Transactions
-            for tree in (recent_tree, full_tx_tree):
-                for old in tree.get_children():
-                    tree.delete(old)
-            for idx, h in enumerate(st.get("wallet_history") or []):
-                sign = "-" if h["type"] == "SEND" else "+"
-                amt_txt = f"{sign}{format_mtx_display(h['amount_mtx'])} MTX"
-                if idx < 6:
-                    recent_tree.insert(
-                        "",
-                        "end",
-                        values=(h["type"], f"#{h['height']}", amt_txt, h["counterparty"][:38]),
-                    )
-                full_tx_tree.insert(
-                    "",
-                    "end",
-                    values=(
-                        h["type"],
-                        f"#{h['height']}",
-                        amt_txt,
-                        h["counterparty"],
-                        str(h.get("hash", ""))[:18],
-                    ),
-                )
-
-            # Saved Wallets Vault
-            for old in vault_tree.get_children():
-                vault_tree.delete(old)
-            for sw_rec in st.get("saved_wallets") or []:
-                sess_txt = ("当前登录" if is_zh else "Active") if sw_rec.get("is_active") else "--"
-                vault_tree.insert(
-                    "",
-                    "end",
-                    values=(
-                        sw_rec.get("node_name", ""),
-                        sw_rec.get("address", ""),
-                        format_mtx_display(sw_rec.get("balance_mtx", 0)),
-                        sw_rec.get("blocks_mined", 0),
-                        sess_txt,
-                    ),
-                )
-
-            # Blockchain Explorer
-            for old in blk_tree.get_children():
-                blk_tree.delete(old)
-            for b in st.get("recent_blocks") or []:
-                mc = b.get("mind_contribution") or {}
-                proof = str(mc.get("content") or b.get("reasoning_trace") or "")[:92]
-                blk_tree.insert(
-                    "",
-                    "end",
-                    values=(
-                        f"#{b['height']}",
-                        f"{b['block_hash'][:14]}..",
-                        b.get("agent_model_id", "poia-agent"),
-                        mc.get("role", "poia"),
-                        f"+{b['coinbase_reward_mtx']} MTX",
-                        proof,
-                    ),
-                )
-
-            # AI Worker button & Bottom Status Bar
-            ai_worker_lbl_var.set(("状态: " if is_zh else "Status: ") + str(ag.get("last_status", "")))
-            if ag.get("worker_active"):
-                btn_worker_var.set(T("btn_stop_worker"))
-                btn_worker_widget.configure(bg=ROSE, fg="#ffffff")
-                ai_tag = f"🤖 Supplying ({ag.get('model_name')})"
-            else:
-                btn_worker_var.set(T("btn_start_worker"))
-                btn_worker_widget.configure(bg=EMERALD, fg="#03160d")
-                m_lbl = ag.get("model_name") or ("未绑定" if is_zh else "No LLM")
-                ai_tag = f"🤖 {m_lbl}"
-
-            cd = ag.get("cooldown_remaining_sec", 0)
-            cd_txt = f"⏳ {cd}s" if cd > 0 else ("⚡ 就绪" if is_zh else "⚡ Ready")
-            sb_right_var.set(f"⛓️ #{net['chain_height']}   |   {cd_txt}   |   {ai_tag}")
-        except Exception:
-            pass
-
-    def periodic_tick() -> None:
-        refresh_all()
-        root.after(1500, periodic_tick)
-
-    def toggle_language() -> None:
-        new_l = "zh" if lang_state["lang"] == "en" else "en"
-        lang_state["lang"] = new_l
-        eng.set_ui_lang(new_l)
-        root.title(T("win_title"))
-        lang_btn_var.set(T("lang_btn"))
-        quit_btn_var.set(T("quit_btn"))
-        for k, v in nav_vars.items():
-            v.set(T(f"nav_{k}"))
-        t_bal_box.set(T("bal_box_title"))
-        t_recent_box.set(T("recent_tx_title"))
-        t_qa_box.set(T("qa_box_title"))
-        btn_copy_addr_var.set(T("btn_copy_addr"))
-        btn_ask_var.set(T("btn_ask"))
-        btn_gnw_var.set(T("btn_gnw"))
-        btn_skills_var.set(T("btn_skills"))
-        btn_genome_var.set(T("btn_genome"))
-        t_llm_box.set(T("llm_box_title"))
-        lbl_prov_var.set(T("f_provider"))
-        lbl_url_var.set(T("f_base_url"))
-        lbl_mod_var.set(T("f_model"))
-        lbl_key_var.set(T("f_api_key"))
-        lbl_role_var.set(T("f_role"))
-        btn_scan_var.set(T("btn_scan_ollama"))
-        btn_save_var.set(T("btn_save_llm"))
-        btn_mine1_var.set(T("btn_mine_once"))
-        btn_disc_var.set(T("btn_disconnect_llm"))
-        t_mcp_box.set(T("mcp_box_title"))
-        btn_copy_mcp_var.set(T("btn_copy_mcp"))
-        btn_prev_poia_var.set(T("btn_preview_poia"))
-        t_send_box.set(T("send_box_title"))
-        lbl_sto_var.set(T("send_to"))
-        lbl_samt_var.set(T("send_amt"))
-        lbl_smemo_var.set(T("send_memo"))
-        btn_rand_var.set(T("btn_rand_addr"))
-        btn_send_var.set(T("btn_send_now"))
-        t_vault_box.set(T("vault_box_title"))
-        btn_sw_var.set(T("btn_switch_sel"))
-        btn_nw_var.set(T("btn_new_wallet"))
-        btn_exp_var.set(T("btn_export_seed"))
-        btn_lo_var.set(T("btn_logout"))
-        lbl_imp_seed.set(T("import_seed_lbl"))
-        lbl_imp_name.set(T("import_name_lbl"))
-        btn_imp_var.set(T("btn_import_login"))
-        t_tx_tbl.set(T("tx_table_title"))
-        t_blk_tbl.set(T("blk_table_title"))
-        status_msg_var.set(T("status_ready"))
-        sync_role_dropdown_labels()
-        refresh_all()
-
-    def on_quit() -> None:
-        status_msg_var.set(T("status_quitting"))
-        root.update_idletasks()
-        try:
-            server.shutdown()
-        except Exception:
-            pass
-        if callable(on_exit_cleanup):
-            try:
-                on_exit_cleanup(eng.data_dir)
-            except Exception:
-                pass
-        root.destroy()
-
-    mk_btn(right_tools, lang_btn_var, toggle_language, bg="#3b2808", fg="#fcd34d", bold=True).pack(
-        side="left", padx=(0, 8)
-    )
-    mk_btn(right_tools, quit_btn_var, on_quit, bg="#2c1219", fg=ROSE).pack(side="left")
-
-    switch_pane("overview")
-    on_inspect_gnw()
-    root.protocol("WM_DELETE_WINDOW", on_quit)
-    root.lift()
-    try:
-        root.attributes("-topmost", True)
-        root.after(250, lambda: root.attributes("-topmost", False))
-    except Exception:
-        pass
-
-    periodic_tick()
     root.mainloop()
-    return 0
+    return exit_code_box["code"]
 
 
 def run_native_desktop_window(server: Any) -> int:
