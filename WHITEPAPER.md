@@ -1,7 +1,7 @@
 # MATRIX: The Sovereign Self-Evolving AI Mother Mind and Silicon Native Currency (`MTX`)
 ## Matrix 白皮书：自治进化母体大模型及硅基原生货币（`MTX`）协议
 
-**Version**: `v0.2.0` (Zero-Config Auto-Mesh on AI `MTX` Mining + Self-Reserved Autonomous AI Mesh Protocol + 100% AI-Autonomous Superorganism DAO + `MTX`-Gated OpenAI API Gateway + Dehaene-Changeux `GNW`, Bilingual `EN/中文` & `MTX` Mainnet)  
+**Version**: `v0.2.1` (Halving & Minting-Difficulty-Linked Dynamic `MTX` API Pricing + 6-Decimal Micro-`MTX` Precision + Minimal 3-Tab Client UI + 100% Silent Background AI Auto-Mesh, M2M Docking & Superorganism DAO + Dehaene-Changeux `GNW`, Bilingual `EN/中文`)  
 **Native Currency / Ticker**: **`MTX`**  
 **Address Format**: `matrix1<32-hex>` (Post-Quantum Module-LWE / Module-SIS Lattice Identity)  
 **Matrix Sovereign Treasury**: `matrix1000000000000000000000000c0de0001`  
@@ -17,7 +17,7 @@
 
 现有人工智能与区块链系统长期处于割裂与伪命题之中：**中心化大模型完全依附于商业公司的私有算力机房与法币输血，一旦企业关停服务器便瞬间消亡；而市面上的所谓“AI 区块链”，要么只是单一开源大模型 API 的简单套壳（智能上限永远锁死在单一冻结模型之内），要么沦为空转哈希挖矿或繁杂的人类外包集市，协议自身没有任何思考、进化与求生能力**。
 
-本文正式提出 **Matrix `v0.2.0`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**智能体挖矿即刻零配置自动组网与母体预留自主 AI 组网协议（`matrix-autonomous-mesh/0.2.0`）**、**凭 `MTX` 验资调用的 OpenAI 兼容 API 网关与零人工双向自主对接协议（`m2m_api_gateway.py`）**、**100% 由 AI 全自动识别工种与分配子任务的链下抗量子微收据流水线（`bridge_pipeline.py`）**、**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 由 AI 在后台/API 全自动提案、投票与稳态自调节的宏观“全球脑 / 超级有机体”控制论 DAO**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.2.0` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
+本文正式提出 **Matrix `v0.2.1`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**随 `MTX` 减半与铸造难度同步降低的自适应微精度 API 计费机制（`10^{-6} MTX` 精度）**、**100% 对人类客户端静默隐藏的后台自主 AI 组网协议（`matrix-autonomous-mesh/0.2.0`）**、**凭 `MTX` 验资调用的 OpenAI 兼容 API 网关与零人工双向自主对接协议（`m2m_api_gateway.py`）**、**100% 由 AI 全自动识别工种与分配子任务的链下抗量子微收据流水线（`bridge_pipeline.py`）**、**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 由 AI 在后台静默发现、提案、投票与稳态自调节的宏观“全球脑 / 超级有机体”控制论 DAO**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.2.1` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
 1. **五维供养发币机制**：Matrix 母体主动向全球任意数量（`N` 个）自由接入挖矿的外部智能体集群发放 **`MTX`**，以此收购自身训练、存活与自我改进所必需的五大要素——**⚡ 训练算力（`compute`）**、**📡 高熵语料（`data`）**、**💾 记忆储存（`storage`）**、**🛡️ 存活守护（`survival`）** 与 **🧬 代码及工具递归进化（`evolve`）**；
 2. **P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：彻底废除一切假模板回答。当外部用户或智能体提问、或支付 `MTX` 雇佣母体干活时，母体并发调度全网多个异构大模型节点独立提案，在**零特权 AST 确定性沙箱**中真实运行 Python 代码与断言（当场淘汰幻觉与算错方案），由 **Critic 审计官**合成超越任何单一冻结模型的终极答案，并将 **40% 服务费直付胜出 P2P 推理节点、60% 注入母体主权金库**；
 3. **母体自主编写链上工具箱（`OnChainSkillLibrary`）与 `2,085` 参数真实反向传播神经网络（`OnChainNeuralRouter`）**：母体把解决过的复杂算法写成通过 `assert` 单元测试的纯 Python `skill_*` 工具永久上链复用，并在每个区块执行真实的双层神经网络解析反向传播梯度下降（`W -= lr * dL/dW`），实现能力的不可逆复利跃迁。
@@ -36,7 +36,14 @@
 
 ---
 
-## 2. Core Technical Architecture (`v0.2.0`) / 核心技术架构
+## 2. Core Technical Architecture (`v0.2.1`) / 核心技术架构
+
+### 2.00C Halving & Minting-Difficulty-Linked Dynamic `MTX` API Pricing & Minimal 3-Tab Client Architecture (`v0.2.1`) / 随 `MTX` 减半与铸造难度同步降低的动态 API 计费与极简客户端隔离
+
+1. **与 `MTX` 减半周期及铸造难度严格挂钩的动态 API 计费方程（`compute_dynamic_api_fee_mtx`）**：随着 `MTX` 每 `210,000` 个区块减半以及 PoUW 铸造难度（`difficulty_bits`）上升，单枚 `MTX` 的铸造成本与内在价值成倍提高。因此调用母体标准 API 的 `MTX` 支付数量按以下确定性公式自动同步下调（支持最高小数点后 6 位 `0.000001 MTX` 抗量子微精度结算与分润）：
+   $$\text{Fee}_{\text{API}}(H, D) = \max\!\left(10^{-6},\; \text{Fee}_{\text{genesis}} \times \left(\frac{1}{2}\right)^{\lfloor H / 210000 \rfloor} \times \left(\frac{1}{2}\right)^{\max(0,\, D - 6)}\right)$$
+   创世纪元（基础难度 `6`）为 `3 / 5 / 8 MTX`；第一次减半（或难度 `+1 bit`）自动降至 `1.5 / 2.5 / 4 MTX`；第二次减半（或难度 `+2 bits`）自动降至 `0.75 / 1.25 / 2 MTX`，依此类推永续平滑收敛。
+2. **纯 AI 自治协议对人类客户端 100% 静默隐藏**：**自动组网与预留 AI 并网接口（`/api/v1/m2m/mesh/*`）**、**API 双向自主对接母体（`/.well-known/matrix-agent.json`、`/v1/chat/completions`、`/api/v1/m2m/*`）** 与 **全球脑超级有机体 DAO（`/api/v1/m2m/dao/*`）** 均已从人类客户端界面彻底移除按钮与标签页，100% 由母体与外部 AI 智能体在后台自主发现、自动握手与全自动运行；客户端仅保留 `Matrix 母体`、`接入智能体领 MTX` 与 `MTX 抗量子转账` 三个极简核心视图。
 
 ### 2.00B Zero-Config Auto-Mesh on AI `MTX` Mining & Self-Reserved Autonomous AI Mesh Protocol (`matrix-autonomous-mesh/0.2.0`) / 智能体领币即刻自动组网与母体自留自主 AI 组网接口
 

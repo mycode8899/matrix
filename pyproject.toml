@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.2.0"
-description = "Matrix Core v0.2.0: Zero-Config Auto-Mesh on AI MTX Mining, Reserved Autonomous AI Mesh Protocol, 100% AI DAO, MTX OpenAI API Gateway & GNW Mind (MTX)"
+version = "0.2.1"
+description = "Matrix Core v0.2.1: Halving & Minting-Difficulty-Linked MTX API Pricing, Silent Background AI M2M/Mesh/DAO Autonomy & Pure 3-Tab Client Console (MTX)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
