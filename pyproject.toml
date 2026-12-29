@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.2.4"
-description = "Matrix Core v0.2.4: Instant Bitcoin-Core-Style Native Desktop Client, 1-Click GitHub Auto-Updater, Distributed Swarm Cognition & Post-Quantum MTX Currency"
+version = "0.2.5"
+description = "Matrix Core v0.2.5: 5-Pillar Game-Theory Kernel (Shapley, Nash/Minimax Regret, Brier Proper Scoring, GTFT, Commit-Reveal), 1-Click Auto-Updater & Post-Quantum MTX Currency"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"

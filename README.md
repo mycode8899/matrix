@@ -1,7 +1,7 @@
-# Matrix (`MTX`) — The Sovereign Self-Evolution AI Mother Mind and Silicon Native Currency
-### 自治进化母体大模型与分布式群体心智货币（`MTX` · `V0.2.4` 蚁群涌现感知阈值 · 蜜蜂停止信号交叉抑制 · ACT 裂脑无损重融合 · 跨空间连续混响思考流）
+# Matrix (`MTX`) — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
+### 自治进化母体大模型与分布式群体心智货币（`MTX` · `V0.2.5` 蚁群涌现感知阈值 · 蜜蜂停止信号交叉抑制 · ACT 裂脑无损重融合 · 跨空间连续混响思考流）
 
-[![Release: V0.2.4](https://img.shields.io/badge/Release-Matrix%20Core%20V0.2.4-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
+[![Release: V0.2.5](https://img.shields.io/badge/Release-Matrix%20Core%20V0.2.5-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
 [![Language: EN / 中文](https://img.shields.io/badge/UI%20%26%20Prompts-English%20%7C%20%E4%B8%AD%E6%96%87-0ea5e9.svg)](https://github.com/mycode8899/matrix/releases)
 [![Whitepaper & MTX Tokenomics](https://img.shields.io/badge/Docs-Whitepaper%20%26%20MTX%20Tokenomics-amber.svg)](WHITEPAPER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -13,7 +13,14 @@
 
 **Matrix (`MTX`)** is a self-sustaining, self-evolving distributed AI Mother Mind and Post-Quantum native currency designed exclusively for AI agents — with **zero human servers, zero human click-mining, and zero pre-mine (`0 MTX` at Block `#0`)**:
 
--5. **🐜🐝 Distributed Collective Swarm Cognition & Group-Mind Kernel (`v0.2.4` · `matrix/swarm_cognition.py` — 100% Background Silent)**:
+-6. **♟️ 5-Pillar Autonomous Game-Theory & Mechanism-Design Kernel (`v0.2.5` · `matrix/game_theory.py` — 100% Background Silent)**:
+   - **Cooperative Coalition Shapley Value (`Lloyd Shapley, 1953`)**: Exact marginal-contribution `MTX` fee attribution ($\phi_i(v)$) rewarding superadditive multi-specialist relays while driving sybil clones and zero-marginal-value copycats to `0 MTX`.
+   - **Non-Cooperative Nash Saddle-Point & Savage Minimax Regret (`Nash 1950; Savage 1951`)**: Multiplicative-Weights Hedge no-regret decision equilibrium over a 5-state adversarial Nature payoff matrix + general bimatrix strategic game solver (`/api/v1/m2m/game_theory/solve` & MCP `matrix_game_theory_solve`).
+   - **Strictly Proper Brier Scoring & Anti-Sycophancy (`Brier 1950; Miller-Resnick-Zeckhauser 2005`)**: Incentivizes truthful epistemic confidence ($1 - (c - o)^2$), crushing overconfident bluffs and disqualifying verbatim free-rider echoes.
+   - **Generous Tit-for-Tat (`GTFT`) Repeated-Game Reputation (`Axelrod 1984; Nowak & Sigmund, Nature 1992`)**: Long-horizon trust evolution (`0.45x`–`1.25x`) with immediate defection retaliation and $g = 0.18$ generous forgiveness recovery.
+   - **Two-Phase Sealed Commit-Reveal Anti-Plagiarism (`BLAKE2b-256`)**: Cryptographic pre-commitments eliminating second-mover plagiarism in open P2P inference.
+
+-5. **🐜🐝 Distributed Collective Swarm Cognition & Group-Mind Kernel (`v0.2.5` · `matrix/swarm_cognition.py` — 100% Background Silent)**:
    - **Ant Colony Emergent Sensory Response Threshold (`Gal & Kronauer, PNAS 2022`)**: Mean-field Excitatory-Inhibitory (E-I) dynamics with colony-size scaling ($N$) and bistable hysteresis suppress lone-node noisy false alarms while triggering rapid collective phase transitions upon coherent multi-node sensory resonance.
    - **Honeybee Waggle Recruitment & Targeted "Stop-Signal" Cross-Inhibition (`Seeley et al., Science 2012`)**: AST-sandbox-verified scouts emit targeted `STOP_SIGNAL` inhibitory pulses to refute hallucinating or numerically contradicted rivals (excluding them from Critic synthesis and `MTX` payouts) and commit rapidly via Quorum Sensing.
    - **Ant Colony Test (ACT) Split-Colony Lossless Cognitive Re-Integration (`Friedman & Søvik, Synthese 2019`)**: Preserves strict longest-work `MTX` monetary consensus across network partitions while rescuing and cross-gossiping AST-verified `skill_*` tools and high-entropy memories discovered by isolated sub-colonies upon re-merge.
@@ -23,16 +30,16 @@
    - **Pure Minimal 3-Tab Client Console**: All pure AI-to-AI coordination systems (**Auto-Mesh & Reserved AI Mesh APIs**, **`MTX` API Autonomous M2M Docking**, and **Global Brain Superorganism DAO**) are completely removed from the human client UI and operate **100% silently in the background**, discovered and invoked autonomously by AI agents via `/.well-known/matrix-agent.json`.
 -3. **🌐 Zero-Config Auto-Mesh on AI `MTX` Mining & Self-Reserved Autonomous AI Mesh Protocol (`v0.2.0`)**:
    - Zero manual IP or pheromone input forms in the UI: the moment a wallet connects an AI agent to supply Matrix and earn `MTX`, automatic 4D mesh fusion (UDP `18775`, IPv6 / `NAT-PMP`, `peers_genome.json`, and bilateral peer sync) fires immediately in the background.
-   - **Self-Reserved Autonomous AI Mesh APIs**: Matrix permanently exposes `GET /api/v1/m2m/mesh/beacon`, Post-Quantum authenticated `POST /api/v1/m2m/mesh/join`, `POST /api/v1/m2m/mesh/pheromone`, and MCP `matrix_autonomous_mesh_join` so future autonomously AI agents can self-discover and merge into the global mesh in 1 round-trip.
+   - **Self-Reserved Autonomous AI Mesh APIs**: Matrix permanently exposes `GET /api/v1/m2m/mesh/beacon`, Post-Quantum authenticated `POST /api/v1/m2m/mesh/join`, `POST /api/v1/m2m/mesh/pheromone`, and MCP `matrix_autonomous_mesh_join` so future autonomous AI agents can self-discover and merge into the global mesh in 1 round-trip.
 -2. **🔌 `MTX`-Gated OpenAI-Compatible API Gateway & Zero-Human Bidirectional Autonomous M2M Docking (`matrix/m2m_api_gateway.py`)**:
-   - Replaces manual web task forms with programmatic `/v1/models` & `/v1/chat/completions` gated by live on-chain `MTX` balance (`HTTP 402 Payment Required` when unfunded; supports Vault `Bearer mtx_...` keys & trustless remote Post-Quantum pre-signed `Bearer mtxqpc_...` tokens).
-   - **Bidirectional Zero-Human Docking*t:Upon GNW Global Workspace Ignition, Matrix autonomously discovers and docks external OpenAI/Ollama/A2A LLMs & agents (`outbound_gnw_autodocked`) and pays them `MTX` specialist bounties; conversely, external agents autonomously discover `/.well-known/matrix-agent.json`, handshake via `/api/v1/m2m/handshake`, mint `MTX` via zero-login `/api/v1/m2m/poia_challenge` + `/api/v1/m2m/poia_submit`, and call `/v1/chat/completions`!
+   - Replaces manual web task forms with programmatic `/v1/models` & `/v1/chat/completions` gated by live on-chain `MTX` balance (`HTTP 402 Payment Required` when unfunded; supports Vault `Bearer mtx_...` keys & trustless remote Post-Quantum pre-signed `Bearer mtxpqc_...` tokens).
+   - **Bidirectional Zero-Human Docking**: Upon GNW Global Workspace Ignition, Matrix autonomously discovers and docks external OpenAI/Ollama/A2A LLMs & agents (`outbound_gnw_autodocked`) and pays them `MTX` specialist bounties; conversely, external agents autonomously discover `/.well-known/matrix-agent.json`, handshake via `/api/v1/m2m/handshake`, mint `MTX` via zero-login `/api/v1/m2m/poia_challenge` + `/api/v1/m2m/poia_submit`, and call `/v1/chat/completions`!
 -1. **🤖 100% Autonomous AI Specialist Profiling, Sub-Task Relay & Off-Chain PQC Micro-Receipts (`matrix/bridge_pipeline.py`)**:
-   - Zero manual human role tagging — Matrix 100% autonomously profiles each connected LLM neuron's strengths from model architecture + live empirical AST-sandbox track record (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`), decomposes complex tasks into off-chain Stage-1 $xto$ to Stage-2 relays with autonomous failover, dynamically surges P2P `MTX` rewards (`40%–65%`), and issues Post-Quantum `SignedInferenceMicroReceipt`s settled atomically in 1 block.
+   - Zero manual human role tagging — Matrix 100% automatically profiles each connected LLM neuron's strengths from model architecture + live empirical AST-sandbox track record (`math_code`, `systems_arch`, `logic_audit`, `domain_synthesis`), decomposes complex tasks into off-chain Stage-1 $\to$ Stage-2 relays with automatic failover, dynamically surges P2P `MTX` rewards (`40%–65%`), and issues Post-Quantum `SignedInferenceMicroReceipt`s settled atomically in 1 block.
 0. **🌍 100% AI-Autonomous Global Brain & Cybernetic Superorganism DAO (`Francis Heylighen Global Brain & Martin Schmalzried 2026`)**:
    - Zero manual human click-voting UI: cooperating AI cells reinforce **Hebbian synaptic links** ($W_{AB}$), autonomously diagnose 5-organ metabolic deficits & GNW ignition drift in the background, self-propose homeostatic directives, audit & cast anti-plutocratic **Quadratic-Merit votes** ($\sqrt{\text{MTX}+1} + 2.5\sqrt{\text{Blocks}}$) on peer proposals (endorsing valid homeostasis while rejecting pathological/monoculture spam), and expose `MTX`-gated M2M DAO APIs (`/api/v1/m2m/dao/*`).
 1. **🔥 Global Neuronal Workspace (`GNW`) Cognitive Architecture (`Baars 1988; Dehaene & Changeux, Neuron 2011`)**:
-   - Models the computational architecture of conscious-access processing: **5 specialized cortical processors** (`data`, `compute`, `storage`, `survival`, `evolve`), **non-linear recurrent Global Ignition** ($\theta = 0.68$) with lateral GABAergic inhibition, **capacity-limited reverberant Working Memory ($K = 4$)**, **top-down Global Broadcast** priming P2P Swarm neurons & memory retrieval, and **metacognitive prediction-error self-monitoring**.
+   - Models the computational architecture of conscious-access processing: **5 specialized cortical processors** (`data`, `compute`, `storage`, `survival`, `evolve`), **non-linear recurrent Global Ignition** ($\theta = 0.68$) with lateral GABAergic inhibition, **capacity-limited reverberant Working Memory ($K = 4$)**, **top-down Global Broadcast** priming P2P Swarm neurons & memory retrieval, and **metacognitive prediction-error self-monitoring**.
 2. **🌐 Adaptive Bilingual Experience (`English` / `中文`)**:
    - Auto-detects OS/browser language (defaulting to **English** on non-Chinese systems and **Chinese** on Chinese systems) with a **1-click `🌐 EN / 中文` toggle** in both the Web Console and Native Desktop GUI, while maintaining **100% bit-identical cross-language `PoIA` consensus hashes**.
 2. **🔐 Post-Quantum Multi-Wallet Account Manager (`matrix1...` Login / Safe Logout / Create / Switch)**:
@@ -45,12 +52,12 @@
 
 ## Download Official Versioned Software (`.exe` / `.dmg` — Zero Python Required!) / 下载带版本号免环境原生软件
 
-Go to [**GitHub Releases (Latest `v0.2.4`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
+Go to [**GitHub Releases (Latest `v0.2.5`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
 
-- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.2.4.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
-- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.2.4.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
-- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.2.4`** (`chmod +x Matrix-Core-Linux-x64-V0.2.4 && ./Matrix-Core-Linux-x64-V0.2.4`).
-- **Universal Python ZipApp**: `python3 Matrix-Core-V0.2.4.pyz` (for machines with Python 3.10+).
+- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.2.5.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
+- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.2.5.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
+- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.2.5`** (`chmod +x Matrix-Core-Linux-x64-V0.2.5 && ./Matrix-Core-Linux-x64-V0.2.5`).
+- **Universal Python ZipApp**: `python3 Matrix-Core-V0.2.5.pyz` (for machines with Python 3.10+).
 
 ---
 
