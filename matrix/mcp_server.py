@@ -1,5 +1,5 @@
 """
-Matrix Core v0.1.9 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
+Matrix Core v0.2.0 — Zero-Server Sovereign Silicon Swarm MCP Server (`matrix-mcp`).
 
 Pure, Focused `MTX` & Sovereign Matrix Mind MCP Protocol (Zero Legacy Barter Clutter):
   Every external AI Agent (Claude Desktop, Cursor, Windsurf, Cline, Antigravity, OpenClaw)
@@ -86,6 +86,24 @@ class MatrixMCPStdioServer:
                     "storage redundancy %, survival vitality %, and scarcest bonus pillar."
                 ),
                 "inputSchema": {"type": "object", "properties": {}},
+            },
+            {
+                "name": "matrix_autonomous_mesh_join",
+                "description": (
+                    "Autonomously fuse into another Matrix node's zero-server P2P mesh via Matrix's "
+                    "self-reserved Post-Quantum bilateral join interface (`POST /api/v1/m2m/mesh/join`), "
+                    "exchanging digital pheromones, transitive peers, and blockchain state in 1 round-trip."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target_url": {
+                            "type": "string",
+                            "description": "Target Matrix node HTTP base URL (e.g. 'http://192.168.1.20:8765')",
+                        }
+                    },
+                    "required": ["target_url"],
+                },
             },
             {
                 "name": "matrix_m2m_gateway_status",
@@ -462,6 +480,11 @@ class MatrixMCPStdioServer:
                 treasury_balance_mtx=int(
                     eng.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                 )
+            )
+
+        if name == "matrix_autonomous_mesh_join":
+            return eng.autonomous_join_remote_mesh(
+                str(args["target_url"]), trigger_source="mcp_autonomous_mesh_join"
             )
 
         if name == "matrix_m2m_gateway_status":
