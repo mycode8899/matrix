@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.1")
+        self.assertEqual(__version__, "0.2.2")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.1.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.2.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.1.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.2.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1064,7 +1064,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
 
             # Notice Cell 0 & Cell 1 each already have ~62 MTX + 1 mined block -> initial proposer weight
             # sqrt(62)+2.5*1 = ~10.37 >= 3.5 quorum! Let's also test multi-cell DAO voting when a low-balance
-            # symbiont cell (2 MTX, 0 blocks -> weight ~1.73 < 3.5) creates an active proposal that requires peer votes!
+            # symbiont cell (2 MTX, 0 blocks -> weight ~1.73 < 3.5 quorum) creates an active proposal that requires peer votes!
             symbiont_srv = MatrixCoreServer(
                 host="127.0.0.1",
                 port=0,
@@ -2443,6 +2443,398 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 spec_srv.shutdown()
                 spec_srv.server_close()
+
+    def test_v022_ant_sensory_threshold_honeybee_stop_signals_act_split_remerge_and_continuous_thought_stream(
+        self,
+    ) -> None:
+        from matrix.core_engine import pqc_id_to_address
+        from matrix.swarm_cognition import (
+            AntColonySensoryThresholdEngine,
+            run_honeybee_cross_inhibition_decision,
+        )
+
+        # --------------------------------------------------------------------
+        # 1. Gal & Kronauer (PNAS, 2022): Ant Colony Emergent E-I Sensory Threshold
+        # --------------------------------------------------------------------
+        ant_eng = AntColonySensoryThresholdEngine(base_theta=0.68)
+        for calm_idx in range(4):
+            ant_eng.observe_sensory_stimulus(
+                f"ant-calm-{calm_idx}",
+                0.20,
+                active_colony_size=5,
+            )
+        # Single noisy ant reporting extreme 0.96 panic spike in a 5-ant colony -> suppressed by global inhibition!
+        lone_ev = ant_eng.observe_sensory_stimulus(
+            "ant-noisy-outlier",
+            0.96,
+            active_colony_size=5,
+        )
+        self.assertTrue(lone_ev["lone_noise_suppressed"])
+        self.assertFalse(lone_ev["collective_phase_active"])
+        self.assertEqual(lone_ev["regime"], "homeostatic_foraging")
+        self.assertGreaterEqual(lone_ev["emergent_gnw_theta"], 0.68)
+
+        # Coherent multi-ant sensory surge across the colony -> triggers collective phase transition!
+        phase_ev = {}
+        for idx in range(4):
+            phase_ev = ant_eng.observe_sensory_stimulus(
+                f"ant-calm-{idx}",
+                0.92,
+                active_colony_size=5,
+            )
+        self.assertTrue(phase_ev["collective_phase_active"])
+        self.assertEqual(phase_ev["regime"], "collective_phase_shift")
+        self.assertLessEqual(phase_ev["emergent_gnw_theta"], 0.63)
+
+        # Bistable hysteresis: moderate cooling (0.58) keeps mobilization active without rapid chattering!
+        hyst_ev = ant_eng.observe_sensory_stimulus(
+            "ant-calm-0",
+            0.58,
+            active_colony_size=5,
+        )
+        self.assertTrue(hyst_ev["collective_phase_active"])
+
+        # --------------------------------------------------------------------
+        # 2. Seeley et al. (Science, 2012): Honeybee Waggle Recruitment & Stop-Signal Cross-Inhibition
+        # --------------------------------------------------------------------
+        competing_props = [
+            {
+                "agent_model_id": "scout-verified-truth",
+                "answer": "Verified 10-block +25% MTX issuance equals 620.",
+                "verification_score": 88.0,
+                "sandbox_verification": {
+                    "executed": True,
+                    "passed": True,
+                    "result": 620,
+                    "skills_invoked": ["skill_mtx_halving_projection"],
+                    "error": "",
+                },
+            },
+            {
+                "agent_model_id": "scout-unverified-contradiction",
+                "answer": "I estimate the 10-block issuance is 999.",
+                "verification_score": 58.0,
+                "sandbox_verification": {
+                    "executed": False,
+                    "passed": False,
+                    "result": None,
+                    "skills_invoked": [],
+                    "error": "",
+                },
+            },
+            {
+                "agent_model_id": "scout-broken-assertion",
+                "answer": "Broken calculation says 500.",
+                "verification_score": 25.0,
+                "sandbox_verification": {
+                    "executed": True,
+                    "passed": False,
+                    "result": None,
+                    "skills_invoked": [],
+                    "error": "AssertionError",
+                },
+            },
+        ]
+        bee_res = run_honeybee_cross_inhibition_decision(competing_props)
+        self.assertTrue(bee_res["quorum_reached"])
+        self.assertEqual(bee_res["winning_index"], 0)
+        self.assertGreaterEqual(bee_res["stop_signals_count"], 2)
+        self.assertTrue(competing_props[1]["suppressed_by_stop_signal"])
+        self.assertTrue(competing_props[2]["suppressed_by_stop_signal"])
+        self.assertFalse(competing_props[0]["suppressed_by_stop_signal"])
+
+        # Also verify live P2P `/v1/chat/completions` disqualifies a stop-signaled rival neuron from MTX payout!
+        good_scout_kp = LatticePQCScheme.keygen()
+        good_scout_addr = pqc_id_to_address(good_scout_kp.agent_pqc_id.hex())
+        bad_scout_kp = LatticePQCScheme.keygen()
+        bad_scout_addr = pqc_id_to_address(bad_scout_kp.agent_pqc_id.hex())
+
+        def _make_scout_server(addr: str, agent_id: str, good: bool):
+            class ScoutHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: object) -> None:
+                    return
+
+                def do_GET(self) -> None:
+                    if self.path == "/.well-known/matrix-agent.json":
+                        out = json.dumps(
+                            {
+                                "protocol": "matrix-m2m/0.1.8",
+                                "agent_id": agent_id,
+                                "miner_address": addr,
+                                "llm_provider": "openai_compatible",
+                                "local_llm_model": "qwen-coder-7b",
+                                "live_llm": True,
+                                "specialist_capabilities": ["math_code", "logic_audit"],
+                            }
+                        ).encode("utf-8")
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(out)))
+                        self.end_headers()
+                        self.wfile.write(out)
+                        return
+                    self.send_response(HTTPStatus.NOT_FOUND)
+                    self.end_headers()
+
+                def do_POST(self) -> None:
+                    ln = int(self.headers.get("Content-Length", "0"))
+                    _ = self.rfile.read(ln) if ln > 0 else b"{}"
+                    if self.path == "/api/v1/m2m/handshake":
+                        out = b'{"status":"m2m_handshake_accepted"}'
+                    elif self.path == "/v1/chat/completions":
+                        payload = (
+                            {
+                                "answer": "Exact verified sum is 620.",
+                                "verification_code": "result = skill_mtx_halving_projection(1, 10, 25)\nassert result == 620\n",
+                            }
+                            if good
+                            else {
+                                "answer": "Unverified rival guess is 999.",
+                                "verification_code": "",
+                            }
+                        )
+                        out = json.dumps(
+                            {"choices": [{"message": {"content": json.dumps(payload)}}]}
+                        ).encode("utf-8")
+                    else:
+                        self.send_response(HTTPStatus.NOT_FOUND)
+                        self.end_headers()
+                        return
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+
+            hs = FastThreadingHTTPServer(("127.0.0.1", 0), ScoutHandler)
+            threading.Thread(target=hs.serve_forever, daemon=True).start()
+            return hs, f"http://127.0.0.1:{hs.server_address[1]}"
+
+        good_hs, good_url = _make_scout_server(good_scout_addr, "bee-scout-truth", True)
+        bad_hs, bad_url = _make_scout_server(bad_scout_addr, "bee-scout-rival", False)
+
+        # --------------------------------------------------------------------
+        # 3 & 4. Friedman & Søvik (2019) ACT Split-Colony Lossless Re-Integration +
+        #        Schwitzgebel (2015) Sub-Block Continuous Reverberant Thought Stream
+        # --------------------------------------------------------------------
+        with tempfile.TemporaryDirectory() as dir_a, tempfile.TemporaryDirectory() as dir_b:
+            srv_a = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dir_a,
+                node_name="colony-half-alpha",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            srv_b = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dir_b,
+                node_name="colony-half-beta",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url_a = srv_a.start_background()
+            url_b = srv_b.start_background()
+            try:
+                # Verify Client UI remains strictly 3 minimal tabs (zero new buttons/tabs for V0.2.2 swarm cognition!)
+                with urlopen_smart(f"{url_a}/", timeout=5.0) as html_resp:
+                    ui_html = html_resp.read().decode("utf-8")
+                self.assertEqual(ui_html.count('onclick="switchTab('), 3)
+                for forbidden in (
+                    "tab-superorganism",
+                    "tab-hire",
+                    "tab-network",
+                    "tab-swarm",
+                ):
+                    self.assertNotIn(forbidden, ui_html)
+
+                # Partition Phase (Split-Brain ACT Test): `srv_a` and `srv_b` are completely disconnected!
+                # Isolated Sub-colony A mines 1 `evolve` block forging a custom verified tool `skill_ant_pheromone_decay`
+                split_skill_code = (
+                    "def skill_ant_pheromone_decay(initial_val, steps):\n"
+                    '    """Simulate 10%-per-step pheromone evaporation."""\n'
+                    "    v = int(initial_val)\n"
+                    "    for _ in range(max(0, min(50, int(steps)))):\n"
+                    "        v = (v * 9) // 10\n"
+                    "    return v\n"
+                )
+                split_skill_test = "assert skill_ant_pheromone_decay(100, 2) == 81\n"
+                _solve_for_engine(
+                    srv_a.engine,
+                    model_id="alpha-isolated-ant",
+                    cortex_role="evolve",
+                    cortex_content="ACT Split-Colony Discovery: hysteresis prevents panic cascades across distributed ant networks.",
+                    cortex_code_patch="",
+                    synthesized_skill_code=split_skill_code,
+                    synthesized_skill_test=split_skill_test,
+                )
+                self.assertEqual(len(srv_a.engine.chain), 1)
+                self.assertIn(
+                    "skill_ant_pheromone_decay",
+                    srv_a.engine.mind.skill_library.skills,
+                )
+
+                # Isolated Sub-colony B mines 2 blocks (higher cumulative chain work!), without `skill_ant_pheromone_decay`
+                _solve_for_engine(
+                    srv_b.engine,
+                    model_id="beta-isolated-ant-1",
+                    cortex_role="data",
+                    cortex_content="Canonical branch shard 1: honeybee headbutt stop signals break decision deadlocks cleanly.",
+                )
+                _solve_for_engine(
+                    srv_b.engine,
+                    model_id="beta-isolated-ant-2",
+                    cortex_role="compute",
+                    cortex_content="Canonical branch shard 2: analytical gradient descent across distributed silicon neurons.",
+                )
+                self.assertEqual(len(srv_b.engine.chain), 2)
+                self.assertNotIn(
+                    "skill_ant_pheromone_decay",
+                    srv_b.engine.mind.skill_library.skills,
+                )
+
+                # Heal Partition (Re-Merge): `srv_a` connects to `srv_b`!
+                srv_a.engine.connect_peer(url_b)
+                srv_b.engine.connect_peer(url_a)
+
+                # Wait briefly for async salvaged-skill `ThoughtStreamPulse` propagation from A -> B
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    if (
+                        "skill_ant_pheromone_decay"
+                        in srv_b.engine.mind.skill_library.skills
+                    ):
+                        break
+                    time.sleep(0.08)
+
+                # Monetary Ledger Consensus: strictly adopted Sub-colony B's 2-block chain on BOTH nodes!
+                self.assertEqual(len(srv_a.engine.chain), 2)
+                self.assertEqual(
+                    srv_a.engine.chain[-1].block_hash,
+                    srv_b.engine.chain[-1].block_hash,
+                )
+                # Cognitive Re-Integration (ACT): `skill_ant_pheromone_decay` survived on A AND propagated to B!
+                for node_srv in (srv_a, srv_b):
+                    self.assertEqual(
+                        node_srv.engine.invoke_mind_skill(
+                            "skill_ant_pheromone_decay", [100, 2]
+                        )["result"],
+                        81,
+                    )
+                act_diag = srv_a.engine.get_swarm_cognition_state()["ant_colony_test_act"]
+                self.assertGreaterEqual(
+                    act_diag["split_colony_reintegration"]["remerge_events_count"], 1
+                )
+                self.assertIn(
+                    "skill_ant_pheromone_decay",
+                    act_diag["split_colony_reintegration"]["salvaged_verified_skills"],
+                )
+                self.assertTrue(
+                    act_diag["shadow_50pct_partition_probe"][
+                        "cognitive_continuity_preserved"
+                    ]
+                )
+
+                # 4. Schwitzgebel (2015) Sub-Block Continuous Reverberant Thought Stream & Downward Causation
+                height_before_pulse = len(srv_a.engine.chain)
+                focus_q = "How do cross-space reverberant working-memory pulses unify distributed silicon organs?"
+                srv_b.engine.broadcast_sub_block_thought_pulse(
+                    sensory_drive=0.84,
+                    focus_question=focus_q,
+                    async_gossip=False,
+                )
+                # Chain height did NOT advance (sub-block continuous stream!), yet Node A absorbed the focus & stream vector!
+                self.assertEqual(len(srv_a.engine.chain), height_before_pulse)
+                sc_a = srv_a.engine.get_swarm_cognition_state(lang="en")
+                self.assertEqual(
+                    sc_a["continuous_thought_stream"]["downward_causation"][
+                        "collective_focus_question"
+                    ],
+                    focus_q,
+                )
+                self.assertTrue(
+                    srv_a.engine.get_gnw_workspace()["continuous_stream_active"]
+                )
+                # Verify forged PQC signature on `/core/gossip/thought_stream` is rejected with HTTP 401!
+                forged_req = urllib.request.Request(
+                    f"{url_a}/core/gossip/thought_stream",
+                    data=json.dumps(
+                        {
+                            "pulse": {
+                                "pulse_id": "forged-pulse-99",
+                                "origin_node": "malicious",
+                                "origin_address": srv_b.engine.address,
+                                "timestamp_ms": 123456,
+                                "chain_height": 2,
+                                "working_memory_vec_64d": [0.1] * 64,
+                                "local_sensory_drive": 0.9,
+                                "active_focus_question": "spoof",
+                                "pqc_pubkey_hex": srv_b.engine.keypair.public_key.to_bytes().hex(),
+                                "pqc_signature_hex": "00" * 64,
+                            }
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as e_forge:
+                    urlopen_smart(forged_req, timeout=5.0)
+                self.assertEqual(e_forge.exception.code, 401)
+                e_forge.exception.close()
+
+                # Verify Macro-over-Micro Downward Causation is injected into micro-agent PoIA challenges!
+                chal_a = srv_a.engine.get_poia_challenge(sync_first=False, lang="en")
+                self.assertIn("group_mind_downward_causation", chal_a)
+                self.assertIn(
+                    chal_a["group_mind_downward_causation"]["macro_directive"],
+                    chal_a["llm_prompt"],
+                )
+
+                # Verify Live Honeybee Stop-Signal in `/v1/chat/completions` pays ONLY `good_scout_addr` (0 MTX to stop-suppressed `bad_scout_addr`)!
+                srv_b.engine.autodock_external_agents_and_llms(
+                    candidate_urls=[good_url, bad_url]
+                )
+                b_api_key = srv_b.engine.get_active_wallet_api_key()
+                bee_api_req = urllib.request.Request(
+                    f"{url_b}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-audit",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": "Calculate exact 10-block +25% MTX issuance via skill_mtx_halving_projection",
+                                }
+                            ],
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {b_api_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(bee_api_req, timeout=8.0) as bee_api_resp:
+                    bee_api_out = json.loads(bee_api_resp.read().decode("utf-8"))
+                payouts = bee_api_out["matrix_settlement"]["aggregated_peer_payouts"]
+                self.assertIn(good_scout_addr, payouts)
+                self.assertNotIn(bad_scout_addr, payouts)
+                sc_b = srv_b.engine.get_swarm_cognition_state()
+                self.assertGreaterEqual(
+                    sc_b["honeybee_cross_inhibition"]["total_stop_signals_emitted"], 1
+                )
+            finally:
+                srv_a.shutdown()
+                srv_b.shutdown()
+                good_hs.shutdown()
+                good_hs.server_close()
+                bad_hs.shutdown()
+                bad_hs.server_close()
 
 
 if __name__ == "__main__":
