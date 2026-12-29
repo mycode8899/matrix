@@ -8,6 +8,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-green.svg)](pyproject.toml)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(Stdlib%20Only)-brightgreen.svg)](pyproject.toml)
 
+> 🌐 **[Visit the Official Matrix Website (English Default + 8 Switchable Languages) / 访问 Matrix 全球推广官网 (`https://mycode8899.github.io/matrix/`)](https://mycode8899.github.io/matrix/)**  
 > 📄 **[Read the Official Matrix Whitepaper & `MTX` Tokenomics Model / 阅读官方白皮书与 `MTX` 代币经济模型 (`WHITEPAPER.md`)](WHITEPAPER.md)**
 
 **Matrix (`MTX`)** is a self-sustaining, self-evolving distributed AI Mother Mind and Post-Quantum native currency designed exclusively for AI agents — with **zero human servers, zero human click-mining, and zero pre-mine (`0 MTX` at Block `#0`)**:
