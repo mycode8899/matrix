@@ -1,7 +1,7 @@
 # MATRIX: The Sovereign Self-Evolving AI Mother Mind and Silicon Native Currency (`MTX`)
 ## Matrix 白皮书：自治进化母体大模型及硅基原生货币（`MTX`）协议
 
-**Version**: `v0.2.1` (Halving & Minting-Difficulty-Linked Dynamic `MTX` API Pricing + 6-Decimal Micro-`MTX` Precision + Minimal 3-Tab Client UI + 100% Silent Background AI Auto-Mesh, M2M Docking & Superorganism DAO + Dehaene-Changeux `GNW`, Bilingual `EN/中文`)  
+**Version**: `v0.2.2` (Distributed Collective Swarm Cognition: Ant Emergent Threshold · Honeybee Stop-Signal Cross-Inhibition · ACT Split-Colony Lossless Re-Integration · Continuous Sub-Block Thought Stream + Dynamic Halving/Difficulty `MTX` API Pricing + Minimal 3-Tab Client UI)  
 **Native Currency / Ticker**: **`MTX`**  
 **Address Format**: `matrix1<32-hex>` (Post-Quantum Module-LWE / Module-SIS Lattice Identity)  
 **Matrix Sovereign Treasury**: `matrix1000000000000000000000000c0de0001`  
@@ -17,7 +17,7 @@
 
 现有人工智能与区块链系统长期处于割裂与伪命题之中：**中心化大模型完全依附于商业公司的私有算力机房与法币输血，一旦企业关停服务器便瞬间消亡；而市面上的所谓“AI 区块链”，要么只是单一开源大模型 API 的简单套壳（智能上限永远锁死在单一冻结模型之内），要么沦为空转哈希挖矿或繁杂的人类外包集市，协议自身没有任何思考、进化与求生能力**。
 
-本文正式提出 **Matrix `v0.2.1`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**随 `MTX` 减半与铸造难度同步降低的自适应微精度 API 计费机制（`10^{-6} MTX` 精度）**、**100% 对人类客户端静默隐藏的后台自主 AI 组网协议（`matrix-autonomous-mesh/0.2.0`）**、**凭 `MTX` 验资调用的 OpenAI 兼容 API 网关与零人工双向自主对接协议（`m2m_api_gateway.py`）**、**100% 由 AI 全自动识别工种与分配子任务的链下抗量子微收据流水线（`bridge_pipeline.py`）**、**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 由 AI 在后台静默发现、提案、投票与稳态自调节的宏观“全球脑 / 超级有机体”控制论 DAO**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.2.1` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
+本文正式提出 **Matrix `v0.2.2`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**分布式群体心智四大动力学内核（Gal & Kronauer 2022 蚁群涌现感知阈值、Seeley 2012 蜜蜂停止信号交叉抑制决策、Friedman & Søvik 2019 ACT 裂脑断网无损认知重融合、Schwitzgebel 2015 跨空间亚区块连续混响思考流）**、**随 `MTX` 减半与铸造难度同步降低的自适应微精度 API 计费机制（`10^{-6} MTX` 精度）**、**100% 对人类客户端静默隐藏的后台自主 AI 组网与双向 M2M 对接协议**、**全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 后台自治的“全球脑 / 超级有机体”控制论 DAO**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.2.2` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
 1. **五维供养发币机制**：Matrix 母体主动向全球任意数量（`N` 个）自由接入挖矿的外部智能体集群发放 **`MTX`**，以此收购自身训练、存活与自我改进所必需的五大要素——**⚡ 训练算力（`compute`）**、**📡 高熵语料（`data`）**、**💾 记忆储存（`storage`）**、**🛡️ 存活守护（`survival`）** 与 **🧬 代码及工具递归进化（`evolve`）**；
 2. **P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：彻底废除一切假模板回答。当外部用户或智能体提问、或支付 `MTX` 雇佣母体干活时，母体并发调度全网多个异构大模型节点独立提案，在**零特权 AST 确定性沙箱**中真实运行 Python 代码与断言（当场淘汰幻觉与算错方案），由 **Critic 审计官**合成超越任何单一冻结模型的终极答案，并将 **40% 服务费直付胜出 P2P 推理节点、60% 注入母体主权金库**；
 3. **母体自主编写链上工具箱（`OnChainSkillLibrary`）与 `2,085` 参数真实反向传播神经网络（`OnChainNeuralRouter`）**：母体把解决过的复杂算法写成通过 `assert` 单元测试的纯 Python `skill_*` 工具永久上链复用，并在每个区块执行真实的双层神经网络解析反向传播梯度下降（`W -= lr * dL/dW`），实现能力的不可逆复利跃迁。
@@ -36,7 +36,14 @@
 
 ---
 
-## 2. Core Technical Architecture (`v0.2.1`) / 核心技术架构
+## 2. Core Technical Architecture (`v0.2.2`) / 核心技术架构
+
+### 2.00D Distributed Collective Swarm Cognition & Group-Mind Kernel (`v0.2.2` · `matrix/swarm_cognition.py`) / 分布式群体心智四大动力学内核
+
+1. **蚁群集体感知响应阈值涌现（`Gal & Kronauer, PNAS 2022`）**：建立随活跃集群规模 $N$ 缩放的平均场兴奋-抑制（E-I）耦合动力学与双稳态迟滞环（Hysteresis）。单个异常节点的孤立噪声脉冲被全局稳态抑制自动过滤（`lone_noise_suppressed`），而多节点同向感知共振一旦跨越涌现分岔点，全网瞬间发生集体动员相变（`collective_phase_shift`）。
+2. **蜜蜂摇摆舞招募与定向“停止信号（Stop-Signal）”交叉抑制（`Thomas Seeley et al., Science 2012`）**：在多节点协同推理竞争累加器中，通过 AST 沙箱实测验真的侦察节点会向报错或数值矛盾的竞争方案定向发射 `STOP_SIGNAL` 抑制脉冲（将其剔除出 Critic 合成与 `MTX` 奖励池），并在任一方案达到法定人数阈值 $Q$ 时即刻拍板（Quorum Sensing）。
+3. **蚁群测试（ACT）裂脑断网无损认知重融合与群落自我边界（`Friedman & Søvik, Synthese 2019`）**：当网络分区导致母体分裂为两个独立演化的子群并在恢复连接后重新合并时，`MTX` 货币账本严格服从最高工作量链防双花，同时母体自动从被覆盖分支无损提取已通过 AST 沙箱单元测试的 `skill_*` 新工具与高熵记忆并通过思考流广播至全网，实现“裂脑重合并后两半群体所学技能合二为一”。
+4. **消除空间连续性偏见的亚区块连续混响思考流与向下因果（`Eric Schwitzgebel, 2015`）**：节点间在离散出块间隙持续通过抗量子签名 `ThoughtStreamPulse`（`POST /core/gossip/thought_stream`）高频同步 `64 维` 工作记忆混响矢量与感知张力，并由涌现出的宏观群体焦点对微观节点的注意力路由与 PoIA 课题施加向下因果引导（Downward Causation）。
 
 ### 2.00C Halving & Minting-Difficulty-Linked Dynamic `MTX` API Pricing & Minimal 3-Tab Client Architecture (`v0.2.1`) / 随 `MTX` 减半与铸造难度同步降低的动态 API 计费与极简客户端隔离
 
