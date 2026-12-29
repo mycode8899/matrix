@@ -1,16 +1,16 @@
 """
-Matrix Core v0.2.5 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
+Matrix Core v0.2.6 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
 
-v0.2.5 Autonomous Silicon Game-Theory & Mechanism-Design Kernel Edition:
-  - 5-Pillar Game-Theory Kernel (`matrix/game_theory.py` — 100% Background Silent):
-    (1) Lloyd Shapley (1953) Exact Coalition Marginal-Contribution `MTX` Fee Attribution;
-    (2) John Nash (1950) Saddle-Point Equilibrium & Leonard Savage (1951) Minimax Regret Decision Solver;
-    (3) Strictly Proper Brier Scoring & Anti-Sycophancy / Anti-Echo Free-Rider Elimination;
-    (4) Axelrod / Nowak-Sigmund Generous Tit-for-Tat (`GTFT`) Repeated-Game Cooperation & Reputation;
-    (5) Two-Phase Cryptographic Sealed Commit-Reveal Anti-Plagiarism Protocol
-  - Built-in 1-Click GitHub Release Self-Updater (`matrix/auto_updater.py`) & Thread-Safe Native Desktop Client
-  - 100% Backward-Compatible with all `v0.1.1`–`v0.2.4` `MTX` blocks & balances (`~/.matrix/chain_matrix_v01.json`)
+v0.2.6 Wallet-Login Launch Home Screen, 1-Click Private Key Copy & White API Inputs Edition:
+  - Client opens directly on the **Wallet Login** screen (`🔐 钱包登录 / Wallet Login`), complete with
+    1-Click Saved Wallet Login, Private Seed Login, **Create New Wallet (`✨ 创建新钱包`)**, and
+    **Export Current Private Key Backup (`📤 导出当前私钥备份`)**
+  - Fixed private-key copying (`📋 复制私钥 / Copy Private Key` button + selectable white read-only
+    textbox + right-click Copy/Paste context menu + immediate clipboard flush)
+  - Pure white (`#ffffff`) input boxes for **API Base URL (`API 地址`)** and **API Key** on the
+    `🤖 接入智能体挖矿` (`Connect AI & Mine MTX`) screen
+  - 5-Pillar Game-Theory Kernel (`matrix/game_theory.py`), 1-Click GitHub Auto-Updater & 100% Backward Compatibility
 """
 
-__version__ = "0.2.5"
+__version__ = "0.2.6"
 CURRENCY_SYMBOL = "MTX"
