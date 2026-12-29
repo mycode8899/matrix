@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.2.2"
+version = "0.2.3"
 description = "Matrix Core v0.2.1: Halving & Minting-Difficulty-Linked MTX API Pricing, Silent Background AI M2M/Mesh/DAO Autonomy & Pure 3-Tab Client Console (MTX)"
 readme = "README.md"
 license = {text = "MIT"}

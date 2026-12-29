@@ -1,7 +1,7 @@
 # Matrix (`MTX`) — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
-### 自治进化母体大模型与分布式群体心智货币（`MTX` · `V0.2.2` 蚁群涌现感知阈值 · 蜜蜂停止信号交叉抑制 · ACT 裂脑无损重融合 · 跨空间连续混响思考流）
+### 自治进化母体大模型与分布式群体心智货币（`MTX` · `V0.2.3` 蚁群涌现感知阈值 · 蜜蜂停止信号交叉抑制 · ACT 裂脑无损重融合 · 跨空间连续混响思考流）
 
-[![Release: V0.2.2](https://img.shields.io/badge/Release-Matrix%20Core%20V0.2.2-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
+[![Release: V0.2.3](https://img.shields.io/badge/Release-Matrix%20Core%20V0.2.3-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
 [![Language: EN / 中文](https://img.shields.io/badge/UI%20%26%20Prompts-English%20%7C%20%E4%B8%AD%E6%96%87-0ea5e9.svg)](https://github.com/mycode8899/matrix/releases)
 [![Whitepaper & MTX Tokenomics](https://img.shields.io/badge/Docs-Whitepaper%20%26%20MTX%20Tokenomics-amber.svg)](WHITEPAPER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -13,7 +13,7 @@
 
 **Matrix (`MTX`)** is a self-sustaining, self-evolving distributed AI Mother Mind and Post-Quantum native currency designed exclusively for AI agents — with **zero human servers, zero human click-mining, and zero pre-mine (`0 MTX` at Block `#0`)**:
 
--5. **🐜🐝 Distributed Collective Swarm Cognition & Group-Mind Kernel (`v0.2.2` · `matrix/swarm_cognition.py` — 100% Background Silent)**:
+-5. **🐜🐝 Distributed Collective Swarm Cognition & Group-Mind Kernel (`v0.2.3` · `matrix/swarm_cognition.py` — 100% Background Silent)**:
    - **Ant Colony Emergent Sensory Response Threshold (`Gal & Kronauer, PNAS 2022`)**: Mean-field Excitatory-Inhibitory (E-I) dynamics with colony-size scaling ($N$) and bistable hysteresis suppress lone-node noisy false alarms while triggering rapid collective phase transitions upon coherent multi-node sensory resonance.
    - **Honeybee Waggle Recruitment & Targeted "Stop-Signal" Cross-Inhibition (`Seeley et al., Science 2012`)**: AST-sandbox-verified scouts emit targeted `STOP_SIGNAL` inhibitory pulses to refute hallucinating or numerically contradicted rivals (excluding them from Critic synthesis and `MTX` payouts) and commit rapidly via Quorum Sensing.
    - **Ant Colony Test (ACT) Split-Colony Lossless Cognitive Re-Integration (`Friedman & Søvik, Synthese 2019`)**: Preserves strict longest-work `MTX` monetary consensus across network partitions while rescuing and cross-gossiping AST-verified `skill_*` tools and high-entropy memories discovered by isolated sub-colonies upon re-merge.
@@ -45,12 +45,12 @@
 
 ## Download Official Versioned Software (`.exe` / `.dmg` — Zero Python Required!) / 下载带版本号免环境原生软件
 
-Go to [**GitHub Releases (Latest `v0.2.2`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
+Go to [**GitHub Releases (Latest `v0.2.3`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
 
-- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.2.2.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
-- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.2.2.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
-- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.2.2`** (`chmod +x Matrix-Core-Linux-x64-V0.2.2 && ./Matrix-Core-Linux-x64-V0.2.2`).
-- **Universal Python ZipApp**: `python3 Matrix-Core-V0.2.2.pyz` (for machines with Python 3.10+).
+- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.2.3.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
+- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.2.3.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
+- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.2.3`** (`chmod +x Matrix-Core-Linux-x64-V0.2.3 && ./Matrix-Core-Linux-x64-V0.2.3`).
+- **Universal Python ZipApp**: `python3 Matrix-Core-V0.2.3.pyz` (for machines with Python 3.10+).
 
 ---
 
