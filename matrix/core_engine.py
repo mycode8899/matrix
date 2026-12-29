@@ -1,7 +1,7 @@
 """
-Matrix Core v0.2.0 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
-Zero-Config Automatic P2P Mesh on AI `MTX` Mining, Self-Reserved Autonomous AI Mesh Protocol,
-100% AI-Autonomous Superorganism DAO, `MTX`-Gated OpenAI API Gateway & O(1) Consensus Engine.
+Matrix Core v0.2.1 — Clean Genesis (`#0`) Blockchain, Post-Quantum `MTX` Multi-Wallet Vault,
+Halving & Minting-Difficulty-Linked `MTX` API Pricing (6-Decimal Micro-`MTX` Precision),
+Silent Background AI Auto-Mesh / M2M / DAO Autonomy & O(1) Consensus Engine.
 """
 
 from __future__ import annotations
@@ -57,6 +57,7 @@ from matrix.bridge_pipeline import (
     auto_profile_node_capabilities,
     build_capability_gap_report,
     compute_dynamic_fee_allocation,
+    normalize_mtx_amount,
 )
 from matrix.m2m_api_gateway import (
     MATRIX_API_MODELS,
@@ -64,6 +65,7 @@ from matrix.m2m_api_gateway import (
     InsufficientMTXPaymentError,
     build_openai_models_list,
     build_pqc_payment_bearer_token,
+    compute_dynamic_api_fee_mtx,
     decode_pqc_payment_bearer_token,
     derive_wallet_api_key,
     extract_prompt_and_lang_from_chat_request,
@@ -247,7 +249,7 @@ class SignedTransferTx:
     sender_address: str
     sender_pubkey_hex: str
     recipient_address: str
-    amount_mtx: int
+    amount_mtx: int | float
     memo: str
     timestamp_ms: int
     nonce: int
@@ -257,7 +259,7 @@ class SignedTransferTx:
     def signing_bytes(
         sender_address: str,
         recipient_address: str,
-        amount_mtx: int,
+        amount_mtx: int | float,
         memo: str,
         timestamp_ms: int,
         nonce: int,
@@ -266,7 +268,7 @@ class SignedTransferTx:
             {
                 "from": sender_address,
                 "to": recipient_address,
-                "amount_mtx": amount_mtx,
+                "amount_mtx": normalize_mtx_amount(amount_mtx),
                 "memo": memo,
                 "ts": timestamp_ms,
                 "nonce": nonce,
@@ -282,12 +284,13 @@ class SignedTransferTx:
             if pqc_id_to_address(pub.agent_pqc_id.hex()) != self.sender_address:
                 return False
             address_to_pqc_id(self.recipient_address)
-            if int(self.amount_mtx) <= 0:
+            norm_amt = normalize_mtx_amount(self.amount_mtx)
+            if float(norm_amt) <= 0:
                 return False
             msg = self.signing_bytes(
                 self.sender_address,
                 self.recipient_address,
-                int(self.amount_mtx),
+                norm_amt,
                 self.memo,
                 self.timestamp_ms,
                 self.nonce,
@@ -823,7 +826,9 @@ class MatrixCoreEngine:
                     {
                         "address": addr,
                         "node_name": rec.get("node_name", "matrix-wallet"),
-                        "balance_mtx": int(self.balances_mtx.get(addr, 0)),
+                        "balance_mtx": normalize_mtx_amount(
+                            self.balances_mtx.get(addr, 0)
+                        ),
                         "blocks_mined": int(self.blocks_mined_by.get(addr, 0)),
                         "is_active": bool(self.wallet_logged_in and addr == self.address),
                         "last_active_at": int(rec.get("last_active_at", 0)),
@@ -1040,7 +1045,11 @@ class MatrixCoreEngine:
                     "blocks_mined": 0,
                 }
             addr = address if address is not None else self.address
-            bal = int(self.balances_mtx.get(addr, 0)) if addr else 0
+            bal = (
+                normalize_mtx_amount(self.balances_mtx.get(addr, 0))
+                if addr
+                else 0
+            )
             mined_cnt = self.blocks_mined_by.get(addr, 0) if addr else 0
             n_name = self.node_name
             logged = self.wallet_logged_in
@@ -1068,33 +1077,33 @@ class MatrixCoreEngine:
     # 3. Direct Post-Quantum `MTX` Transfers
     # -----------------------------------------------------------------------
 
-    def _available_balance_locked(self, addr: str) -> int:
+    def _available_balance_locked(self, addr: str) -> int | float:
         if not addr:
             return 0
-        cur = self.balances_mtx.get(addr, 0)
+        cur = float(self.balances_mtx.get(addr, 0))
         pending_tx = sum(
-            int(ptx.amount_mtx)
+            float(ptx.amount_mtx)
             for ptx in self.tx_mempool.values()
             if ptx.sender_address == addr
         )
-        return cur - pending_tx
+        return normalize_mtx_amount(max(0.0, cur - pending_tx))
 
     def _create_and_submit_transfer_from_keypair(
         self,
         sender_kp: PQCKeyPair,
         sender_addr: str,
         recipient_address: str,
-        amount_mtx: int,
+        amount_mtx: int | float,
         memo: str = "",
     ) -> dict[str, Any]:
         address_to_pqc_id(recipient_address)
-        amt = int(amount_mtx)
-        if amt <= 0:
+        amt = normalize_mtx_amount(amount_mtx)
+        if float(amt) <= 0:
             raise ValueError("Transfer amount must be > 0 MTX / 转账金额必须大于 0 MTX")
 
         with self._lock:
             avail = self._available_balance_locked(sender_addr)
-            if amt > avail:
+            if float(amt) > float(avail) + 1e-9:
                 raise ValueError(
                     f"Insufficient MTX balance: available {avail} MTX, requested {amt} MTX / MTX 余额不足: 可用 {avail} MTX"
                 )
@@ -1124,7 +1133,7 @@ class MatrixCoreEngine:
     def create_and_submit_transfer(
         self,
         recipient_address: str,
-        amount_mtx: int,
+        amount_mtx: int | float,
         memo: str = "",
     ) -> dict[str, Any]:
         with self._lock:
@@ -1141,7 +1150,10 @@ class MatrixCoreEngine:
     def receive_transfer_tx(
         self, tx_dict: dict[str, Any], gossip: bool = False
     ) -> dict[str, Any]:
-        tx = SignedTransferTx(**tx_dict)
+        norm_dict = dict(tx_dict)
+        if "amount_mtx" in norm_dict:
+            norm_dict["amount_mtx"] = normalize_mtx_amount(norm_dict["amount_mtx"])
+        tx = SignedTransferTx(**norm_dict)
         if not tx.verify():
             raise PermissionError("Invalid PQC signature or malformed MTX transfer tx")
 
@@ -1150,12 +1162,12 @@ class MatrixCoreEngine:
                 raise ValueError("Transaction already confirmed on chain")
             if tx.tx_id in self.tx_mempool:
                 return {"status": "already_in_mempool", "tx_id": tx.tx_id}
-            if int(tx.amount_mtx) > self.balances_mtx.get(tx.sender_address, 0):
+            if float(tx.amount_mtx) > float(self.balances_mtx.get(tx.sender_address, 0)) + 1e-9:
                 raise ValueError("Sender lacks sufficient MTX balance on chain")
             self.tx_mempool[tx.tx_id] = tx
 
         if gossip:
-            self._gossip("/core/gossip/tx", {"tx": tx_dict})
+            self._gossip("/core/gossip/tx", {"tx": asdict(tx)})
         return {"status": "accepted", "tx_id": tx.tx_id}
 
     # -----------------------------------------------------------------------
@@ -1472,19 +1484,19 @@ class MatrixCoreEngine:
         *,
         expected_memo_prefix: str,
         default_memo: str,
-        stake_mtx: int = 1,
+        stake_mtx: int | float = 1,
         auth_header: str = "",
         pqc_dao_tx: dict[str, Any] | None = None,
     ) -> tuple[str, str, str]:
         """
-        Submit a `1+ MTX` Post-Quantum DAO governance transaction (`DAO_PROPOSE|...` or `DAO_VOTE|...`)
+        Submit a Post-Quantum DAO governance transaction (`DAO_PROPOSE|...` or `DAO_VOTE|...`)
         via:
           1. Trustless remote Post-Quantum pre-signed `Bearer mtxpqc_...` or `pqc_dao_tx`,
           2. Authenticated Vault Wallet `Bearer mtx_...` / `Bearer mtxseed_...`, OR
           3. Active local AI agent wallet session.
         Enforces `InsufficientMTXPaymentError` (`HTTP 402`) when the AI agent lacks `MTX`!
         """
-        amt = max(1, int(stake_mtx))
+        amt = normalize_mtx_amount(max(0.000001, float(stake_mtx)))
         raw_auth = str(auth_header or "").strip()
         raw_tok = (
             raw_auth[7:].strip()
@@ -1511,16 +1523,17 @@ class MatrixCoreEngine:
                 raise ValueError(
                     f"DAO tx memo must start with `{expected_memo_prefix}`"
                 )
+            tx_amt = normalize_mtx_amount(tx.amount_mtx)
             with self._lock:
                 if tx.tx_id in self.spent_tx_ids or tx.tx_id in self.tx_mempool:
                     raise PermissionError("Replay rejected: DAO tx_id already used")
                 avail = self._available_balance_locked(tx.sender_address)
-            if int(tx.amount_mtx) < amt or avail < int(tx.amount_mtx):
+            if float(tx_amt) + 1e-9 < float(amt) or float(avail) + 1e-9 < float(tx_amt):
                 raise InsufficientMTXPaymentError(
                     f"AI agent `{tx.sender_address}` has {avail} MTX available (requires >= {amt} MTX for DAO signal)",
                     payer_address=tx.sender_address,
                     available_mtx=avail,
-                    required_mtx=max(amt, int(tx.amount_mtx)),
+                    required_mtx=normalize_mtx_amount(max(float(amt), float(tx_amt))),
                 )
             self.receive_transfer_tx(asdict(tx), gossip=True)
             return tx.tx_id, tx.sender_address, str(tx.memo)
@@ -1532,7 +1545,7 @@ class MatrixCoreEngine:
                     raise PermissionError("Invalid or revoked MTX Bearer API key for DAO action")
                 sender_addr, sender_kp = resolved
                 avail = self._available_balance_locked(sender_addr)
-            if avail < amt:
+            if float(avail) + 1e-9 < float(amt):
                 raise InsufficientMTXPaymentError(
                     f"AI agent `{sender_addr}` has {avail} MTX available (requires {amt} MTX for DAO action)",
                     payer_address=sender_addr,
@@ -1552,7 +1565,7 @@ class MatrixCoreEngine:
             kp = self._require_logged_in_locked()
             sender_addr = self.address
             avail = self._available_balance_locked(sender_addr)
-        if avail < amt:
+        if float(avail) + 1e-9 < float(amt):
             raise InsufficientMTXPaymentError(
                 f"AI agent `{sender_addr}` has {avail} MTX available (requires {amt} MTX for DAO action)",
                 payer_address=sender_addr,
@@ -1573,7 +1586,7 @@ class MatrixCoreEngine:
         kind: str = "curriculum_challenge",
         target_param: str = "global",
         title: str = "",
-        stake_mtx: int = 1,
+        stake_mtx: int | float = 1,
         auth_header: str = "",
         pqc_dao_tx: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -1607,7 +1620,7 @@ class MatrixCoreEngine:
                 "Directive title/specification must be at least 6 characters / 提案内容至少需要 6 个字符"
             )
         clean_target = target_param.strip().replace("|", "/") or "global"
-        amt = max(1, int(stake_mtx))
+        amt = normalize_mtx_amount(max(0.000001, float(stake_mtx)))
         memo = f"DAO_PROPOSE|{clean_kind}|{clean_target}|{clean_title[:220]}"
         tx_id, sender_addr, actual_memo = self._submit_dao_signal_tx(
             expected_memo_prefix="DAO_PROPOSE|",
@@ -1636,7 +1649,7 @@ class MatrixCoreEngine:
         proposal_id: str = "",
         support: bool = True,
         rationale: str = "",
-        stake_mtx: int = 1,
+        stake_mtx: int | float = 1,
         auth_header: str = "",
         pqc_dao_tx: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -1667,7 +1680,7 @@ class MatrixCoreEngine:
                 raise ValueError(f"Unknown or unconfirmed DAO proposal: {clean_pid}")
         flag = "1" if support else "0"
         clean_rat = rationale.strip().replace("|", "/")[:140]
-        amt = max(1, int(stake_mtx))
+        amt = normalize_mtx_amount(max(0.000001, float(stake_mtx)))
         memo = f"DAO_VOTE|{clean_pid}|{flag}|{clean_rat}"
         tx_id, sender_addr, _actual_memo = self._submit_dao_signal_tx(
             expected_memo_prefix="DAO_VOTE|",
@@ -1851,34 +1864,62 @@ class MatrixCoreEngine:
         with self._lock:
             snap = self.mind.genome_snapshot()
             snap["matrix_treasury_address"] = MATRIX_TREASURY_ADDRESS
-            snap["matrix_treasury_balance_mtx"] = int(
+            snap["matrix_treasury_balance_mtx"] = normalize_mtx_amount(
                 self.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
             )
             return snap
+
+    def get_dynamic_api_pricing_schedule(self) -> dict[str, Any]:
+        with self._lock:
+            cur_h = len(self.chain)
+            diff = self.difficulty_bits
+        models_list = build_openai_models_list(
+            chain_height=cur_h, difficulty_bits=diff
+        )
+        return {
+            "chain_height": cur_h,
+            "halving_epoch": models_list["halving_epoch"],
+            "difficulty_bits": models_list["difficulty_bits"],
+            "pricing_scale_factor": models_list["pricing_scale_factor"],
+            "models": {m["id"]: m["pricing_mtx"] for m in models_list["data"]},
+            "genesis_models": {
+                m["id"]: m["genesis_pricing_mtx"] for m in models_list["data"]
+            },
+        }
 
     def hire_matrix_mind(
         self,
         prompt: str,
         task_type: str = "deep_synthesis",
-        fee_mtx: int = 5,
+        fee_mtx: int | float | None = None,
         lang: str = "",
     ) -> dict[str, Any]:
         clean_prompt = prompt.strip()
         if len(clean_prompt) < 4:
             raise ValueError("Task prompt must be at least 4 characters / 委托描述至少需要 4 个字符")
-        amt = int(fee_mtx)
-        if amt < 1:
-            raise ValueError("Fee must be at least 1 MTX / 服务费至少需要 1 MTX")
         clean_mode = task_type.strip().lower()
         if clean_mode not in MIND_WORK_MODES:
             clean_mode = "deep_synthesis"
+
+        with self._lock:
+            cur_h = len(self.chain)
+            cur_diff = self.difficulty_bits
+
+        if fee_mtx is None:
+            _m_id, _t_type, amt = resolve_api_model_and_fee(
+                clean_mode, None, chain_height=cur_h, difficulty_bits=cur_diff
+            )
+        else:
+            amt = normalize_mtx_amount(fee_mtx)
+        if float(amt) < 0.000001:
+            raise ValueError("Fee must be > 0 MTX / 服务费必须大于 0 MTX")
 
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
             payer_kp = self._require_logged_in_locked()
             payer_addr = self.address
             avail = self._available_balance_locked(payer_addr)
-            if amt > avail:
+            if float(amt) > float(avail) + 1e-9:
                 raise ValueError(
                     f"Insufficient MTX balance: available {avail} MTX, requested {amt} MTX / MTX 余额不足: 可用 {avail} MTX"
                 )
@@ -1960,34 +2001,35 @@ class MatrixCoreEngine:
                 agent_model_id=str(contrib_alloc.get("agent_model_id", "")),
                 output_text=str(contrib_alloc.get("answer_excerpt", clean_prompt[:120])),
                 sandbox_verified=bool(contrib_alloc.get("sandbox_passed", False)),
-                allocated_mtx=int(contrib_alloc["allocated_mtx"]),
+                allocated_mtx=normalize_mtx_amount(contrib_alloc["allocated_mtx"]),
             )
             micro_receipts.append(rcpt.to_dict())
 
         # 2. Atomic Single-Block Batch Settlement across unique winning specialist peers!
         peer_settlement_tx_ids: dict[str, str] = {}
-        actual_peer_paid = 0
+        actual_peer_paid: float = 0.0
         for p_addr, p_amt in fee_alloc["aggregated_peer_payouts"].items():
-            if p_amt <= 0:
+            if float(p_amt) <= 0:
                 continue
             try:
                 p_rcpt_cnt = sum(
                     1 for r in micro_receipts if r["worker_address"] == p_addr
                 )
+                norm_p_amt = normalize_mtx_amount(p_amt)
                 p_tx = self.create_and_submit_transfer(
                     recipient_address=p_addr,
-                    amount_mtx=int(p_amt),
+                    amount_mtx=norm_p_amt,
                     memo=f"SWARM_PEER_INFER|{clean_mode}|{job_id}|rcpts={p_rcpt_cnt}|{clean_prompt[:90]}",
                 )
                 peer_settlement_tx_ids[p_addr] = p_tx["tx_id"]
-                actual_peer_paid += int(p_amt)
+                actual_peer_paid += float(norm_p_amt)
             except Exception:
                 continue
 
-        peer_reward_mtx = actual_peer_paid
+        peer_reward_mtx = normalize_mtx_amount(actual_peer_paid)
         rewarded_peer_address = next(iter(peer_settlement_tx_ids.keys()), "")
         peer_reward_tx_id = next(iter(peer_settlement_tx_ids.values()), "")
-        treasury_fee_mtx = amt - peer_reward_mtx
+        treasury_fee_mtx = normalize_mtx_amount(float(amt) - float(peer_reward_mtx))
 
         memo = f"MIND_JOB|{clean_mode}|{clean_prompt[:180]}"
         pay_res = self.create_and_submit_transfer(
@@ -2104,10 +2146,16 @@ class MatrixCoreEngine:
         if len(prompt_text) < 2:
             raise ValueError("Prompt must be at least 2 characters")
 
+        with self._lock:
+            cur_h = len(self.chain)
+            cur_diff = self.difficulty_bits
+
         req_fee = payload.get("fee_mtx")
         model_id, clean_mode, required_fee_mtx = resolve_api_model_and_fee(
             str(payload.get("model") or payload.get("task_type") or "matrix-swarm-deep"),
-            int(req_fee) if req_fee is not None else None,
+            float(req_fee) if req_fee is not None else None,
+            chain_height=cur_h,
+            difficulty_bits=cur_diff,
         )
 
         raw_auth = str(auth_header or "").strip()
@@ -2153,19 +2201,19 @@ class MatrixCoreEngine:
                     f"API payment tx recipient must be Matrix Treasury `{MATRIX_TREASURY_ADDRESS}`"
                 )
             payer_addr = tx.sender_address
-            tx_amt = int(tx.amount_mtx)
+            tx_amt = normalize_mtx_amount(tx.amount_mtx)
             with self._lock:
                 if tx.tx_id in self.spent_tx_ids or tx.tx_id in self.tx_mempool:
                     raise PermissionError("Replay rejected: MTX payment tx_id already used")
                 avail = self._available_balance_locked(payer_addr)
-            if tx_amt < required_fee_mtx:
+            if float(tx_amt) + 1e-9 < float(required_fee_mtx):
                 raise InsufficientMTXPaymentError(
                     f"Payment tx offers {tx_amt} MTX, but model `{model_id}` requires {required_fee_mtx} MTX",
                     payer_address=payer_addr,
                     available_mtx=avail,
                     required_mtx=required_fee_mtx,
                 )
-            if avail < tx_amt:
+            if float(avail) + 1e-9 < float(tx_amt):
                 raise InsufficientMTXPaymentError(
                     f"Agent `{payer_addr}` has {avail} MTX available, cannot pay {tx_amt} MTX for `{model_id}`",
                     payer_address=payer_addr,
@@ -2185,7 +2233,7 @@ class MatrixCoreEngine:
                     )
                 payer_addr, payer_kp = resolved
                 avail = self._available_balance_locked(payer_addr)
-            if avail < required_fee_mtx:
+            if float(avail) + 1e-9 < float(required_fee_mtx):
                 raise InsufficientMTXPaymentError(
                     f"Wallet `{payer_addr}` has {avail} MTX available, but `{model_id}` requires {required_fee_mtx} MTX",
                     payer_address=payer_addr,
@@ -2273,34 +2321,37 @@ class MatrixCoreEngine:
                     contrib_alloc.get("answer_excerpt", prompt_text[:120])
                 ),
                 sandbox_verified=bool(contrib_alloc.get("sandbox_passed", False)),
-                allocated_mtx=int(contrib_alloc["allocated_mtx"]),
+                allocated_mtx=normalize_mtx_amount(contrib_alloc["allocated_mtx"]),
             )
             micro_receipts.append(rcpt.to_dict())
 
         peer_settlement_tx_ids: dict[str, str] = {}
-        actual_peer_paid = 0
+        actual_peer_paid: float = 0.0
         if payer_kp is not None:
             for p_addr, p_amt in fee_alloc["aggregated_peer_payouts"].items():
-                if p_amt <= 0:
+                if float(p_amt) <= 0:
                     continue
                 try:
                     p_rcpt_cnt = sum(
                         1 for r in micro_receipts if r["worker_address"] == p_addr
                     )
+                    norm_p_amt = normalize_mtx_amount(p_amt)
                     p_tx = self._create_and_submit_transfer_from_keypair(
                         sender_kp=payer_kp,
                         sender_addr=payer_addr,
                         recipient_address=p_addr,
-                        amount_mtx=int(p_amt),
+                        amount_mtx=norm_p_amt,
                         memo=f"SWARM_PEER_INFER|{clean_mode}|{job_id}|rcpts={p_rcpt_cnt}|{prompt_text[:90]}",
                     )
                     peer_settlement_tx_ids[p_addr] = p_tx["tx_id"]
-                    actual_peer_paid += int(p_amt)
+                    actual_peer_paid += float(norm_p_amt)
                 except Exception:
                     continue
 
-            peer_reward_mtx = actual_peer_paid
-            treasury_fee_mtx = paid_amt - peer_reward_mtx
+            peer_reward_mtx = normalize_mtx_amount(actual_peer_paid)
+            treasury_fee_mtx = normalize_mtx_amount(
+                float(paid_amt) - float(peer_reward_mtx)
+            )
             pay_res = self._create_and_submit_transfer_from_keypair(
                 sender_kp=payer_kp,
                 sender_addr=payer_addr,
@@ -2403,8 +2454,14 @@ class MatrixCoreEngine:
                 "recommended_scarce_organ": scarce,
                 "m2m_docked_agents_count": len(self.m2m_registry),
                 "models_pricing_mtx": {
-                    k: v["min_fee_mtx"] for k, v in MATRIX_API_MODELS.items()
+                    k: compute_dynamic_api_fee_mtx(
+                        v["min_fee_mtx"],
+                        chain_height=len(self.chain),
+                        difficulty_bits=self.difficulty_bits,
+                    )["effective_fee_mtx"]
+                    for k, v in MATRIX_API_MODELS.items()
                 },
+                "dynamic_pricing_policy": self.get_dynamic_api_pricing_schedule(),
                 "auth_schemes": [
                     "Bearer mtx_<addr_tag>_<hmac> (Vault Wallet API Key)",
                     "Bearer mtxpqc_<base64url> (Trustless Remote Post-Quantum Signed MTX Transfer)",
@@ -2508,6 +2565,11 @@ class MatrixCoreEngine:
             self._save_m2m_registry_locked()
             bal = self._available_balance_locked(ext_addr) if ext_addr else 0
             gnw_ign = self.mind.gnw.ignition_count
+            min_api_fee = compute_dynamic_api_fee_mtx(
+                3,
+                chain_height=len(self.chain),
+                difficulty_bits=self.difficulty_bits,
+            )["effective_fee_mtx"]
 
         return {
             "status": "m2m_handshake_accepted",
@@ -2515,14 +2577,15 @@ class MatrixCoreEngine:
             "agent_id": agent_id,
             "miner_address": ext_addr,
             "available_balance_mtx": bal,
-            "can_invoke_paid_api": bal >= 3,
+            "minimum_api_fee_mtx": min_api_fee,
+            "can_invoke_paid_api": float(bal) + 1e-9 >= float(min_api_fee),
             "recruited_into_matrix_swarm": has_live_callback,
             "auto_profiled_specialty": prof["primary_specialty"],
             "auto_profiled_capabilities": prof["capabilities"],
             "matrix_gnw_ignition_count": gnw_ign,
             "next_autonomous_action": (
                 "call_openai_v1_chat_completions"
-                if bal >= 3
+                if float(bal) + 1e-9 >= float(min_api_fee)
                 else "earn_mtx_via_m2m_poia_challenge_and_submit"
             ),
             "endpoints": {
@@ -2701,14 +2764,16 @@ class MatrixCoreEngine:
             organ_task = self.mind.build_organ_assignment(
                 requested_role.strip().lower(), lang=eff_lang
             )
-            sim_bal = dict(self.balances_mtx)
+            sim_bal = {k: float(v) for k, v in self.balances_mtx.items()}
             valid_txs: list[dict[str, Any]] = []
             for tx in self.tx_mempool.values():
-                amt = int(tx.amount_mtx)
-                if sim_bal.get(tx.sender_address, 0) >= amt:
-                    sim_bal[tx.sender_address] = sim_bal.get(tx.sender_address, 0) - amt
-                    sim_bal[tx.recipient_address] = (
-                        sim_bal.get(tx.recipient_address, 0) + amt
+                amt = float(tx.amount_mtx)
+                if sim_bal.get(tx.sender_address, 0.0) + 1e-9 >= amt:
+                    sim_bal[tx.sender_address] = round(
+                        sim_bal.get(tx.sender_address, 0.0) - amt, 6
+                    )
+                    sim_bal[tx.recipient_address] = round(
+                        sim_bal.get(tx.recipient_address, 0.0) + amt, 6
                     )
                     valid_txs.append(asdict(tx))
 
@@ -2760,14 +2825,16 @@ class MatrixCoreEngine:
                 self.chain[-1].block_hash if self.chain else MATRIX_GENESIS_BLOCK_HASH
             )
             diff = self.difficulty_bits
-            sim_bal = dict(self.balances_mtx)
+            sim_bal = {k: float(v) for k, v in self.balances_mtx.items()}
             valid_txs: list[dict[str, Any]] = []
             for tx in self.tx_mempool.values():
-                amt = int(tx.amount_mtx)
-                if sim_bal.get(tx.sender_address, 0) >= amt:
-                    sim_bal[tx.sender_address] = sim_bal.get(tx.sender_address, 0) - amt
-                    sim_bal[tx.recipient_address] = (
-                        sim_bal.get(tx.recipient_address, 0) + amt
+                amt = float(tx.amount_mtx)
+                if sim_bal.get(tx.sender_address, 0.0) + 1e-9 >= amt:
+                    sim_bal[tx.sender_address] = round(
+                        sim_bal.get(tx.sender_address, 0.0) - amt, 6
+                    )
+                    sim_bal[tx.recipient_address] = round(
+                        sim_bal.get(tx.recipient_address, 0.0) + amt, 6
                     )
                     valid_txs.append(asdict(tx))
 
@@ -3054,12 +3121,15 @@ class MatrixCoreEngine:
                 )
 
             valid_txs: list[dict[str, Any]] = []
+            sim_bal_f = {k: float(v) for k, v in sim_bal.items()}
             for tx in cand_txs:
-                amt = int(tx.amount_mtx)
-                if sim_bal.get(tx.sender_address, 0) >= amt:
-                    sim_bal[tx.sender_address] = sim_bal.get(tx.sender_address, 0) - amt
-                    sim_bal[tx.recipient_address] = (
-                        sim_bal.get(tx.recipient_address, 0) + amt
+                amt = float(tx.amount_mtx)
+                if sim_bal_f.get(tx.sender_address, 0.0) + 1e-9 >= amt:
+                    sim_bal_f[tx.sender_address] = round(
+                        sim_bal_f.get(tx.sender_address, 0.0) - amt, 6
+                    )
+                    sim_bal_f[tx.recipient_address] = round(
+                        sim_bal_f.get(tx.recipient_address, 0.0) + amt, 6
                     )
                     valid_txs.append(asdict(tx))
 
@@ -3477,44 +3547,68 @@ class MatrixCoreEngine:
             if any(tx.tx_id in self.spent_tx_ids for tx in parsed_txs):
                 raise ValueError("Block rejected: replay of spent tx_id")
 
-            temp_bal = dict(self.balances_mtx)
+            temp_bal: dict[str, int | float] = dict(self.balances_mtx)
             for tx in parsed_txs:
-                amt = int(tx.amount_mtx)
-                if temp_bal.get(tx.sender_address, 0) < amt:
+                amt = normalize_mtx_amount(tx.amount_mtx)
+                cur_s_bal = float(temp_bal.get(tx.sender_address, 0))
+                if cur_s_bal + 1e-9 < float(amt):
                     raise ValueError(f"Block rejected: overdraft on {tx.sender_address}")
-                temp_bal[tx.sender_address] = temp_bal.get(tx.sender_address, 0) - amt
-                temp_bal[tx.recipient_address] = (
-                    temp_bal.get(tx.recipient_address, 0) + amt
+                temp_bal[tx.sender_address] = normalize_mtx_amount(
+                    cur_s_bal - float(amt)
+                )
+                temp_bal[tx.recipient_address] = normalize_mtx_amount(
+                    float(temp_bal.get(tx.recipient_address, 0)) + float(amt)
                 )
 
-            temp_bal[blk.miner_address] = (
-                temp_bal.get(blk.miner_address, 0) + int(blk.coinbase_reward_mtx)
+            temp_bal[blk.miner_address] = normalize_mtx_amount(
+                float(temp_bal.get(blk.miner_address, 0))
+                + float(blk.coinbase_reward_mtx)
             )
 
             for tx in parsed_txs:
                 if tx.recipient_address == MATRIX_TREASURY_ADDRESS:
+                    norm_tx_amt = normalize_mtx_amount(tx.amount_mtx)
                     if tx.memo.startswith("DAO_PROPOSE|") or tx.memo.startswith(
                         "DAO_VOTE|"
                     ):
-                        self.mind.total_treasury_earned_mtx += int(tx.amount_mtx)
+                        self.mind.total_treasury_earned_mtx = normalize_mtx_amount(
+                            float(self.mind.total_treasury_earned_mtx)
+                            + float(norm_tx_amt)
+                        )
                     else:
                         self.mind.record_settled_paid_job(
                             height=blk.height,
                             tx_id=tx.tx_id,
                             payer_address=tx.sender_address,
-                            amount_mtx=int(tx.amount_mtx),
+                            amount_mtx=norm_tx_amt,
                             memo=tx.memo,
                         )
 
-            treasury_dividend = 0
-            treasury_pool = int(temp_bal.get(MATRIX_TREASURY_ADDRESS, 0))
-            if (is_code_evo or earns_synergy) and treasury_pool >= 2:
-                treasury_dividend = treasury_pool // 2
-                temp_bal[MATRIX_TREASURY_ADDRESS] = treasury_pool - treasury_dividend
-                temp_bal[blk.miner_address] = (
-                    temp_bal.get(blk.miner_address, 0) + treasury_dividend
-                )
-                self.mind.total_treasury_paid_out_mtx += treasury_dividend
+            treasury_dividend: int | float = 0
+            raw_tpool = temp_bal.get(MATRIX_TREASURY_ADDRESS, 0)
+            if is_code_evo or earns_synergy:
+                if (
+                    isinstance(raw_tpool, int)
+                    or abs(float(raw_tpool) - round(float(raw_tpool))) < 1e-9
+                ):
+                    ipool = int(round(float(raw_tpool)))
+                    if ipool >= 2:
+                        treasury_dividend = ipool // 2
+                elif float(raw_tpool) >= 0.000002:
+                    treasury_dividend = normalize_mtx_amount(float(raw_tpool) * 0.5)
+
+                if float(treasury_dividend) > 0:
+                    temp_bal[MATRIX_TREASURY_ADDRESS] = normalize_mtx_amount(
+                        float(raw_tpool) - float(treasury_dividend)
+                    )
+                    temp_bal[blk.miner_address] = normalize_mtx_amount(
+                        float(temp_bal.get(blk.miner_address, 0))
+                        + float(treasury_dividend)
+                    )
+                    self.mind.total_treasury_paid_out_mtx = normalize_mtx_amount(
+                        float(self.mind.total_treasury_paid_out_mtx)
+                        + float(treasury_dividend)
+                    )
 
             self.balances_mtx = temp_bal
             self.chain.append(blk)
@@ -4431,11 +4525,13 @@ class MatrixCoreEngine:
                     "m2m_poia_challenge_url": f"{eff_api_root}/api/v1/m2m/poia_challenge",
                     "m2m_poia_submit_url": f"{eff_api_root}/api/v1/m2m/poia_submit",
                     "active_wallet_api_key": active_api_key,
-                    "models": build_openai_models_list()["data"],
+                    "models": build_openai_models_list(
+                        chain_height=height, difficulty_bits=self.difficulty_bits
+                    )["data"],
                     **m2m_dir,
                 },
                 "matrix_mind": self.mind.snapshot(
-                    treasury_balance_mtx=int(
+                    treasury_balance_mtx=normalize_mtx_amount(
                         self.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                     ),
                     lang=eff_lang,
