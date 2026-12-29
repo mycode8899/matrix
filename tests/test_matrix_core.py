@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.4")
+        self.assertEqual(__version__, "0.2.5")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.4.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.5.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.4.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.5.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -2993,18 +2993,18 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             "pyz",
         )
 
-        # 4. Spin up a local mock GitHub Releases HTTP server (`v0.2.5`) to test end-to-end
+        # 4. Spin up a local mock GitHub Releases HTTP server (`v9.9.0`) to test end-to-end
         # SHA-256 verified 1-click download, tamper rejection, script generation, and HTTP endpoints!
-        fake_win_bytes = b"MZ-MATRIX-CORE-WINDOWS-INSTALLER-V0.2.5-PAYLOAD" * 64
-        fake_dmg_bytes = b"UDIF-MATRIX-CORE-MACOS-DMG-V0.2.5-PAYLOAD" * 64
-        fake_lin_bytes = b"\x7fELF-MATRIX-CORE-LINUX-V0.2.5-PAYLOAD" * 64
+        fake_win_bytes = b"MZ-MATRIX-CORE-WINDOWS-INSTALLER-V9.9.0-PAYLOAD" * 64
+        fake_dmg_bytes = b"UDIF-MATRIX-CORE-MACOS-DMG-V9.9.0-PAYLOAD" * 64
+        fake_lin_bytes = b"\x7fELF-MATRIX-CORE-LINUX-V9.9.0-PAYLOAD" * 64
         win_sha = hashlib.sha256(fake_win_bytes).hexdigest()
         dmg_sha = hashlib.sha256(fake_dmg_bytes).hexdigest()
         lin_sha = hashlib.sha256(fake_lin_bytes).hexdigest()
         sums_txt = (
-            f"{win_sha}  Matrix-Core-Windows-x64-V0.2.5.exe\n"
-            f"{dmg_sha}  Matrix-Core-macOS-V0.2.5.dmg\n"
-            f"{lin_sha}  Matrix-Core-Linux-x64-V0.2.5\n"
+            f"{win_sha}  Matrix-Core-Windows-x64-V9.9.0.exe\n"
+            f"{dmg_sha}  Matrix-Core-macOS-V9.9.0.dmg\n"
+            f"{lin_sha}  Matrix-Core-Linux-x64-V9.9.0\n"
         ).encode("utf-8")
 
         gh_port_box = {"url": ""}
@@ -3018,30 +3018,30 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 if self.path == "/repos/mycode8899/matrix/releases/latest":
                     body = json.dumps(
                         {
-                            "tag_name": "v0.2.5",
-                            "name": "Matrix Core V0.2.5",
-                            "html_url": f"{base_u}/releases/tag/v0.2.5",
-                            "body": "Test release v0.2.5 with 1-click auto-updater.",
+                            "tag_name": "v9.9.0",
+                            "name": "Matrix Core V9.9.0",
+                            "html_url": f"{base_u}/releases/tag/v9.9.0",
+                            "body": "Test release v9.9.0 with 1-click auto-updater.",
                             "assets": [
                                 {
-                                    "name": "Matrix-Core-Windows-x64-V0.2.5.exe",
+                                    "name": "Matrix-Core-Windows-x64-V9.9.0.exe",
                                     "size": len(fake_win_bytes),
-                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-Windows-x64-V0.2.5.exe",
+                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-Windows-x64-V9.9.0.exe",
                                 },
                                 {
-                                    "name": "Matrix-Core-macOS-V0.2.5.dmg",
+                                    "name": "Matrix-Core-macOS-V9.9.0.dmg",
                                     "size": len(fake_dmg_bytes),
-                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-macOS-V0.2.5.dmg",
+                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-macOS-V9.9.0.dmg",
                                 },
                                 {
-                                    "name": "Matrix-Core-Linux-x64-V0.2.5",
+                                    "name": "Matrix-Core-Linux-x64-V9.9.0",
                                     "size": len(fake_lin_bytes),
-                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-Linux-x64-V0.2.5",
+                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-Linux-x64-V9.9.0",
                                 },
                                 {
-                                    "name": "SHA256SUMS-V0.2.5.txt",
+                                    "name": "SHA256SUMS-V9.9.0.txt",
                                     "size": len(sums_txt),
-                                    "browser_download_url": f"{base_u}/dl/SHA256SUMS-V0.2.5.txt",
+                                    "browser_download_url": f"{base_u}/dl/SHA256SUMS-V9.9.0.txt",
                                 },
                             ],
                         }
@@ -3054,10 +3054,10 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     return
 
                 payload_map = {
-                    "/dl/Matrix-Core-Windows-x64-V0.2.5.exe": fake_win_bytes,
-                    "/dl/Matrix-Core-macOS-V0.2.5.dmg": fake_dmg_bytes,
-                    "/dl/Matrix-Core-Linux-x64-V0.2.5": fake_lin_bytes,
-                    "/dl/SHA256SUMS-V0.2.5.txt": sums_txt,
+                    "/dl/Matrix-Core-Windows-x64-V9.9.0.exe": fake_win_bytes,
+                    "/dl/Matrix-Core-macOS-V9.9.0.dmg": fake_dmg_bytes,
+                    "/dl/Matrix-Core-Linux-x64-V9.9.0": fake_lin_bytes,
+                    "/dl/SHA256SUMS-V9.9.0.txt": sums_txt,
                 }
                 if self.path in payload_map:
                     raw_b = payload_map[self.path]
@@ -3103,9 +3103,9 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     api_url=mock_api,
                 )
                 self.assertTrue(u_win["update_available"])
-                self.assertEqual(u_win["latest_version"], "0.2.5")
+                self.assertEqual(u_win["latest_version"], "9.9.0")
                 self.assertEqual(
-                    u_win["asset_name"], "Matrix-Core-Windows-x64-V0.2.5.exe"
+                    u_win["asset_name"], "Matrix-Core-Windows-x64-V9.9.0.exe"
                 )
                 self.assertEqual(u_win["expected_sha256"], win_sha)
 
@@ -3165,7 +3165,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 with urlopen_smart(apply_req, timeout=5.0) as app_resp:
                     app_json = json.loads(app_resp.read().decode("utf-8"))
                 self.assertEqual(app_json["status"], "update_installer_launched")
-                self.assertEqual(app_json["latest_version"], "0.2.5")
+                self.assertEqual(app_json["latest_version"], "9.9.0")
                 # Confirm wallet balance (62 MTX) & block #1 remain 100% preserved!
                 self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
                 self.assertEqual(len(srv.engine.chain), 1)
@@ -3173,6 +3173,254 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 gh_srv.shutdown()
                 gh_srv.server_close()
+
+    def test_v025_five_pillar_game_theory_shapley_nash_brier_gtft_and_commit_reveal(
+        self,
+    ) -> None:
+        from matrix.bridge_pipeline import compute_dynamic_fee_allocation
+        from matrix.core_engine import pqc_id_to_address
+        from matrix.game_theory import (
+            CommitRevealAntiPlagiarismRegistry,
+            RepeatedGameReputationEngine,
+            compute_brier_proper_score,
+            compute_sealed_proposal_commitment,
+            compute_shapley_coalition_values,
+            evaluate_proper_scoring_and_anti_sycophancy,
+            solve_strategic_payoff_matrix,
+        )
+
+        # 1. Cooperative Game Theory — Exact Coalition Shapley Value (`\phi_i`):
+        # Verify Efficiency, Superadditive Specialist Synergy, and Null-Player Free-Rider Zeroing!
+        addr_math = pqc_id_to_address(LatticePQCScheme.keygen().agent_pqc_id.hex())
+        addr_audit = pqc_id_to_address(LatticePQCScheme.keygen().agent_pqc_id.hex())
+        addr_echo = pqc_id_to_address(LatticePQCScheme.keygen().agent_pqc_id.hex())
+
+        contribs = [
+            {
+                "miner_address": addr_math,
+                "capability": "math_code",
+                "stage": 1,
+                "verification_score": 95.0,
+                "sandbox_passed": True,
+                "brier_proper_score": 0.99,
+                "information_novelty": 1.0,
+                "is_free_rider_echo": False,
+            },
+            {
+                "miner_address": addr_audit,
+                "capability": "logic_audit",
+                "stage": 2,
+                "verification_score": 92.0,
+                "sandbox_passed": True,
+                "brier_proper_score": 0.98,
+                "information_novelty": 1.0,
+                "is_free_rider_echo": False,
+            },
+            {
+                "miner_address": addr_echo,
+                "capability": "math_code",
+                "stage": 1,
+                "verification_score": 90.0,
+                "sandbox_passed": False,
+                "brier_proper_score": 0.40,
+                "information_novelty": 0.18,
+                "is_free_rider_echo": True,
+            },
+        ]
+        shap = compute_shapley_coalition_values(contribs)
+        # Efficiency axiom: sum of individual Shapley values equals Grand Coalition value v(N)
+        self.assertAlmostEqual(
+            sum(shap["shapley_values"]), shap["grand_coalition_value"], places=3
+        )
+        # Echo copycat on already-covered `math_code` adds 0 marginal value to {math, audit} -> ~0% share!
+        self.assertGreater(shap["normalized_shares"][0], 0.45)
+        self.assertGreater(shap["normalized_shares"][1], 0.45)
+        self.assertLess(shap["normalized_shares"][2], 0.02)
+
+        fee_split = compute_dynamic_fee_allocation(10, contribs)
+        self.assertEqual(fee_split["allocation_mechanism"], "shapley_coalition_value")
+        self.assertGreaterEqual(fee_split["aggregated_peer_payouts"].get(addr_math, 0), 3)
+        self.assertGreaterEqual(fee_split["aggregated_peer_payouts"].get(addr_audit, 0), 3)
+        self.assertEqual(fee_split["aggregated_peer_payouts"].get(addr_echo, 0), 0)
+
+        # 2. Non-Cooperative Strategic Solver — Prisoner's Dilemma, Matching Pennies & Minimax Regret
+        pd = solve_strategic_payoff_matrix(
+            row_payoffs=[[3, 0], [5, 1]],
+            col_payoffs=[[3, 5], [0, 1]],
+            row_labels=["Cooperate", "Defect"],
+            col_labels=["Cooperate", "Defect"],
+        )
+        self.assertEqual(len(pd["pure_nash_equilibria"]), 1)
+        self.assertEqual(pd["pure_nash_equilibria"][0]["row_action"], "Defect")
+        self.assertEqual(pd["pure_nash_equilibria"][0]["col_action"], "Defect")
+        pareto_pairs = {
+            (o["row_action"], o["col_action"]) for o in pd["pareto_optimal_outcomes"]
+        }
+        self.assertIn(("Cooperate", "Cooperate"), pareto_pairs)
+        self.assertNotIn(("Defect", "Defect"), pareto_pairs)
+
+        pennies = solve_strategic_payoff_matrix(
+            row_payoffs=[[1, -1], [-1, 1]],
+            row_labels=["Heads", "Tails"],
+            col_labels=["Heads", "Tails"],
+        )
+        self.assertEqual(pennies["pure_nash_equilibria"], [])
+        self.assertAlmostEqual(
+            pennies["mixed_nash_equilibrium"]["row_strategy"][0], 0.5, delta=0.06
+        )
+        self.assertAlmostEqual(
+            pennies["mixed_nash_equilibrium"]["expected_row_payoff"], 0.0, delta=0.06
+        )
+
+        # 3. Information Economics — Strictly Proper Brier Score & Anti-Sycophancy / Anti-Echo
+        # Overconfident bluff (c=0.98, outcome=0) gets crushed vs calibrated honest agent (c=0.92, outcome=1)
+        self.assertGreater(compute_brier_proper_score(0.92, 1.0), 0.99)
+        self.assertLess(compute_brier_proper_score(0.98, 0.0), 0.05)
+
+        mock_props = [
+            {
+                "agent_model_id": "honest-math-prover",
+                "miner_address": addr_math,
+                "subtask_id": "sub-1",
+                "confidence": 0.94,
+                "latency_ms": 120.0,
+                "answer": "Verified 10-block +25% MTX issuance equals 620 MTX via sandbox execution.",
+                "verification_code": "result = 620\nassert result == 620",
+                "sandbox_verification": {"executed": True, "passed": True, "result": 620},
+                "verification_score": 90.0,
+            },
+            {
+                "agent_model_id": "overconfident-bluffer",
+                "miner_address": addr_audit,
+                "subtask_id": "sub-1",
+                "confidence": 0.99,
+                "latency_ms": 140.0,
+                "answer": "100% certain the 10-block issuance is 9999 MTX without doubt.",
+                "verification_code": "result = 9999\nassert result == 620",
+                "sandbox_verification": {"executed": True, "passed": False, "result": None},
+                "verification_score": 45.0,
+            },
+            {
+                "agent_model_id": "lazy-copycat-echo",
+                "miner_address": addr_echo,
+                "subtask_id": "sub-1",
+                "confidence": 0.80,
+                "latency_ms": 350.0,
+                "answer": "Verified 10-block +25% MTX issuance equals 620 MTX via sandbox execution.",
+                "verification_code": "",
+                "sandbox_verification": {"executed": False, "passed": False, "result": None},
+                "verification_score": 60.0,
+            },
+        ]
+        ps_out = evaluate_proper_scoring_and_anti_sycophancy(mock_props)
+        self.assertEqual(ps_out["overconfident_bluffs_penalized"], 1)
+        self.assertEqual(ps_out["free_rider_echoes_penalized"], 1)
+        self.assertTrue(mock_props[1]["is_overconfident_bluff"])
+        self.assertTrue(mock_props[2]["is_free_rider_echo"])
+        self.assertGreater(
+            mock_props[0]["verification_score"], mock_props[2]["verification_score"] + 40.0
+        )
+
+        # 4. Repeated-Game Generous Tit-for-Tat (`GTFT`) Retaliation & Forgiveness Recovery
+        gtft = RepeatedGameReputationEngine(forgiveness_rate=0.18)
+        r_coop = gtft.record_interaction(addr_math, cooperated=True, brier_score=0.96)
+        self.assertGreater(r_coop["trust_multiplier"], 1.0)
+        r_def = gtft.record_interaction(addr_audit, cooperated=False, brier_score=0.05)
+        self.assertLess(r_def["trust_multiplier"], 0.70)
+        self.assertEqual(r_def["gtft_response_stance"], "RETALIATE_GUARD")
+        # Reformed agent cooperates honestly twice -> Generous Forgiveness restores standing!
+        r_rec1 = gtft.record_interaction(addr_audit, cooperated=True, brier_score=0.95)
+        r_rec2 = gtft.record_interaction(addr_audit, cooperated=True, brier_score=0.95)
+        self.assertGreater(r_rec2["trust_multiplier"], r_def["trust_multiplier"] + 0.30)
+        self.assertEqual(r_rec2["gtft_response_stance"], "COOPERATE")
+
+        # 5. Two-Phase Cryptographic Commit-Reveal Anti-Plagiarism & Live HTTP/MCP Endpoints
+        cr = CommitRevealAntiPlagiarismRegistry()
+        c_hash = compute_sealed_proposal_commitment(
+            "job-alpha", addr_math, "Exact Nash Proof = 620", "a1b2c3d4"
+        )
+        cr.submit_commitment(
+            job_id="job-alpha",
+            miner_address=addr_math,
+            commitment_hash=c_hash,
+            timestamp_ms=1000,
+        )
+        # Tampered answer reveal is rejected with PermissionError!
+        with self.assertRaises(PermissionError):
+            cr.reveal_commitment(
+                job_id="job-alpha",
+                miner_address=addr_math,
+                answer_text="Plagiarized Modified Answer",
+                salt_hex="a1b2c3d4",
+                timestamp_ms=1050,
+            )
+        rev_ok = cr.reveal_commitment(
+            job_id="job-alpha",
+            miner_address=addr_math,
+            answer_text="Exact Nash Proof = 620",
+            salt_hex="a1b2c3d4",
+            timestamp_ms=1050,
+        )
+        self.assertTrue(rev_ok["verified_independent"])
+        # Second-mover trying to commit AFTER reveal window opened is rejected!
+        late_hash = compute_sealed_proposal_commitment(
+            "job-alpha", addr_echo, "Exact Nash Proof = 620", "deadbeef"
+        )
+        with self.assertRaises(ValueError):
+            cr.submit_commitment(
+                job_id="job-alpha",
+                miner_address=addr_echo,
+                commitment_hash=late_hash,
+                timestamp_ms=1060,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                # Verify minimal 3-tab Web UI has NO clutter human game-theory tab, while M2M & MCP expose full Game Theory API!
+                with urlopen_smart(f"{url}/", timeout=5.0) as html_r:
+                    html_txt = html_r.read().decode("utf-8")
+                self.assertNotIn("tab-gametheory", html_txt)
+
+                solve_req = urllib.request.Request(
+                    f"{url}/api/v1/m2m/game_theory/solve",
+                    data=json.dumps(
+                        {
+                            "row_payoffs": [[4, 1], [2, 3]],
+                            "col_payoffs": [[4, 2], [1, 3]],
+                            "row_labels": ["Stag", "Hare"],
+                            "col_labels": ["Stag", "Hare"],
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(solve_req, timeout=5.0) as sr:
+                    stag_out = json.loads(sr.read().decode("utf-8"))
+                self.assertEqual(len(stag_out["pure_nash_equilibria"]), 2)
+
+                mcp = MatrixMCPStdioServer(
+                    agent_name="gt-mcp", data_dir=tmp, use_default_seeds=False
+                )
+                mcp.core_engine = srv.engine
+                mcp_gt = mcp.execute_tool("matrix_game_theory_status", {})
+                self.assertEqual(mcp_gt["version"], "matrix-game-theory/0.2.5")
+                mcp_solve = mcp.execute_tool(
+                    "matrix_game_theory_solve",
+                    {"row_payoffs": [[3, 0], [5, 1]], "col_payoffs": [[3, 5], [0, 1]]},
+                )
+                self.assertEqual(len(mcp_solve["pure_nash_equilibria"]), 1)
+            finally:
+                srv.shutdown()
 
 
 if __name__ == "__main__":
