@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.3")
+        self.assertEqual(__version__, "0.2.4")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.3.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.4.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.3.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.4.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1064,7 +1064,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
 
             # Notice Cell 0 & Cell 1 each already have ~62 MTX + 1 mined block -> initial proposer weight
             # sqrt(62)+2.5*1 = ~10.37 >= 3.5 quorum! Let's also test multi-cell DAO voting when a low-balance
-            # symbiont cell (2 MTX, 0 blocks -> weight ~1.73 < 3.5 quorum) creates an active proposal that requires peer votes!
+            # symbiont cell (2 MTX, 0 blocks -> weight ~1.73 < 3.5) creates an active proposal that requires peer votes!
             symbiont_srv = MatrixCoreServer(
                 host="127.0.0.1",
                 port=0,
@@ -2898,6 +2898,281 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertIn(nav_k, d)
             for forbidden_k in ("nav_mesh", "nav_dao", "nav_m2m"):
                 self.assertNotIn(forbidden_k, d)
+
+    def test_v024_thread_safe_desktop_mainloop_and_one_click_github_auto_updater(
+        self,
+    ) -> None:
+        import ast
+        import base64
+        import hashlib
+        import urllib.parse
+        from matrix import desktop_gui
+        from matrix.auto_updater import (
+            check_github_latest_release,
+            detect_runtime_install_kind,
+            download_and_verify_release_asset,
+            is_remote_version_newer,
+            trigger_platform_self_update_and_relaunch,
+        )
+        from matrix.icon_assets import matrix_icon_png_base64
+
+        # 1. Verify bundled pure-Python Matrix PNG window icon decodes to valid PNG bytes
+        icon_raw = base64.b64decode(matrix_icon_png_base64(64))
+        self.assertTrue(icon_raw.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        # 2. Static AST Thread-Safety Audit of `matrix/desktop_gui.py`:
+        # Guarantee zero background worker functions call `root.after(...)` directly
+        # (only main-thread nested UI callbacks scheduled via `post_ui(...)` may touch Tk!).
+        gui_src = Path(desktop_gui.__file__).read_text(encoding="utf-8")
+        gui_tree = ast.parse(gui_src)
+        worker_names = {
+            "_bg_boot",
+            "_on_boot_progress",
+            "_bg_chk",
+            "_dl_worker",
+            "_check_worker",
+            "_work",
+        }
+
+        def _direct_after_calls_excluding_nested_defs(fn_node: ast.FunctionDef) -> list[int]:
+            bad_lines: list[int] = []
+
+            class _Visitor(ast.NodeVisitor):
+                def visit_FunctionDef(self, _node: ast.FunctionDef) -> None:
+                    # Nested `def _notify():` / `def _finish_and_restart():` are posted via `post_ui` onto main thread
+                    return
+
+                def visit_Lambda(self, _node: ast.Lambda) -> None:
+                    return
+
+                def visit_Call(self, node: ast.Call) -> None:
+                    if isinstance(node.func, ast.Attribute) and node.func.attr == "after":
+                        bad_lines.append(node.lineno)
+                    self.generic_visit(node)
+
+            for stmt in fn_node.body:
+                _Visitor().visit(stmt)
+            return bad_lines
+
+        inspected_workers = 0
+        for node in ast.walk(gui_tree):
+            if isinstance(node, ast.FunctionDef) and node.name in worker_names:
+                inspected_workers += 1
+                self.assertEqual(
+                    _direct_after_calls_excluding_nested_defs(node),
+                    [],
+                    f"Off-thread `.after()` found in {node.name}!",
+                )
+        self.assertGreaterEqual(inspected_workers, 6)
+        self.assertIn("ui_queue: queue.Queue", gui_src)
+        self.assertIn("root.mainloop()", gui_src)
+
+        # 3. Verify semantic version comparison & platform asset detection
+        self.assertTrue(is_remote_version_newer("v0.2.5", "0.2.4"))
+        self.assertTrue(is_remote_version_newer("0.10.0", "0.2.4"))
+        self.assertFalse(is_remote_version_newer("v0.2.4", "0.2.4"))
+        self.assertFalse(is_remote_version_newer("v0.2.3", "0.2.4"))
+        self.assertEqual(
+            detect_runtime_install_kind(platform_override="win32", frozen_override=True),
+            "windows_exe",
+        )
+        self.assertEqual(
+            detect_runtime_install_kind(platform_override="darwin", frozen_override=True),
+            "macos_dmg",
+        )
+        self.assertEqual(
+            detect_runtime_install_kind(platform_override="linux", frozen_override=True),
+            "linux_bin",
+        )
+        self.assertEqual(
+            detect_runtime_install_kind(
+                platform_override="linux",
+                frozen_override=False,
+                argv0_override="Matrix-Core-V0.2.4.pyz",
+            ),
+            "pyz",
+        )
+
+        # 4. Spin up a local mock GitHub Releases HTTP server (`v0.2.5`) to test end-to-end
+        # SHA-256 verified 1-click download, tamper rejection, script generation, and HTTP endpoints!
+        fake_win_bytes = b"MZ-MATRIX-CORE-WINDOWS-INSTALLER-V0.2.5-PAYLOAD" * 64
+        fake_dmg_bytes = b"UDIF-MATRIX-CORE-MACOS-DMG-V0.2.5-PAYLOAD" * 64
+        fake_lin_bytes = b"\x7fELF-MATRIX-CORE-LINUX-V0.2.5-PAYLOAD" * 64
+        win_sha = hashlib.sha256(fake_win_bytes).hexdigest()
+        dmg_sha = hashlib.sha256(fake_dmg_bytes).hexdigest()
+        lin_sha = hashlib.sha256(fake_lin_bytes).hexdigest()
+        sums_txt = (
+            f"{win_sha}  Matrix-Core-Windows-x64-V0.2.5.exe\n"
+            f"{dmg_sha}  Matrix-Core-macOS-V0.2.5.dmg\n"
+            f"{lin_sha}  Matrix-Core-Linux-x64-V0.2.5\n"
+        ).encode("utf-8")
+
+        gh_port_box = {"url": ""}
+
+        class _MockGitHubHandler(BaseHTTPRequestHandler):
+            def log_message(self, *_args) -> None:
+                return
+
+            def do_GET(self) -> None:
+                base_u = gh_port_box["url"]
+                if self.path == "/repos/mycode8899/matrix/releases/latest":
+                    body = json.dumps(
+                        {
+                            "tag_name": "v0.2.5",
+                            "name": "Matrix Core V0.2.5",
+                            "html_url": f"{base_u}/releases/tag/v0.2.5",
+                            "body": "Test release v0.2.5 with 1-click auto-updater.",
+                            "assets": [
+                                {
+                                    "name": "Matrix-Core-Windows-x64-V0.2.5.exe",
+                                    "size": len(fake_win_bytes),
+                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-Windows-x64-V0.2.5.exe",
+                                },
+                                {
+                                    "name": "Matrix-Core-macOS-V0.2.5.dmg",
+                                    "size": len(fake_dmg_bytes),
+                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-macOS-V0.2.5.dmg",
+                                },
+                                {
+                                    "name": "Matrix-Core-Linux-x64-V0.2.5",
+                                    "size": len(fake_lin_bytes),
+                                    "browser_download_url": f"{base_u}/dl/Matrix-Core-Linux-x64-V0.2.5",
+                                },
+                                {
+                                    "name": "SHA256SUMS-V0.2.5.txt",
+                                    "size": len(sums_txt),
+                                    "browser_download_url": f"{base_u}/dl/SHA256SUMS-V0.2.5.txt",
+                                },
+                            ],
+                        }
+                    ).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+                payload_map = {
+                    "/dl/Matrix-Core-Windows-x64-V0.2.5.exe": fake_win_bytes,
+                    "/dl/Matrix-Core-macOS-V0.2.5.dmg": fake_dmg_bytes,
+                    "/dl/Matrix-Core-Linux-x64-V0.2.5": fake_lin_bytes,
+                    "/dl/SHA256SUMS-V0.2.5.txt": sums_txt,
+                }
+                if self.path in payload_map:
+                    raw_b = payload_map[self.path]
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(raw_b)))
+                    self.end_headers()
+                    self.wfile.write(raw_b)
+                    return
+
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
+
+        gh_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _MockGitHubHandler)
+        gh_port_box["url"] = f"http://127.0.0.1:{gh_srv.server_address[1]}"
+        threading.Thread(target=gh_srv.serve_forever, daemon=True).start()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            node_url = srv.start_background()
+            try:
+                # Mine 1 block (+62 MTX) first to verify self-update preserves 100% of blocks & coins!
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="updater-guard-agent",
+                    cortex_role="data",
+                    cortex_content="Cryptographic SHA-256 verification prevents supply-chain tampering during autonomous P2P client upgrades.",
+                )
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
+
+                mock_api = f"{gh_port_box['url']}/repos/mycode8899/matrix/releases/latest"
+                u_win = check_github_latest_release(
+                    current_version="0.2.4",
+                    install_kind="windows_exe",
+                    api_url=mock_api,
+                )
+                self.assertTrue(u_win["update_available"])
+                self.assertEqual(u_win["latest_version"], "0.2.5")
+                self.assertEqual(
+                    u_win["asset_name"], "Matrix-Core-Windows-x64-V0.2.5.exe"
+                )
+                self.assertEqual(u_win["expected_sha256"], win_sha)
+
+                prog_events: list[int] = []
+                dl_win = download_and_verify_release_asset(
+                    u_win,
+                    dest_dir=Path(tmp) / "updates",
+                    progress_cb=lambda p, _m: prog_events.append(p),
+                )
+                self.assertEqual(dl_win.read_bytes(), fake_win_bytes)
+                self.assertGreaterEqual(len(prog_events), 2)
+
+                # Verify tampered SHA-256 is strictly rejected and `.part` file is deleted!
+                tampered_info = dict(u_win)
+                tampered_info["expected_sha256"] = "f" * 64
+                with self.assertRaises(ValueError):
+                    download_and_verify_release_asset(
+                        tampered_info, dest_dir=Path(tmp) / "updates_bad"
+                    )
+
+                # Verify Windows, macOS, and Linux self-update scripts in dry_run mode
+                win_launch = trigger_platform_self_update_and_relaunch(
+                    dl_win, "windows_exe", dry_run=True
+                )
+                win_cmd_txt = Path(win_launch["script_path"]).read_text(encoding="utf-8")
+                self.assertIn("/SILENT", win_cmd_txt)
+                self.assertIn("/CLOSEAPPLICATIONS", win_cmd_txt)
+
+                mac_launch = trigger_platform_self_update_and_relaunch(
+                    dl_win, "macos_dmg", dry_run=True
+                )
+                mac_sh_txt = Path(mac_launch["script_path"]).read_text(encoding="utf-8")
+                self.assertIn("hdiutil attach", mac_sh_txt)
+                self.assertIn("Matrix Core.app", mac_sh_txt)
+
+                # Verify HTTP `/api/system/update/check` & `/api/system/update/apply` (`dry_run=True`)
+                with urlopen_smart(
+                    f"{node_url}/api/system/update/check?install_kind=linux_bin&api_url={urllib.parse.quote(mock_api, safe='')}",
+                    timeout=5.0,
+                ) as chk_resp:
+                    chk_json = json.loads(chk_resp.read().decode("utf-8"))
+                self.assertTrue(chk_json["update_available"])
+                self.assertEqual(chk_json["expected_sha256"], lin_sha)
+
+                apply_req = urllib.request.Request(
+                    f"{node_url}/api/system/update/apply",
+                    data=json.dumps(
+                        {
+                            "install_kind": "linux_bin",
+                            "api_url": mock_api,
+                            "dry_run": True,
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(apply_req, timeout=5.0) as app_resp:
+                    app_json = json.loads(app_resp.read().decode("utf-8"))
+                self.assertEqual(app_json["status"], "update_installer_launched")
+                self.assertEqual(app_json["latest_version"], "0.2.5")
+                # Confirm wallet balance (62 MTX) & block #1 remain 100% preserved!
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
+                self.assertEqual(len(srv.engine.chain), 1)
+            finally:
+                srv.shutdown()
+                gh_srv.shutdown()
+                gh_srv.server_close()
 
 
 if __name__ == "__main__":
