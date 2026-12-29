@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.6")
+        self.assertEqual(__version__, "0.2.7")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.6.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.7.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.6.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.7.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3422,32 +3422,30 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             finally:
                 srv.shutdown()
 
-    def test_v026_wallet_login_first_screen_private_key_copy_and_white_api_inputs(
+    def test_v026_private_key_copy_and_white_api_inputs(
         self,
     ) -> None:
         from matrix import desktop_gui
 
         gui_src = Path(desktop_gui.__file__).read_text(encoding="utf-8")
 
-        # 1. Verify opening the Desktop Client lands on the Wallet Login screen FIRST (`switch_pane("wallet")`),
-        #    and that `nav_wallet`, `btn_new_wallet`, `btn_export_seed`, and `btn_copy_privkey` exist in EN & ZH!
+        # 1. Verify EN & ZH i18n dictionaries contain all Wallet Auth Gate, Private Key Copy & Export keys
         for lang_k in ("en", "zh"):
             d = desktop_gui.DESKTOP_I18N[lang_k]
             for req_k in (
-                "nav_wallet",
+                "gate_header_title",
                 "btn_new_wallet",
                 "btn_export_seed",
                 "btn_copy_privkey",
                 "btn_copy_backup_json",
+                "btn_enter_app",
             ):
                 self.assertIn(req_k, d)
 
-        self.assertIn('for t_key in ("wallet", "overview", "mining", "send", "ledger"):', gui_src)
-        self.assertIn('switch_pane("wallet")', gui_src)
-
-        # 2. Verify Private Key Copy functionality: selectable white read-only `priv_seed_entry`
+        # 2. Verify Private Key Copy functionality: selectable white read-only `priv_seed_entry` & `dlg_pk_entry`
         #    + dedicated `do_copy_private_key` + `copy_text_to_clipboard` flushing clipboard (`root.update()`)
         self.assertIn("def do_copy_private_key() -> None:", gui_src)
+        self.assertIn("def open_export_private_key_dialog() -> None:", gui_src)
         self.assertIn("def copy_text_to_clipboard(", gui_src)
         self.assertIn("readonlybackground=WHITE_INPUT_BG", gui_src)
         self.assertIn("root.clipboard_append(clean)", gui_src)
@@ -3458,8 +3456,8 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
         self.assertIn("api_url_entry = tk.Entry(\n            form,\n            textvariable=url_var,\n            bg=WHITE_INPUT_BG,", gui_src)
         self.assertIn("api_key_entry = tk.Entry(\n            api_key_frame,\n            textvariable=key_var,\n            show=\"*\",\n            bg=WHITE_INPUT_BG,", gui_src)
 
-        # 4. Verify Web Console (`core_ui.py`) also opens Wallet Drawer by default, provides 1-click
-        #    private key copy (`copyExportedPrivateSeed`), and styles `#llmBaseUrl` & `#llmApiKey` white!
+        # 4. Verify Web Console (`core_ui.py`) provides 1-click private key copy (`copyExportedPrivateSeed` & `copyGateCreatedSeed`)
+        #    and styles `#llmBaseUrl` & `#llmApiKey` white!
         with tempfile.TemporaryDirectory() as tmp:
             srv = MatrixCoreServer(
                 host="127.0.0.1",
@@ -3474,12 +3472,75 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             try:
                 with urlopen_smart(f"{url}/", timeout=5.0) as resp:
                     html = resp.read().decode("utf-8")
-                self.assertIn("padding: 1.15rem 1.3rem; margin-top: 1rem; display: block;", html)
                 self.assertIn('id="exportedSeedInput" class="white-input"', html)
                 self.assertIn('onclick="copyExportedPrivateSeed()"', html)
+                self.assertIn('onclick="copyGateCreatedSeed()"', html)
                 self.assertIn('id="llmBaseUrl" class="white-input"', html)
                 self.assertIn('id="llmApiKey" class="white-input"', html)
                 self.assertIn("background: #ffffff !important;", html)
+            finally:
+                srv.shutdown()
+
+    def test_v027_strict_two_stage_wallet_auth_gate_locks_all_pages_until_login(
+        self,
+    ) -> None:
+        from matrix import desktop_gui
+
+        gui_src = Path(desktop_gui.__file__).read_text(encoding="utf-8")
+
+        # 1. Native Desktop Client (`desktop_gui.py`):
+        #    - Starts unauthenticated (`auth_gate_state = {"authenticated": False}`) and invokes `lock_to_auth_gate()` on boot.
+        #    - `nav_frame` and `content_host` are NOT packed at startup (`pack_forget()` inside `lock_to_auth_gate()`),
+        #      leaving ONLY `auth_gate_frame` (Wallet Login & Create Wallet) visible on Page 1.
+        #    - `switch_pane` strictly blocks navigation (`if not auth_gate_state["authenticated"] or not eng.wallet_logged_in: return`).
+        #    - `wallet` is NOT a peer tab in `panes`; Page 2 tabs are strictly `("overview", "mining", "send", "ledger")`,
+        #      unlocked ONLY via `enter_authenticated_workspace()` after wallet login or new wallet creation,
+        #      and re-locked via `do_logout_wallet()` -> `lock_to_auth_gate()`.
+        self.assertIn('auth_gate_state = {"authenticated": False}', gui_src)
+        self.assertIn(
+            'if not auth_gate_state["authenticated"] or not eng.wallet_logged_in:\n                return',
+            gui_src,
+        )
+        self.assertIn('for t_key in ("overview", "mining", "send", "ledger"):', gui_src)
+        self.assertNotIn('for t_key in ("wallet",', gui_src)
+        self.assertIn("def enter_authenticated_workspace() -> None:", gui_src)
+        self.assertIn("def lock_to_auth_gate() -> None:", gui_src)
+        self.assertIn("content_host.pack_forget()", gui_src)
+        self.assertIn("nav_frame.pack_forget()", gui_src)
+        self.assertIn("auth_gate_frame.pack(fill=\"both\", expand=True)", gui_src)
+
+        # Verify `lock_to_auth_gate()` is called at initial window startup (not `enter_authenticated_workspace()`)
+        boot_tail = gui_src.split("# ALWAYS start locked at Page 1", 1)[1]
+        self.assertIn("lock_to_auth_gate()", boot_tail)
+
+        # 2. Web Console (`core_ui.py`):
+        #    - `GET /` renders Page 1 `#authGateView` visible by default and Page 2 `#mainAppView` hidden (`style="display:none;"`)!
+        #    - `let uiAuthenticated = false;` at load; `unlockMainWorkspace()` checks `if (!walletLoggedIn)` before showing `#mainAppView`;
+        #    - `logoutWallet()` calls `lockToAuthGate()` to hide `#mainAppView` and return to `#authGateView`.
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                with urlopen_smart(f"{url}/", timeout=5.0) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn('<div class="auth-gate-wrap" id="authGateView">', html)
+                self.assertIn(
+                    '<div class="container" id="mainAppView" style="display:none;">',
+                    html,
+                )
+                self.assertIn("let uiAuthenticated = false;", html)
+                self.assertIn("function unlockMainWorkspace()", html)
+                self.assertIn("function lockToAuthGate()", html)
+                self.assertIn("onclick=\"gateLoginWithSeed()\"", html)
+                self.assertIn("onclick=\"gateCreateNewWallet()\"", html)
             finally:
                 srv.shutdown()
 
