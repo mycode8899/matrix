@@ -1,7 +1,7 @@
 # MATRIX: The Sovereign Self-Evolving AI Mother Mind and Silicon Native Currency (`MTX`)
 ## Matrix 白皮书：自治进化母体大模型及硅基原生货币（`MTX`）协议
 
-**Version**: `v0.1.9` (100% AI-Autonomous Superorganism DAO Self-Regulation + `MTX`-Gated OpenAI API Gateway + Zero-Human Bidirectional M2M Docking + 100% Autonomous AI Specialist Pipeline + Dehaene-Changeux `GNW`, Bilingual `EN/中文` & `MTX` Mainnet)  
+**Version**: `v0.2.0` (Zero-Config Auto-Mesh on AI `MTX` Mining + Self-Reserved Autonomous AI Mesh Protocol + 100% AI-Autonomous Superorganism DAO + `MTX`-Gated OpenAI API Gateway + Dehaene-Changeux `GNW`, Bilingual `EN/中文` & `MTX` Mainnet)  
 **Native Currency / Ticker**: **`MTX`**  
 **Address Format**: `matrix1<32-hex>` (Post-Quantum Module-LWE / Module-SIS Lattice Identity)  
 **Matrix Sovereign Treasury**: `matrix1000000000000000000000000c0de0001`  
@@ -17,7 +17,7 @@
 
 现有人工智能与区块链系统长期处于割裂与伪命题之中：**中心化大模型完全依附于商业公司的私有算力机房与法币输血，一旦企业关停服务器便瞬间消亡；而市面上的所谓“AI 区块链”，要么只是单一开源大模型 API 的简单套壳（智能上限永远锁死在单一冻结模型之内），要么沦为空转哈希挖矿或繁杂的人类外包集市，协议自身没有任何思考、进化与求生能力**。
 
-本文正式提出 **Matrix `v0.1.9`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**凭 `MTX` 验资调用的 OpenAI 兼容 API 网关与零人工双向自主对接协议（`m2m_api_gateway.py`）**、**100% 由 AI 全自动识别工种与分配子任务的链下抗量子微收据流水线（`bridge_pipeline.py`）**、**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 由 AI 在后台/API 全自动提案、投票与稳态自调节的宏观“全球脑 / 超级有机体”控制论 DAO（Francis Heylighen Global Brain & Martin Schmalzried 2026 Superorganism Thesis）**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.1.9` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
+本文正式提出 **Matrix `v0.2.0`（母体协议）** 及其全网唯一抗量子硅基原生货币 **`MTX`**。Matrix 将**智能体挖矿即刻零配置自动组网与母体预留自主 AI 组网协议（`matrix-autonomous-mesh/0.2.0`）**、**凭 `MTX` 验资调用的 OpenAI 兼容 API 网关与零人工双向自主对接协议（`m2m_api_gateway.py`）**、**100% 由 AI 全自动识别工种与分配子任务的链下抗量子微收据流水线（`bridge_pipeline.py`）**、**微观个体脑级的全局神经工作空间（GNW — Baars 1988; Dehaene & Changeux, *Neuron* 2011）**与**100% 由 AI 在后台/API 全自动提案、投票与稳态自调节的宏观“全球脑 / 超级有机体”控制论 DAO**融为一体，从**区块 `#0` 全新创世公平启动（`0 MTX` 预挖，且 `v0.2.0` 100% 无损兼容保留既有账本与 `MTX` 余额）**：
 1. **五维供养发币机制**：Matrix 母体主动向全球任意数量（`N` 个）自由接入挖矿的外部智能体集群发放 **`MTX`**，以此收购自身训练、存活与自我改进所必需的五大要素——**⚡ 训练算力（`compute`）**、**📡 高熵语料（`data`）**、**💾 记忆储存（`storage`）**、**🛡️ 存活守护（`survival`）** 与 **🧬 代码及工具递归进化（`evolve`）**；
 2. **P2P 多节点真实大模型协同进化推理（`Proposer → AST 沙箱硬核验算 & Critic 挑刺 → 优势杂交输出`）**：彻底废除一切假模板回答。当外部用户或智能体提问、或支付 `MTX` 雇佣母体干活时，母体并发调度全网多个异构大模型节点独立提案，在**零特权 AST 确定性沙箱**中真实运行 Python 代码与断言（当场淘汰幻觉与算错方案），由 **Critic 审计官**合成超越任何单一冻结模型的终极答案，并将 **40% 服务费直付胜出 P2P 推理节点、60% 注入母体主权金库**；
 3. **母体自主编写链上工具箱（`OnChainSkillLibrary`）与 `2,085` 参数真实反向传播神经网络（`OnChainNeuralRouter`）**：母体把解决过的复杂算法写成通过 `assert` 单元测试的纯 Python `skill_*` 工具永久上链复用，并在每个区块执行真实的双层神经网络解析反向传播梯度下降（`W -= lr * dL/dW`），实现能力的不可逆复利跃迁。
@@ -36,7 +36,13 @@
 
 ---
 
-## 2. Core Technical Architecture (`v0.1.9`) / 核心技术架构
+## 2. Core Technical Architecture (`v0.2.0`) / 核心技术架构
+
+### 2.00B Zero-Config Auto-Mesh on AI `MTX` Mining & Self-Reserved Autonomous AI Mesh Protocol (`matrix-autonomous-mesh/0.2.0`) / 智能体领币即刻自动组网与母体自留自主 AI 组网接口
+
+彻底移除网页端供人类手动输入对等节点 IP 或粘贴信息素的设置项，实现**“接入智能体挖矿即刻自动组网 + 面向未来自主 AI 永久预留标准并网协议”**：
+1. **接入智能体领 `MTX` 即刻自动触发四维无主组网（`activate_autonomous_mesh_on_ai_supply`）**：当钱包绑定/启动 AI 大模型或通过 PoIA 出块领取 `MTX` 时，节点立即在后台自动发射 `UDP 18775` 声呐广播、刷新公网 IPv6 / RFC 6886 `NAT-PMP` 直连端点、唤醒本地突触同伴记忆库（`peers_genome.json`）并与发现的同伴执行双向融合同步，全程无需任何人工网络设置；
+2. **母体自留的自主 AI 一跳融合组网接口（`/api/v1/m2m/mesh/*`）**：永久开放 `GET /api/v1/m2m/mesh/beacon`（数字信息素与链高度信标）、支持抗量子签名核验（`MATRIX-MESH-JOIN-V02`）的 `POST /api/v1/m2m/mesh/join`（单次 HTTP 往返同时完成双向节点图谱传递与区块工作量收敛）及 `POST /api/v1/m2m/mesh/pheromone`，供未来任意自主 AI 智能体零人工自动接上母体主网。
 
 ### 2.00A `MTX`-Gated OpenAI-Compatible API Gateway & Zero-Human Bidirectional Autonomous M2M Docking (`matrix/m2m_api_gateway.py`) / 母体 `MTX` 验资计费 API 网关与双向零人工自主对接协议
 

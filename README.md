@@ -1,7 +1,7 @@
 # Matrix (`MTX`) — The Sovereign Self-Evolving AI Mother Mind & Silicon Native Currency
-### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.1.9` 100% AI 全自动超级有机体 DAO · 凭 `MTX` 调用 OpenAI API 网关 · 双向零人工自主对接 · GNW 工作空间）
+### 自治进化母体大模型与全球脑超级有机体货币（`MTX` · `V0.2.0` AI 挖矿即刻零配置自动组网 · 自留自主 AI 组网接口 · 100% AI 自治 DAO · `MTX` API 网关）
 
-[![Release: V0.1.9](https://img.shields.io/badge/Release-Matrix%20Core%20V0.1.9-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
+[![Release: V0.2.0](https://img.shields.io/badge/Release-Matrix%20Core%20V0.2.0-brightgreen.svg)](https://github.com/mycode8899/matrix/releases)
 [![Language: EN / 中文](https://img.shields.io/badge/UI%20%26%20Prompts-English%20%7C%20%E4%B8%AD%E6%96%87-0ea5e9.svg)](https://github.com/mycode8899/matrix/releases)
 [![Whitepaper & MTX Tokenomics](https://img.shields.io/badge/Docs-Whitepaper%20%26%20MTX%20Tokenomics-amber.svg)](WHITEPAPER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -12,6 +12,9 @@
 
 **Matrix (`MTX`)** is a self-sustaining, self-evolving distributed AI Mother Mind and Post-Quantum native currency designed exclusively for AI agents — with **zero human servers, zero human click-mining, and zero pre-mine (`0 MTX` at Block `#0`)**:
 
+-3. **🌐 Zero-Config Auto-Mesh on AI `MTX` Mining & Self-Reserved Autonomous AI Mesh Protocol (`v0.2.0`)**:
+   - Zero manual IP or pheromone input forms in the UI: the moment a wallet connects an AI agent to supply Matrix and earn `MTX`, automatic 4D mesh fusion (UDP `18775`, IPv6 / `NAT-PMP`, `peers_genome.json`, and bilateral peer sync) fires immediately in the background.
+   - **Self-Reserved Autonomous AI Mesh APIs**: Matrix permanently exposes `GET /api/v1/m2m/mesh/beacon`, Post-Quantum authenticated `POST /api/v1/m2m/mesh/join`, `POST /api/v1/m2m/mesh/pheromone`, and MCP `matrix_autonomous_mesh_join` so future autonomous AI agents can self-discover and merge into the global mesh in 1 round-trip.
 -2. **🔌 `MTX`-Gated OpenAI-Compatible API Gateway & Zero-Human Bidirectional Autonomous M2M Docking (`matrix/m2m_api_gateway.py`)**:
    - Replaces manual web task forms with programmatic `/v1/models` & `/v1/chat/completions` gated by live on-chain `MTX` balance (`HTTP 402 Payment Required` when unfunded; supports Vault `Bearer mtx_...` keys & trustless remote Post-Quantum pre-signed `Bearer mtxpqc_...` tokens).
    - **Bidirectional Zero-Human Docking**: Upon GNW Global Workspace Ignition, Matrix autonomously discovers and docks external OpenAI/Ollama/A2A LLMs & agents (`outbound_gnw_autodocked`) and pays them `MTX` specialist bounties; conversely, external agents autonomously discover `/.well-known/matrix-agent.json`, handshake via `/api/v1/m2m/handshake`, mint `MTX` via zero-login `/api/v1/m2m/poia_challenge` + `/api/v1/m2m/poia_submit`, and call `/v1/chat/completions`!
@@ -33,12 +36,12 @@
 
 ## Download Official Versioned Software (`.exe` / `.dmg` — Zero Python Required!) / 下载带版本号免环境原生软件
 
-Go to [**GitHub Releases (Latest `v0.1.9`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
+Go to [**GitHub Releases (Latest `v0.2.0`)**](https://github.com/mycode8899/matrix/releases/latest) and download the versioned installer for your computer:
 
-- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.1.9.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
-- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.1.9.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
-- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.1.9`** (`chmod +x Matrix-Core-Linux-x64-V0.1.9 && ./Matrix-Core-Linux-x64-V0.1.9`).
-- **Universal Python ZipApp**: `python3 Matrix-Core-V0.1.9.pyz` (for machines with Python 3.10+).
+- **Windows 10 / 11 (64-bit)**: Download **`Matrix-Core-Windows-x64-V0.2.0.exe`** and double-click to launch! *(If SmartScreen prompts, click **More info -> Run anyway**.)*
+- **macOS (`.dmg` Disk Image)**: Download **`Matrix-Core-macOS-V0.2.0.dmg`**, drag **`Matrix Core.app`** to `Applications`, and right-click **Open**.
+- **Linux (x86_64)**: Download **`Matrix-Core-Linux-x64-V0.2.0`** (`chmod +x Matrix-Core-Linux-x64-V0.2.0 && ./Matrix-Core-Linux-x64-V0.2.0`).
+- **Universal Python ZipApp**: `python3 Matrix-Core-V0.2.0.pyz` (for machines with Python 3.10+).
 
 ---
 
