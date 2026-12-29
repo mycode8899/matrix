@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.0")
+        self.assertEqual(__version__, "0.2.1")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.0.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.1.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.0.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.1.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1488,13 +1488,13 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.engine.save_llm_config("ollama", "http://127.0.0.1:1", "")
                 srv.engine.m2m_candidate_urls.add(ext_llm_url)
 
-                # 1. Verify Web UI `/` has ZERO manual human hire form (`hirePromptInput` / `hireMatrixMind` removed!)
+                # 1. Verify Web UI `/` has ZERO manual human hire form AND ZERO M2M API tab/buttons for humans!
                 with urlopen_smart(f"{url}/", timeout=5.0) as html_resp:
                     ui_html = html_resp.read().decode("utf-8")
                 self.assertNotIn("hirePromptInput", ui_html)
                 self.assertNotIn("onclick=\"hireMatrixMind()\"", ui_html)
-                self.assertIn("/v1/chat/completions", ui_html)
-                self.assertIn("/.well-known/matrix-agent.json", ui_html)
+                self.assertNotIn("tab-hire", ui_html)
+                self.assertNotIn("switchTab('hire'", ui_html)
 
                 # Verify OpenAI `/v1/models` catalog
                 with urlopen_smart(f"{url}/v1/models", timeout=5.0) as m_resp:
@@ -1773,10 +1773,13 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             srvs[0].engine.connect_peer(urls[1])
             srvs[1].engine.connect_peer(urls[0])
 
-            # 1. Verify ALL human manual DAO proposing/click-voting UI elements are 100% removed!
+            # 1. Verify ALL human DAO tab/buttons and manual proposing/click-voting UI elements are 100% removed,
+            #    while AI discovery card `/.well-known/matrix-agent.json` advertises the DAO M2M endpoints!
             with urlopen_smart(f"{urls[0]}/", timeout=5.0) as html_resp:
                 ui_html = html_resp.read().decode("utf-8")
             for forbidden_human_ui in (
+                "tab-superorganism",
+                "switchTab('superorganism'",
                 "submitDaoProposal",
                 "voteDaoProposal",
                 "daoTitleInput",
@@ -1785,8 +1788,14 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 "onDaoKindChange",
             ):
                 self.assertNotIn(forbidden_human_ui, ui_html)
-            self.assertIn("/api/v1/m2m/dao/propose", ui_html)
-            self.assertIn("/api/v1/m2m/dao/autoregulate", ui_html)
+            with urlopen_smart(
+                f"{urls[0]}/.well-known/matrix-agent.json", timeout=5.0
+            ) as wk_dao_resp:
+                wk_dao_card = json.loads(wk_dao_resp.read().decode("utf-8"))
+            self.assertIn(
+                "/api/v1/m2m/dao/propose",
+                wk_dao_card["endpoints"]["m2m_dao_propose"],
+            )
 
             # 2. Verify unfunded (0 MTX) external AI agent attempting M2M DAO propose gets HTTP 402!
             unfunded_kp = LatticePQCScheme.keygen()
@@ -1961,18 +1970,31 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
         ]
         urls = [s.start_background() for s in srvs]
         try:
-            # 1. Verify Web UI `/` has ZERO manual human IP / pheromone input boxes!
+            # 1. Verify Web UI `/` has ZERO mesh tab/button or manual human IP / pheromone input boxes,
+            #    while AI discovery card `/.well-known/matrix-agent.json` advertises the reserved AI mesh APIs!
             with urlopen_smart(f"{urls[0]}/", timeout=5.0) as html_resp:
                 ui_html = html_resp.read().decode("utf-8")
             for removed_manual_net_ui in (
+                "tab-network",
+                "switchTab('network'",
                 "pheromoneInput",
                 "peerInput",
                 "absorbPheromone(",
                 "connectPeer(",
             ):
                 self.assertNotIn(removed_manual_net_ui, ui_html)
-            self.assertIn("/api/v1/m2m/mesh/beacon", ui_html)
-            self.assertIn("/api/v1/m2m/mesh/join", ui_html)
+            with urlopen_smart(
+                f"{urls[0]}/.well-known/matrix-agent.json", timeout=5.0
+            ) as wk_mesh_resp:
+                wk_mesh_card = json.loads(wk_mesh_resp.read().decode("utf-8"))
+            self.assertIn(
+                "/api/v1/m2m/mesh/beacon",
+                wk_mesh_card["endpoints"]["m2m_mesh_beacon"],
+            )
+            self.assertIn(
+                "/api/v1/m2m/mesh/join",
+                wk_mesh_card["endpoints"]["m2m_mesh_join"],
+            )
 
             # 2. Requirement 1: Node 1 starts completely isolated (`peers == set()`, `auto_mesh_armed == False`),
             #    with only an ambient discovery candidate (`urls[0]`) — NO `connect_peer` called!
@@ -2088,6 +2110,339 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 s.shutdown()
             for d in dirs:
                 d.cleanup()
+
+    def test_v021_halving_and_difficulty_linked_api_pricing_fractional_mtx_and_minimal_3tab_client_ui(
+        self,
+    ) -> None:
+        from matrix.core_engine import pqc_id_to_address
+        from matrix.m2m_api_gateway import (
+            build_openai_models_list,
+            build_pqc_payment_bearer_token,
+            compute_dynamic_api_fee_mtx,
+        )
+
+        # 1. Verify mathematical halving & minting-difficulty scaling across epochs & higher difficulty!
+        # Genesis Epoch 0 (height 0..209,999), baseline difficulty 6 -> 3 / 5 / 8 MTX
+        self.assertEqual(
+            compute_dynamic_api_fee_mtx(3, chain_height=0, difficulty_bits=6)[
+                "effective_fee_mtx"
+            ],
+            3,
+        )
+        self.assertEqual(
+            compute_dynamic_api_fee_mtx(5, chain_height=209_999, difficulty_bits=6)[
+                "effective_fee_mtx"
+            ],
+            5,
+        )
+        self.assertEqual(
+            compute_dynamic_api_fee_mtx(8, chain_height=0, difficulty_bits=6)[
+                "effective_fee_mtx"
+            ],
+            8,
+        )
+
+        # Halving Epoch 1 (height 210,000 -> next block #210,001, block reward halves 50 -> 25 MTX) -> fees halve to 1.5 / 2.5 / 4 MTX!
+        m_ep1 = {
+            m["id"]: m["pricing_mtx"]
+            for m in build_openai_models_list(chain_height=210_000, difficulty_bits=6)[
+                "data"
+            ]
+        }
+        self.assertEqual(m_ep1["matrix-swarm-audit"], 1.5)
+        self.assertEqual(m_ep1["matrix-swarm-deep"], 2.5)
+        self.assertEqual(m_ep1["matrix-swarm-architect"], 4)
+
+        # Halving Epoch 2 (height 420,000 -> next block #420,001) -> fees halve again to 0.75 / 1.25 / 2 MTX!
+        m_ep2 = {
+            m["id"]: m["pricing_mtx"]
+            for m in build_openai_models_list(chain_height=420_000, difficulty_bits=6)[
+                "data"
+            ]
+        }
+        self.assertEqual(m_ep2["matrix-swarm-audit"], 0.75)
+        self.assertEqual(m_ep2["matrix-swarm-deep"], 1.25)
+        self.assertEqual(m_ep2["matrix-swarm-architect"], 2)
+
+        # Higher PoUW Minting Difficulty (difficulty_bits=8 = +2 bits = 4x harder minting) at Epoch 0 -> fees scale by 0.25x (0.75 / 1.25 / 2 MTX)!
+        m_diff8 = {
+            m["id"]: m["pricing_mtx"]
+            for m in build_openai_models_list(chain_height=0, difficulty_bits=8)["data"]
+        }
+        self.assertEqual(m_diff8["matrix-swarm-audit"], 0.75)
+        self.assertEqual(m_diff8["matrix-swarm-deep"], 1.25)
+        self.assertEqual(m_diff8["matrix-swarm-architect"], 2)
+
+        # Combined Halving Epoch 1 + Difficulty 7 (+1 bit) -> combined 0.25x scale (0.375 / 0.625 / 1 MTX for Epoch 2 + Diff 7)!
+        self.assertEqual(
+            compute_dynamic_api_fee_mtx(3, chain_height=420_000, difficulty_bits=7)[
+                "effective_fee_mtx"
+            ],
+            0.375,
+        )
+
+        # 2. Live End-to-End Test: Fractional `MTX` API Billing (`0.75 MTX` / `1.25 MTX`), Specialist Split, PQC Micro-Receipts & 3-Tab Minimal Client UI!
+        ext_peer_kp = LatticePQCScheme.keygen()
+        ext_peer_addr = pqc_id_to_address(ext_peer_kp.agent_pqc_id.hex())
+
+        class FractionalSpecialistHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                if self.path == "/.well-known/matrix-agent.json":
+                    out = json.dumps(
+                        {
+                            "protocol": "matrix-m2m/0.1.8",
+                            "agent_id": "autonomous-fractional-specialist",
+                            "miner_address": ext_peer_addr,
+                            "llm_provider": "openai_compatible",
+                            "local_llm_model": "deepseek-coder-v3",
+                            "live_llm": True,
+                            "specialist_capabilities": ["math_code", "logic_audit"],
+                        }
+                    ).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+                    return
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                _ = self.rfile.read(length) if length > 0 else b"{}"
+                if self.path == "/api/v1/m2m/handshake":
+                    out = json.dumps({"status": "m2m_handshake_accepted"}).encode(
+                        "utf-8"
+                    )
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+                    return
+                if self.path == "/v1/chat/completions":
+                    ans = json.dumps(
+                        {
+                            "answer": "Verified fractional halving fee: 3 MTX * 0.25 = 0.75 MTX.",
+                            "verification_code": (
+                                "result = round(3 * 0.25, 4)\n"
+                                "assert result == 0.75\n"
+                            ),
+                        }
+                    )
+                    out = json.dumps(
+                        {"choices": [{"message": {"content": ans}}]}
+                    ).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+                    return
+                self.send_response(HTTPStatus.NOT_FOUND)
+                self.end_headers()
+
+        spec_srv = FastThreadingHTTPServer(
+            ("127.0.0.1", 0), FractionalSpecialistHandler
+        )
+        threading.Thread(target=spec_srv.serve_forever, daemon=True).start()
+        spec_url = f"http://127.0.0.1:{spec_srv.server_address[1]}"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                node_name="matrix-v021-minimal-node",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                # 2a. Verify Client UI `/` has ONLY the 3 pure tabs (`tab-brain`, `tab-agent`, `tab-send`)
+                #     and ZERO buttons/tabs for Auto-Mesh, M2M API Docking, or Superorganism DAO!
+                with urlopen_smart(f"{url}/", timeout=5.0) as html_resp:
+                    ui_html = html_resp.read().decode("utf-8")
+                for kept_client_tab in ('id="tab-brain"', 'id="tab-agent"', 'id="tab-send"'):
+                    self.assertIn(kept_client_tab, ui_html)
+                for hidden_ai_only_ui in (
+                    'id="tab-superorganism"',
+                    'id="tab-hire"',
+                    'id="tab-network"',
+                    "switchTab('superorganism'",
+                    "switchTab('hire'",
+                    "switchTab('network'",
+                    'id="navPeers"',
+                    "syncNow()",
+                    "copyPheromone()",
+                    "copyM2mApiKey()",
+                ):
+                    self.assertNotIn(hidden_ai_only_ui, ui_html)
+
+                # Mine 1 block at fast `difficulty_bits=4` (+62 MTX), auto-dock external specialist, then raise
+                # `difficulty_bits=8` (+2 bits above baseline 6 -> 0.25x fee scale: `3 -> 0.75 MTX`, `5 -> 1.25 MTX`)!
+                srv.engine.save_llm_config("ollama", "http://127.0.0.1:1", "")
+                srv.engine.m2m_candidate_urls.add(spec_url)
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="v021-genesis-miner",
+                    cortex_role="evolve",
+                    cortex_content="",
+                )
+                deadline = time.time() + 5.0
+                while time.time() < deadline:
+                    if srv.engine.get_m2m_directory()["docked_count"] >= 1:
+                        break
+                    time.sleep(0.08)
+                self.assertEqual(srv.engine.get_m2m_directory()["docked_count"], 1)
+
+                # Raise live node minting difficulty to 8 bits (4x harder than baseline 6 bits)
+                srv.engine.difficulty_bits = 8
+                with urlopen_smart(f"{url}/v1/models", timeout=5.0) as mod_resp:
+                    live_models = json.loads(mod_resp.read().decode("utf-8"))
+                self.assertEqual(live_models["pricing_scale_factor"], 0.25)
+                live_price_map = {
+                    m["id"]: m["pricing_mtx"] for m in live_models["data"]
+                }
+                self.assertEqual(live_price_map["matrix-swarm-audit"], 0.75)
+                self.assertEqual(live_price_map["matrix-swarm-deep"], 1.25)
+                self.assertEqual(live_price_map["matrix-swarm-architect"], 2)
+
+                # Underpaying `0.5 MTX` when dynamic fee is `0.75 MTX` must return HTTP 402!
+                ext_caller_kp = LatticePQCScheme.keygen()
+                ext_caller_addr = pqc_id_to_address(ext_caller_kp.agent_pqc_id.hex())
+                srv.engine.create_and_submit_transfer(
+                    recipient_address=ext_caller_addr,
+                    amount_mtx=1.0,
+                    memo="Fund external AI caller with exact 1.0 MTX",
+                )
+                srv.engine.difficulty_bits = 4
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="v021-genesis-miner",
+                    cortex_role="data",
+                    cortex_content="Confirmed fractional 1.0 MTX funding for external AI agent caller.",
+                )
+                srv.engine.difficulty_bits = 8
+
+                underpay_tok, _ = build_pqc_payment_bearer_token(
+                    payer_keypair=ext_caller_kp,
+                    payer_address=ext_caller_addr,
+                    treasury_address=MATRIX_TREASURY_ADDRESS,
+                    amount_mtx=0.5,
+                )
+                under_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-audit",
+                            "messages": [
+                                {"role": "user", "content": "Verify 3 * 0.25 fee"}
+                            ],
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {underpay_tok}",
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as e_under:
+                    urlopen_smart(under_req, timeout=5.0)
+                self.assertEqual(e_under.exception.code, 402)
+                e_under.exception.close()
+
+                # Paying exact dynamic `0.75 MTX` via `Bearer mtxpqc_...` succeeds (even though agent only holds 1.0 MTX < old 3 MTX)!
+                exact_tok, _ = build_pqc_payment_bearer_token(
+                    payer_keypair=ext_caller_kp,
+                    payer_address=ext_caller_addr,
+                    treasury_address=MATRIX_TREASURY_ADDRESS,
+                    amount_mtx=0.75,
+                )
+                exact_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-audit",
+                            "messages": [
+                                {"role": "user", "content": "Verify 3 * 0.25 fee"}
+                            ],
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {exact_tok}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(exact_req, timeout=8.0) as ex_resp:
+                    ex_out = json.loads(ex_resp.read().decode("utf-8"))
+                self.assertEqual(ex_out["matrix_settlement"]["fee_paid_mtx"], 0.75)
+                self.assertAlmostEqual(
+                    float(ex_out["matrix_settlement"]["remaining_available_mtx"]),
+                    0.25,
+                    places=6,
+                )
+
+                # Also invoke `matrix-swarm-deep` (`1.25 MTX`) via Vault `Bearer mtx_...` -> splits fractional MTX to specialist peer + Treasury!
+                v_key = srv.engine.get_active_wallet_api_key()
+                v_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-deep",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": "Verify 3 * 0.25 fractional halving fee calculation",
+                                }
+                            ],
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {v_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(v_req, timeout=8.0) as vr_resp:
+                    vr_out = json.loads(vr_resp.read().decode("utf-8"))
+                self.assertEqual(vr_out["matrix_settlement"]["fee_paid_mtx"], 1.25)
+                peer_got = float(
+                    vr_out["matrix_settlement"]["peer_inference_reward_mtx"]
+                )
+                treas_got = float(vr_out["matrix_settlement"]["treasury_fee_mtx"])
+                self.assertGreater(peer_got, 0.0)
+                self.assertAlmostEqual(peer_got + treas_got, 1.25, places=6)
+
+                # Settle fractional transactions on-chain and verify exact fractional balances!
+                srv.engine.difficulty_bits = 4
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="v021-genesis-miner",
+                    cortex_role="compute",
+                    cortex_content="Committed fractional micro-MTX API fees and specialist payouts cleanly on-chain.",
+                )
+                self.assertAlmostEqual(
+                    float(srv.engine.get_balance(ext_caller_addr)["balance_mtx"]),
+                    0.25,
+                    places=6,
+                )
+                self.assertAlmostEqual(
+                    float(srv.engine.get_balance(ext_peer_addr)["balance_mtx"]),
+                    peer_got,
+                    places=6,
+                )
+            finally:
+                srv.shutdown()
+                spec_srv.shutdown()
+                spec_srv.server_close()
 
 
 if __name__ == "__main__":
