@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.2.1)'
+        description: 'Release tag to create or update (e.g. v0.2.2)'
         required: false
-        default: 'v0.2.1'
+        default: 'v0.2.2'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Install PyInstaller & Bundle Versioned Windows EXE
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.2' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $exeName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -59,7 +59,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.2' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -92,7 +92,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.2' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -104,8 +104,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.1' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dynamic Halving & Difficulty-Linked MTX API Pricing, Minimal 3-Tab Client & Silent AI Mesh/M2M/DAO (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.2' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Distributed Swarm Cognition Kernel (Ant Threshold · Bee Stop-Signal · ACT Split-Merge · Continuous Thought Stream) (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -113,16 +113,20 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Halving & Minting-Difficulty-Linked Dynamic `MTX` API Pricing & Pure Minimal 3-Tab Client (`MTX`)
-            ### `MTX` API 调用费随减半与挖矿难度自动同步降低（支持 `10⁻⁶ MTX` 微精度结算）+ 自动组网/API自主对接/超级有机体 DAO 100% 后台静默化（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Distributed Collective Swarm Cognition & Group-Mind Kernel (`MTX`)
+            ### 蚁群涌现感知阈值 + 蜜蜂停止信号交叉抑制 + ACT 裂脑无损认知重融合 + 跨空间亚区块连续混响思考流（100% 后台静默自治 · 极简 3 页签客户端 · 100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** links `MTX` API pricing directly to `MTX` halving epochs and PoUW minting difficulty while removing all AI-to-AI internal buttons/tabs from the human client UI so autonomous AI systems discover and operate them 100% silently in the background — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** upgrades the Mother Mind kernel (`matrix/swarm_cognition.py`) with four peer-reviewed collective swarm cognition mechanisms operating **100% silently in the background** (keeping the client UI strictly on its minimal 3 tabs and **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`**):
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **📉 Dynamic Halving & Minting-Difficulty-Linked `MTX` API Pricing (`compute_dynamic_api_fee_mtx`) / API 支付 `MTX` 数量与当前铸造难度及减半周期实时挂钩**：
-               - As `MTX` undergoes 210,000-block halvings or higher PoUW minting difficulty (`difficulty_bits > 6`), `MTX` becomes scarcer and more valuable — standard API tier fees (`3 / 5 / 8 MTX` at Genesis) automatically decrease in lockstep (`3/5/8 → 1.5/2.5/4 → 0.75/1.25/2 → 0.375/0.625/1 ...` down to `0.000001 MTX` 6-decimal micro-`MTX` precision across transfers, specialist splits, and PQC micro-receipts)!
-            2. **🤫 100% Silent Background AI Auto-Mesh, API Autonomous Docking & Global Brain Superorganism DAO (Minimal 3-Tab Client UI) / 纯 AI 自治功能从客户端彻底隐身**：
-               - Removed the **Auto-Mesh & Reserved AI Mesh API**, **`MTX` API & Autonomous M2M Docking**, and **Global Brain Superorganism DAO** tabs/buttons from the client UI: the client now displays ONLY the **3 pure tabs** (`🧠 Matrix Mind`, `🤖 Connect AI Agent & Earn MTX`, `💸 Send MTX`), while autonomous AIs self-discover and interact with Matrix 100% silently in the background via `/.well-known/matrix-agent.json`, `/v1/chat/completions`, `/api/v1/m2m/mesh/*`, and `/api/v1/m2m/dao/*`!
+            1. **🐜 Ant Colony Emergent E-I Sensory Response Threshold (`Gal & Kronauer, PNAS 2022`) / 蚁群兴奋-抑制动态平衡与群体规模自适应感知相变**：
+               - Replaces static ignition thresholds with colony-size-scaled ($N$) mean-field Excitatory-Inhibitory dynamics & bistable hysteresis: automatically suppresses single-node noisy false alarms while triggering synchronized collective phase transitions upon multi-node sensory resonance.
+            2. **🐝 Honeybee Waggle Recruitment, Targeted `STOP_SIGNAL` Cross-Inhibition & Quorum Commitment (`Seeley et al., Science 2012`) / 蜜蜂摇摆舞招募与“停止信号”交叉抑制拍板**：
+               - AST-sandbox-verified scouts emit targeted `STOP_SIGNAL` inhibitory pulses against failing or numerically contradicted rival proposals (disqualifying them from Critic synthesis and `MTX` payouts) and commit rapidly upon reaching Quorum $Q$.
+            3. **🧪 Ant Colony Test (ACT) Split-Colony Lossless Cognitive Re-Integration (`Friedman & Søvik, Synthese 2019`) / 裂脑断网重融合无损吸收技能与高熵记忆**：
+               - When partitioned sub-colonies reconnect, `MTX` balances strictly follow the highest-work canonical chain while AST-verified `skill_*` tools and high-entropy memories forged on the shorter partition are automatically salvaged and cross-gossiped across the unified swarm!
+            4. **🌊 Spatial-Contiguity-Free Sub-Block Continuous Reverberant Thought Stream & Downward Causation (`Eric Schwitzgebel, 2015`) / 跨空间亚区块连续混响思考流与宏观向下因果**：
+               - Online AI nodes exchange Post-Quantum signed `ThoughtStreamPulse`s (`POST /core/gossip/thought_stream`) between discrete 15s blocks, continuously synchronizing `64-D` GNW working memory and exerting downward macro-guidance over micro-node PoIA tasks.
 
             ---
 
