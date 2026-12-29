@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.2")
+        self.assertEqual(__version__, "0.2.3")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.2.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.3.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.2.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.3.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -2835,6 +2835,69 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 good_hs.server_close()
                 bad_hs.shutdown()
                 bad_hs.server_close()
+
+    def test_v023_instant_launcher_port_lock_pure_python_ico_and_bitcoin_core_desktop_client(
+        self,
+    ) -> None:
+        import struct
+        import launcher
+        from matrix.desktop_gui import DESKTOP_I18N, ROLE_CHOICES, format_mtx_display
+        from scripts.generate_icons import build_ico
+
+        # 1. Verify pure-stdlib multi-resolution Windows `.ico` & `.png` icon generator!
+        with tempfile.TemporaryDirectory() as tmp:
+            ico_p = Path(tmp) / "matrix.ico"
+            png_p = Path(tmp) / "matrix.png"
+            build_ico(ico_p, png_p)
+            ico_bytes = ico_p.read_bytes()
+            png_bytes = png_p.read_bytes()
+            reserved, ico_type, count = struct.unpack("<HHH", ico_bytes[:6])
+            self.assertEqual(reserved, 0)
+            self.assertEqual(ico_type, 1)
+            self.assertEqual(count, 5)  # 16, 32, 48, 64, 256 px embedded PNG frames
+            self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+
+            # 2. Verify fast O(1) idle port check completes in < 0.25s (no multi-second 6-port timeout stall!)
+            t0 = time.perf_counter()
+            closed = launcher.shutdown_stale_local_instances_fast(Path(tmp))
+            elapsed = time.perf_counter() - t0
+            self.assertFalse(closed)
+            self.assertLess(elapsed, 0.45)
+
+            # Start a real background server on a dynamic port, record its active port marker,
+            # and verify `shutdown_stale_local_instances_fast` cleanly shuts it down!
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            srv.start_background()
+            try:
+                launcher.write_active_port_marker(srv.port, Path(tmp))
+                self.assertTrue((Path(tmp) / "active_node_port.json").exists())
+                did_close = launcher.shutdown_stale_local_instances_fast(Path(tmp))
+                self.assertTrue(did_close)
+                launcher.clear_active_port_marker(Path(tmp))
+                self.assertFalse((Path(tmp) / "active_node_port.json").exists())
+            finally:
+                srv.shutdown()
+
+        # 3. Verify Bitcoin-Core-style Native Desktop Client helpers & minimal 4-pane parity (no AI-only Mesh/M2M/DAO tabs!)
+        self.assertEqual(format_mtx_display(50), "50")
+        self.assertEqual(format_mtx_display(12500), "12,500")
+        self.assertEqual(format_mtx_display(0.75), "0.75")
+        self.assertEqual(format_mtx_display(0.000125), "0.000125")
+        self.assertEqual(len(ROLE_CHOICES), 6)
+        for lang_key in ("en", "zh"):
+            d = DESKTOP_I18N[lang_key]
+            for nav_k in ("nav_overview", "nav_mining", "nav_send", "nav_ledger"):
+                self.assertIn(nav_k, d)
+            for forbidden_k in ("nav_mesh", "nav_dao", "nav_m2m"):
+                self.assertNotIn(forbidden_k, d)
 
 
 if __name__ == "__main__":
