@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.2.5)'
+        description: 'Release tag to create or update (e.g. v0.2.6)'
         required: false
-        default: 'v0.2.5'
+        default: 'v0.2.6'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.6' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.6' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.6' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.5' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 5-Pillar Autonomous Game-Theory & Mechanism-Design Kernel (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.6' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Wallet-Login Home Screen, 1-Click Private Key Copy & White API Inputs (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,22 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 5-Pillar Autonomous Game-Theory & Mechanism-Design Kernel (`MTX`)
-            ### 五大博弈论与机制设计内核（夏普利值公平分润 · 纳什均衡与最小最大遗憾决策 · Brier 严格恰当评分防敷衍 · GTFT 演化合作信誉 · 哈希承诺-揭示防抄袭）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Wallet-Login Home Screen, 1-Click Private Key Copy & White API Inputs (`MTX`)
+            ### 启动首屏直达【钱包登录 / 创建新钱包 / 导出私钥备份】+ 一键复制私钥 + 白色高对比度 API 输入框
 
-            > 💡 **1-Click Upgrade from `V0.2.4` / 已安装 `V0.2.4` 的用户无需手动下载**：直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.2.5`** 即可自动校验 SHA-256 并无损热升级至 `V0.2.5`！
+            > 💡 **1-Click Upgrade from `V0.2.4` / `V0.2.5`**：已安装旧版的用户无需手动下载，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.2.6`** 即可自动校验 SHA-256 并无损升级（100% 保留所有区块与 `MTX` 资产）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` (`matrix/game_theory.py`) / 本次博弈论五大升级
-            1. **⚖️ Cooperative Game Theory — Exact Coalition Shapley Value (`\phi_i(v)`) Fee Split / 合作博弈：夏普利值联盟边际贡献公平分润**：
-               - Replaces naive linear score division with Lloyd Shapley (1953) exact coalition marginal-contribution attribution (`\phi_i(v)`), rewarding complementary multi-specialist synergy (`Stage-1 -> Stage-2`) while driving redundant sybil clones and zero-marginal-value copycats to `0 MTX`!
-            2. **♟️ Non-Cooperative Strategic Equilibrium — Mixed Nash Saddle-Point & Savage Minimax Regret Solver / 非合作策略博弈：纳什均衡与萨维奇最小最大遗憾决策**：
-               - Evaluates competing AI proposals against a 5-state adversarial Nature payoff matrix via Multiplicative-Weights Hedge no-regret dynamics, selecting robust Nash/Minimax-Regret decisions and exposing a general bimatrix & zero-sum game solver (`/api/v1/m2m/game_theory/solve` & MCP `matrix_game_theory_solve`).
-            3. **🎯 Information Economics — Strictly Proper Brier Scoring & Anti-Sycophancy / 信息经济学：Brier 严格恰当评分与防跟风抄袭机制**：
-               - Enforces $S_{\text{Brier}}(c, o) = 1 - (c - o)^2$ so truthful epistemic confidence maximizes expected payoff, heavily penalizing overconfident unverified bluffs and disqualifying verbatim free-rider echo copies (`jaccard >= 0.80`).
-            4. **🤝 Evolutionary Repeated Game — Generous Tit-for-Tat (`GTFT`) Trust Engine / 重复演化博弈：慷慨一报还一报长期信誉演化**：
-               - Implements Axelrod (1984) & Nowak-Sigmund (*Nature*, 1992) repeated-game dynamics: honest PoIA blocks & passing sandbox proofs raise routing/payout trust up to `1.25x`, hallucinations trigger immediate Tit-for-Tat discount (`0.45x`), and generous forgiveness ($g = 0.18$) lets upgraded AI nodes recover cooperative standing.
-            5. **🔐 Cryptographic Asymmetric-Information Game — Two-Phase Sealed Commit-Reveal / 密码学不完全信息博弈：两阶段哈希承诺-揭示防搭便车协议**：
-               - Eliminates second-mover plagiarism via `BLAKE2b-256` pre-commitments (`H_commit`) verified in constant time upon reveal (`/api/v1/m2m/game_theory/commit` & `/reveal`).
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次客户端体验升级
+            1. **🔐 Wallet Login as Launch Home Screen / 打开客户端首屏直达【钱包登录】页**：
+               - Opening Matrix Core now lands directly on the **`🔐 钱包登录` (`🔐 Wallet Login`)** home screen, featuring **Saved Wallet 1-Click Login**, **Private Key Import Login**, **Create New Wallet (`✨ 创建新钱包`)**, and **Export Current Private Key Backup (`📤 导出当前私钥备份`)** in one clear view.
+            2. **📋 1-Click Private Key Copy & Selectable Private Key Box / 彻底解决私钥无法复制问题**：
+               - Replaced the non-selectable label with a **selectable white read-only private key field**, a dedicated **`📋 复制私钥` (`📋 Copy Private Key`)** button (with immediate system clipboard flush), a **`📋 复制完整备份 JSON`** button, and right-click `Copy / Paste / Select All` menus.
+            3. **⬜ Crisp White `API Base URL` & `API Key` Input Boxes / 白色高清晰度 API 输入框**：
+               - Styled both **`API 地址 (Base URL)`** and **`API Key`** input fields on the **`🤖 接入智能体挖矿`** page in pure white (`#ffffff`) with dark high-contrast text and a `👁` show/hide toggle.
 
             ---
 
