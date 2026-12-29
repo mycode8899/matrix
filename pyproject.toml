@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.2.3"
-description = "Matrix Core v0.2.1: Halving & Minting-Difficulty-Linked MTX API Pricing, Silent Background AI M2M/Mesh/DAO Autonomy & Pure 3-Tab Client Console (MTX)"
+version = "0.2.4"
+description = "Matrix Core v0.2.4: Instant Bitcoin-Core-Style Native Desktop Client, 1-Click GitHub Auto-Updater, Distributed Swarm Cognition & Post-Quantum MTX Currency"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
