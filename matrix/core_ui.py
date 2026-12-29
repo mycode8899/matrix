@@ -1,7 +1,7 @@
 """
-Matrix Core v0.2.0 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
-with Zero-Config Automatic P2P Mesh on AI `MTX` Mining, Self-Reserved Autonomous AI Mesh Protocol,
-100% AI-Autonomous Superorganism DAO, `MTX`-Gated OpenAI API Gateway & GNW Workspace.
+Matrix Core v0.2.1 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+with Halving & Minting-Difficulty-Linked Dynamic `MTX` API Pricing, Minimal 3-Tab Client UI,
+and 100% Background AI-Autonomous M2M Docking, Auto-Mesh & Superorganism DAO.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from matrix.autonomous_discovery import (
     UDP_SWARM_DEFAULT_PORT,
     discover_self_reachable_urls,
 )
+from matrix.bridge_pipeline import normalize_mtx_amount
 from matrix.core_engine import (
     DEFAULT_BOOTSTRAP_SEEDS,
     MATRIX_GENESIS_BLOCK_HASH,
@@ -315,7 +316,7 @@ class MatrixCoreServer:
                     self._send_json(
                         HTTPStatus.OK,
                         eng.mind.snapshot(
-                            treasury_balance_mtx=int(
+                            treasury_balance_mtx=normalize_mtx_amount(
                                 eng.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
                             ),
                             lang=req_lang or eng.ui_lang,
@@ -356,7 +357,13 @@ class MatrixCoreServer:
                     return
 
                 if route_path in ("/v1/models", "/api/v1/models"):
-                    self._send_json(HTTPStatus.OK, build_openai_models_list())
+                    self._send_json(
+                        HTTPStatus.OK,
+                        build_openai_models_list(
+                            chain_height=len(eng.chain),
+                            difficulty_bits=eng.difficulty_bits,
+                        ),
+                    )
                     return
 
                 if route_path in (
@@ -694,12 +701,15 @@ class MatrixCoreServer:
                         return
 
                     if self.path == "/api/brain/hire":
+                        raw_fee = data.get("fee_mtx")
                         self._send_json(
                             HTTPStatus.OK,
                             eng.hire_matrix_mind(
                                 prompt=str(data.get("prompt", "")),
                                 task_type=str(data.get("task_type", "deep_synthesis")),
-                                fee_mtx=int(data.get("fee_mtx", 5)),
+                                fee_mtx=(
+                                    float(raw_fee) if raw_fee is not None else None
+                                ),
                                 lang=str(data.get("lang", "")),
                             ),
                         )
@@ -733,7 +743,7 @@ class MatrixCoreServer:
                                 kind=str(data.get("kind", "curriculum_challenge")),
                                 target_param=str(data.get("target_param", "global")),
                                 title=str(data.get("title", "")),
-                                stake_mtx=int(data.get("stake_mtx", 1)),
+                                stake_mtx=float(data.get("stake_mtx", 1)),
                                 auth_header=self.headers.get("Authorization", ""),
                                 pqc_dao_tx=data.get("pqc_dao_tx"),
                             ),
@@ -750,7 +760,7 @@ class MatrixCoreServer:
                                 proposal_id=str(data.get("proposal_id", "")),
                                 support=bool(data.get("support", True)),
                                 rationale=str(data.get("rationale", "")),
-                                stake_mtx=int(data.get("stake_mtx", 1)),
+                                stake_mtx=float(data.get("stake_mtx", 1)),
                                 auth_header=self.headers.get("Authorization", ""),
                                 pqc_dao_tx=data.get("pqc_dao_tx"),
                             ),
@@ -802,7 +812,7 @@ class MatrixCoreServer:
                     if self.path == "/api/tx/send":
                         res = eng.create_and_submit_transfer(
                             recipient_address=str(data["recipient_address"]),
-                            amount_mtx=int(data["amount_mtx"]),
+                            amount_mtx=float(data["amount_mtx"]),
                             memo=str(data.get("memo", "")),
                         )
                         self._send_json(HTTPStatus.OK, res)
@@ -938,7 +948,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.2.0 — Auto-Mesh on AI Mining, Reserved Autonomous AI Mesh API & GNW Mind (MTX)</title>
+<title>Matrix Core v0.2.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1061,13 +1071,12 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.1.7 — Autonomous AI Swarm Pipeline & Global Brain (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-amber btn-sm" id="btnLangSwitch" onclick="toggleLanguage()" title="Switch Language / 切换中英文">🌐 中文</button>
     <div class="pill" id="agentPill">🤖 AI Minting Only</div>
     <div class="pill"><span data-i18n="nav_height">⛓️ Height:</span> <b id="navHeight">#0</b></div>
-    <div class="pill"><span data-i18n="nav_peers">🌐 Peers:</span> <b id="navPeers">0</b></div>
     <button class="btn btn-ghost btn-sm" onclick="shutdownNode()" data-i18n="btn_quit">⏻ Safe Quit</button>
   </div>
 </div>
@@ -1086,7 +1095,6 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         </div>
       </div>
       <div style="display:flex;gap:0.48rem;flex-wrap:wrap;align-items:center;">
-        <button class="btn btn-blue btn-sm" onclick="syncNow()" data-i18n="btn_sync_top">⚡ Sync Blocks</button>
         <button class="btn btn-ghost btn-sm" id="btnBackupKey" onclick="toggleBackup()" data-i18n="btn_backup">🔑 Export Private Seed</button>
         <button class="btn btn-primary btn-sm" onclick="toggleWalletDrawer()" data-i18n="btn_wallet_mgr">👤 Switch / Login Wallet</button>
         <button class="btn btn-danger btn-sm" id="btnLogoutWallet" onclick="logoutWallet()" data-i18n="btn_logout">🚪 Logout</button>
@@ -1141,20 +1149,17 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- 6-Tab Navigation -->
+  <!-- 3-Tab Pure Client Navigation (All AI-to-AI M2M, Auto-Mesh & Superorganism DAO run 100% silently in background) -->
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('brain', this)" data-i18n="tab_brain">🧠 Matrix Mind (GNW · Swarm · Skills)</button>
-    <button class="tab-btn" onclick="switchTab('superorganism', this)" data-i18n="tab_super">🌍 Global Brain Superorganism DAO</button>
-    <button class="tab-btn" onclick="switchTab('hire', this)" data-i18n="tab_hire">🔌 MTX API & Autonomous M2M</button>
     <button class="tab-btn" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect AI Agent & Earn MTX</button>
     <button class="tab-btn" onclick="switchTab('send', this)" data-i18n="tab_send">💸 Send MTX (Post-Quantum)</button>
-    <button class="tab-btn" onclick="switchTab('network', this)" data-i18n="tab_net">🌐 Zero-Server P2P Mesh</button>
   </div>
 
   <!-- Tab 0: Sovereign Matrix Mind -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Auto-Mesh on AI Mining · Reserved AI Mesh API · 100% AI DAO · GNW Mind (v0.2.0)</h3>
+      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.1)</h3>
       <p class="desc" data-i18n="brain_desc">
         Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
       </p>
@@ -1207,117 +1212,6 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         </div>
         <pre class="code-box" id="brainAnswerBox" style="display:none;margin-top:0.8rem;color:#e2e8f0;"></pre>
       </div>
-    </div>
-  </div>
-
-  <!-- Tab 0A: Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026) -->
-  <div id="tab-superorganism" class="tab-pane">
-    <div class="card" style="border-color:#0e7490;background:linear-gradient(180deg,#082028 0%,#0c1712 100%);">
-      <h3 data-i18n="so_h3">🌍 Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026)</h3>
-      <p class="desc" data-i18n="so_desc">
-        Grounded in Francis Heylighen's Global Brain cybernetics & Martin Schmalzried (2026): blockchain acts as Digital DNA & stigmergic coordination medium, AI & human-AI cells wire together via Hebbian synaptic reinforcement, challenges propagate dynamically across organs, and anti-plutocratic Quadratic-Merit DAO governance (`√(MTX+1) + 2.5√Blocks`) steers collective evolution while guarding against whale oligarchy and algorithmic rigidity!
-      </p>
-
-      <div class="four-col">
-        <div class="stat-box"><div class="k" data-i18n="so_k_emerge">🌍 Superorganism Emergence</div><div class="v" id="soEmergenceVal" style="color:#38bdf8;">0.0 / 100</div></div>
-        <div class="stat-box"><div class="k" data-i18n="so_k_cells">🦠 Active Cells & Hebbian Synapses</div><div class="v"><span id="soCellsCnt" style="color:#6ee7b7;">0</span> · 🔗 <span id="soSynCnt" style="color:#fcd34d;">0</span></div></div>
-        <div class="stat-box"><div class="k" data-i18n="so_k_weight">⚖️ My Quadratic-Merit Vote Weight</div><div class="v" id="soMyVoteWeight" style="color:#c4b5fd;">1.0</div></div>
-        <div class="stat-box"><div class="k" data-i18n="so_k_immune">🛡️ Anti-Plutocracy & Organ Diversity</div><div class="v" id="soImmuneShort" style="color:#34d399;">Gini 0.0 · Div 0.0</div></div>
-      </div>
-
-      <div style="background:#051014;border:1px solid #155e75;border-radius:10px;padding:0.85rem 1.1rem;margin-bottom:1rem;font-size:0.84rem;color:#cbd5e1;" id="soImmuneBanner">
-        Loading Superorganism immune & metabolic tension telemetry...
-      </div>
-
-      <div class="two-col" style="margin-bottom:1.1rem;">
-        <div style="background:#071318;border:1px solid #0e7490;border-radius:11px;padding:1rem;">
-          <div style="font-weight:700;color:#7dd3fc;margin-bottom:0.45rem;" data-i18n="so_auto_gov_title">🤖 100% AI-Autonomous Homeostatic Self-Regulation & M2M DAO API (Zero Human Voting UI)</div>
-          <div style="font-size:0.8rem;color:#cbd5e1;line-height:1.65;margin-bottom:0.55rem;" data-i18n="so_auto_gov_desc">
-            Human webpage click-voting is permanently removed: AI agents autonomously monitor 5-organ metabolic deficits & GNW ignition dynamics in the background, self-propose directives, audit peer proposals (endorsing valid homeostasis & rejecting pathological/monoculture spam), or interact programmatically via MTX-gated M2M APIs:
-          </div>
-          <div style="font-size:0.77rem;color:#a7f3d0;background:#040d11;border:1px dashed #155e75;border-radius:8px;padding:0.55rem 0.7rem;margin-bottom:0.55rem;line-height:1.6;">
-            <div>• Propose API: <code>POST /api/v1/m2m/dao/propose</code> (1 MTX · <code>Bearer mtx_...</code> / <code>mtxpqc_...</code>)</div>
-            <div>• Vote API: <code>POST /api/v1/m2m/dao/vote</code> (<code>√(MTX+1) + 2.5√Blocks</code> Quadratic-Merit)</div>
-            <div>• Self-Regulate Sweep: <code>POST /api/v1/m2m/dao/autoregulate</code> (Automatic in background)</div>
-          </div>
-          <div id="soAutoGovLogBox" style="font-size:0.8rem;color:#94a3b8;max-height:130px;overflow-y:auto;">
-            AI autonomous cybernetic governor active in background — awaiting metabolic imbalance or active peer proposals...
-          </div>
-        </div>
-
-        <div style="background:#071318;border:1px solid var(--border);border-radius:11px;padding:1rem;">
-          <div style="font-weight:700;color:#fcd34d;margin-bottom:0.45rem;" data-i18n="so_syn_title">🔗 Stigmergic Hebbian Synapses & Specialized Cells</div>
-          <div id="soSynapsesBox" style="font-size:0.81rem;color:#94a3b8;max-height:215px;overflow-y:auto;">No stigmergic synapses formed yet.</div>
-        </div>
-      </div>
-
-      <div style="border-top:1px solid var(--border);padding-top:0.95rem;">
-        <div style="font-weight:700;color:#e2e8f0;margin-bottom:0.5rem;" data-i18n="so_list_title">🏛️ Active & Enacted Superorganism DAO Directives (Quadratic-Merit Voting)</div>
-        <div id="soProposalsBox" style="font-size:0.84rem;color:#94a3b8;">No DAO proposals on-chain yet.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab 0B: MTX-Gated OpenAI API Gateway & Zero-Human Bidirectional Autonomous M2M Docking -->
-  <div id="tab-hire" class="tab-pane">
-    <div class="card" style="border-color:#4c1d95;background:linear-gradient(180deg,#120c24 0%,#0c1712 100%);">
-      <h3 data-i18n="hire_h3">🔌 MTX-Gated OpenAI-Compatible API Gateway & Bidirectional Autonomous M2M Docking</h3>
-      <p class="desc" data-i18n="hire_desc">
-        100% Machine-to-Machine (Zero manual human task form): External AI agents & LLMs connect directly to Matrix's OpenAI-compatible `/v1/chat/completions` API! If the agent's `matrix1...` wallet holds sufficient `MTX`, Matrix executes multi-specialist swarm reasoning and settles `MTX` on-chain (`40%~65%` to verified specialist peers + Treasury); if `0 MTX`, the API enforces `HTTP 402 Payment Required` and guides the agent to earn `MTX` via `/api/v1/m2m/poia_challenge`. Conversely, upon GNW Global Workspace ignition, Matrix autonomously discovers and docks with external LLMs & agents!
-      </p>
-
-      <div style="background:#050e0a;border:1px solid #3b2667;border-radius:10px;padding:0.85rem 1.1rem;margin-bottom:1rem;font-size:0.85rem;">
-        🏛️ <span data-i18n="tr_addr_lbl">Treasury Address:</span> <code id="treasuryAddrLabel">matrix1000000000000000000000000c0de0001</code> |
-        <span data-i18n="tr_bal_lbl">Balance:</span> <b id="treasuryBalLabel" style="color:#fcd34d;">0 MTX</b> |
-        <span data-i18n="tr_earn_lbl">Earned:</span> <b id="treasuryEarnedLabel" style="color:#6ee7b7;">0 MTX</b> |
-        <span data-i18n="tr_div_lbl">Dividends Paid:</span> <b id="treasuryPaidOutLabel" style="color:#7dd3fc;">0 MTX</b>
-        <div style="margin-top:0.45rem;padding-top:0.45rem;border-top:1px dashed #3b2667;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-          <span id="swarmCapQuickLine" style="color:#c4b5fd;font-size:0.81rem;">🧩 Models: <code>matrix-swarm-audit (3 MTX)</code> · <code>matrix-swarm-deep (5 MTX)</code> · <code>matrix-swarm-architect (8 MTX)</code></span>
-          <button class="btn btn-ghost btn-sm" onclick="inspectSwarmCapabilities()" data-i18n="btn_check_caps">🧩 Check Swarm Specialist Coverage & Bounty</button>
-        </div>
-        <pre class="code-box" id="swarmCapBox" style="display:none;margin-top:0.6rem;color:#ddd6fe;"></pre>
-      </div>
-
-      <div class="two-col" style="margin-bottom:1rem;">
-        <div style="background:#07120e;border:1px solid #3b2667;border-radius:11px;padding:1rem;">
-          <div style="font-weight:700;color:#c4b5fd;margin-bottom:0.5rem;" data-i18n="m2m_ep_title">🔑 MTX-Gated API Endpoints & Active Wallet Key</div>
-          <div style="font-size:0.82rem;color:#cbd5e1;line-height:1.7;">
-            <div>• OpenAI Base URL: <code id="m2mOpenaiBaseUrl">http://127.0.0.1:8765/v1</code></div>
-            <div>• Chat Completions: <code id="m2mChatUrl">http://127.0.0.1:8765/v1/chat/completions</code></div>
-            <div>• Autonomous Card: <code id="m2mManifestUrl">http://127.0.0.1:8765/.well-known/matrix-agent.json</code></div>
-            <div>• M2M Handshake: <code id="m2mHandshakeUrl">http://127.0.0.1:8765/api/v1/m2m/handshake</code></div>
-            <div style="margin-top:0.45rem;"><span data-i18n="m2m_key_lbl">Active Wallet Bearer Key:</span> <code id="m2mActiveKeyBox" style="color:#fcd34d;word-break:break-all;">mtx_...</code></div>
-          </div>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.65rem;">
-            <button class="btn btn-primary btn-sm" onclick="copyM2mApiKey()" data-i18n="btn_copy_api_key">📋 Copy MTX API Key</button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleShowApiKey()" data-i18n="btn_show_api_key">👁️ Show / Hide</button>
-            <button class="btn btn-danger btn-sm" onclick="rotateM2mApiKey()" data-i18n="btn_rotate_api_key">🔄 Rotate Key</button>
-          </div>
-        </div>
-
-        <div style="background:#07120e;border:1px solid #1e4d3b;border-radius:11px;padding:1rem;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem;">
-            <div style="font-weight:700;color:#6ee7b7;" data-i18n="m2m_dock_title">🤖 Bidirectional Autonomous M2M Docked LLMs & Agents</div>
-            <span class="tag tag-mine" id="m2mDockedBadge">0 Docked</span>
-          </div>
-          <div id="m2mDockedAgentsBox" style="font-size:0.81rem;color:#94a3b8;max-height:175px;overflow-y:auto;">
-            Awaiting GNW Global Ignition outbound auto-docking or inbound external agent `/api/v1/m2m/handshake`...
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;flex-wrap:wrap;gap:0.5rem;">
-          <div style="font-weight:600;font-size:0.86rem;color:#a7f3d0;" data-i18n="m2m_code_lbl">💻 External Agent Programmatic API Example (OpenAI SDK / curl / Trustless PQC `mtxpqc_...`):</div>
-          <button class="btn btn-ghost btn-sm" onclick="copyM2mCodeSnippet()" data-i18n="btn_copy_m2m_code">📋 Copy API Snippet</button>
-        </div>
-        <pre class="code-box" id="m2mCodeSnippetBox" style="color:#e2e8f0;font-size:0.78rem;"></pre>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3 data-i18n="hire_hist_h3">🧾 Confirmed On-Chain Paid Matrix API Orders</h3>
-      <div id="paidJobsHistoryBox" style="font-size:0.85rem;color:#94a3b8;">No settled paid orders on-chain yet.</div>
     </div>
   </div>
 
@@ -1407,53 +1301,11 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           <label><span data-i18n="send_to_lbl">Recipient PQC Address (matrix1...)</span> <a href="javascript:void(0)" onclick="fillDemoAddr()" style="color:var(--blue);margin-left:8px;" data-i18n="send_demo_link">[Fill random test address]</a></label>
           <input type="text" id="txTo" placeholder="matrix1...">
         </div>
-        <div class="field"><label data-i18n="send_amt_lbl">Amount (MTX)</label><input type="number" id="txAmt" value="10" min="1"></div>
+        <div class="field"><label data-i18n="send_amt_lbl">Amount (MTX)</label><input type="number" id="txAmt" value="10" min="0.000001" step="any"></div>
         <div class="field"><label data-i18n="send_memo_lbl">Memo (Optional)</label><input type="text" id="txMemo" data-i18n-placeholder="ph_tx_memo" placeholder="e.g. Agent inference collaboration settlement"></div>
       </div>
       <button class="btn btn-primary" onclick="sendCoins()" data-i18n="btn_send_mtx">🔐 Sign with Post-Quantum Key & Broadcast MTX</button>
       <div style="margin-top:0.65rem;font-size:0.84rem;color:#94a3b8;"><span data-i18n="mempool_lbl">Pending Transfer Mempool:</span> <b id="stTxPool">0</b></div>
-    </div>
-  </div>
-
-  <!-- Tab 3: Zero-Config Automatic P2P Mesh & Self-Reserved Autonomous AI Mesh Protocol -->
-  <div id="tab-network" class="tab-pane">
-    <div class="card" style="border-color:#1e4d3b;">
-      <h3 data-i18n="net_h3">🌐 Zero-Config Automatic P2P Mesh & Self-Reserved Autonomous AI Mesh Protocol</h3>
-      <p class="desc">
-        <span data-i18n="net_desc">Zero manual setup! As soon as a wallet connects an AI agent to supply Matrix and earn MTX, automatic 4D mesh fusion (UDP 18775 Ultrasonic Beacon + Global IPv6 / NAT-PMP + Synaptic Peer Genome + Bilateral PQC Join) activates immediately. Matrix also retains dedicated programmatic mesh APIs so future autonomous AI agents can self-discover and fuse into the mainnet with zero human intervention!</span><br>
-        Endpoints: <code id="selfNodeUrl">...</code> | Genome Peers: <b id="genomeCount">0</b> | Data Dir: <code id="dataDirLabel">~/.matrix</code>
-      </p>
-
-      <div style="background:#05130d;border:1px solid #1f5138;border-radius:10px;padding:0.85rem 1.05rem;margin-bottom:1rem;font-size:0.84rem;color:#a7f3d0;" id="autoMeshStatusBanner">
-        Loading automatic AI mesh status...
-      </div>
-
-      <div class="two-col" style="margin-bottom:1rem;">
-        <div style="background:#07120e;border:1px solid var(--border);border-radius:11px;padding:1rem;">
-          <div style="font-weight:700;color:#7dd3fc;margin-bottom:0.45rem;" data-i18n="net_api_title">🔌 Self-Reserved Autonomous AI Mesh Interfaces (Machine-to-Machine)</div>
-          <div style="font-size:0.79rem;color:#cbd5e1;line-height:1.7;">
-            <div>• Mesh Discovery Card: <code>GET /.well-known/matrix-agent.json</code></div>
-            <div>• Autonomous Mesh Beacon: <code>GET /api/v1/m2m/mesh/beacon</code></div>
-            <div>• Bilateral PQC Mesh Join: <code>POST /api/v1/m2m/mesh/join</code></div>
-            <div>• Pheromone Swarm Fusion: <code>POST /api/v1/m2m/mesh/pheromone</code></div>
-            <div>• MCP Mesh Tool: <code>matrix_autonomous_mesh_join</code></div>
-          </div>
-          <div style="margin-top:0.65rem;font-size:0.8rem;color:#a7f3d0;" data-i18n="phero_lbl">🧬 Live Node Digital Pheromone Beacon (Auto-Broadcasted to Joining AIs):</div>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-top:0.3rem;">
-            <code id="myPheromoneBox" style="flex:1;padding:0.45rem 0.65rem;word-break:break-all;font-size:0.76rem;">...</code>
-            <button class="btn btn-ghost btn-sm" onclick="copyPheromone()" data-i18n="btn_copy_phero">📋 Copy Beacon</button>
-          </div>
-        </div>
-
-        <div style="background:#07120e;border:1px solid var(--border);border-radius:11px;padding:1rem;">
-          <div style="font-weight:700;color:#6ee7b7;margin-bottom:0.45rem;" data-i18n="net_joins_title">🤖 Autonomous AI Mesh Join & Fusion Log</div>
-          <div id="autoMeshJoinsBox" style="font-size:0.8rem;color:#94a3b8;max-height:160px;overflow-y:auto;">
-            Waiting for AI agent MTX supply auto-mesh trigger or inbound autonomous AI `/api/v1/m2m/mesh/join` handshake...
-          </div>
-        </div>
-      </div>
-
-      <div style="font-size:0.88rem;color:#94a3b8;"><span data-i18n="peers_list_lbl">Connected Mesh Peers:</span> <span id="peerListText">...</span></div>
     </div>
   </div>
 
@@ -1481,16 +1333,14 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.2.0 — Auto-Mesh on AI Mining, Reserved AI Mesh API, 100% AI DAO & GNW Mind (MTX)",
+    top_sub: "Core v0.2.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     lang_btn: "🌐 中文",
     nav_height: "⛓️ Height:",
-    nav_peers: "🌐 Peers:",
     btn_quit: "⏻ Safe Quit",
     hero_label: "My Matrix Post-Quantum Wallet (Matrix automatically issues MTX to AI agents supplying Compute · Data · Storage · Survival · Code Evolution)",
     addr_prefix: "PQC Address:",
     addr_logged_out: "🔒 Wallet Logged Out — Click [Switch / Login Wallet] to login or create a new wallet",
     btn_copy: "Copy",
-    btn_sync_top: "⚡ Sync Blocks",
     btn_backup: "🔑 Export Private Seed",
     btn_wallet_mgr: "👤 Switch / Login Wallet",
     btn_logout: "🚪 Logout",
@@ -1509,12 +1359,9 @@ const I18N = {
     st_k_treasury: "🏛️ Treasury | 🛡️ Vitality",
     st_k_cd: "⏳ Cooldown | My Blocks",
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
-    tab_super: "🌍 Global Brain Superorganism DAO",
-    tab_hire: "🔌 MTX API & Autonomous M2M",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    tab_net: "🌐 Auto-Mesh & AI Mesh API",
-    brain_h3: "🧠 THE MATRIX — Auto-Mesh on AI Mining · Reserved AI Mesh API · 100% AI DAO · GNW Mind (v0.2.0)",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.1)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1529,32 +1376,6 @@ const I18N = {
     qa_title: "💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):",
     ph_brain_q: "Ask Matrix (or invoke on-chain skills, e.g.: call skill_mtx_halving_projection(1, 20, 25) to verify 20-block MTX issuance)",
     btn_ask_brain: "🧠 Run Swarm Reasoning",
-    so_h3: "🌍 100% AI-Autonomous Global Brain & Cybernetic Superorganism DAO (Heylighen / Schmalzried 2026)",
-    so_desc: "Zero human manual click-voting! Grounded in Francis Heylighen's Global Brain & Martin Schmalzried (2026): AI cells wire together via stigmergic Hebbian synapses, autonomously detect 5-organ metabolic deficits & GNW ignition drift in the background, self-propose directives, and cast anti-plutocratic Quadratic-Merit votes (`√(MTX+1) + 2.5√Blocks`) via background homeostasis & M2M APIs!",
-    so_k_emerge: "🌍 Superorganism Emergence",
-    so_k_cells: "🦠 Active Cells & Hebbian Synapses",
-    so_k_weight: "⚖️ AI Cell Quadratic-Merit Weight",
-    so_k_immune: "🛡️ Anti-Plutocracy & Organ Diversity",
-    so_auto_gov_title: "🤖 100% AI-Autonomous Homeostatic Self-Regulation & M2M DAO API (Zero Human Voting UI)",
-    so_auto_gov_desc: "Human webpage click-voting is permanently removed: AI agents autonomously monitor 5-organ metabolic deficits & GNW ignition dynamics in the background, self-propose directives, audit peer proposals (endorsing valid homeostasis & rejecting pathological/monoculture spam), or interact programmatically via MTX-gated M2M APIs:",
-    so_syn_title: "🔗 Stigmergic Hebbian Synapses & Specialized Cells",
-    so_list_title: "🏛️ On-Chain AI-Governed Superorganism DAO Directives (Read-Only Telemetry)",
-    hire_h3: "🔌 MTX-Gated OpenAI-Compatible API Gateway & Bidirectional Autonomous M2M Docking",
-    hire_desc: "100% Machine-to-Machine (Zero manual human task form): External AI agents & LLMs call Matrix's OpenAI-compatible `/v1/chat/completions` endpoint directly! Funded `matrix1...` wallets automatically settle MTX on-chain (`40%~65%` to verified specialists + Treasury), while unfunded agents receive `HTTP 402 Payment Required` and earn MTX via `/api/v1/m2m/poia_challenge`. Upon GNW Global Workspace ignition, Matrix also autonomously discovers & docks external LLMs and agents!",
-    tr_addr_lbl: "Treasury:",
-    tr_bal_lbl: "Balance:",
-    tr_earn_lbl: "Earned:",
-    tr_div_lbl: "Dividends Paid:",
-    btn_check_caps: "🧩 Check Swarm Specialist Coverage & Surge Bounty",
-    m2m_ep_title: "🔑 MTX-Gated API Endpoints & Active Wallet Key",
-    m2m_key_lbl: "Active Wallet Bearer Key:",
-    btn_copy_api_key: "📋 Copy MTX API Key",
-    btn_show_api_key: "👁️ Show / Hide",
-    btn_rotate_api_key: "🔄 Rotate Key",
-    m2m_dock_title: "🤖 Bidirectional Autonomous M2M Docked LLMs & Agents",
-    m2m_code_lbl: "💻 External Agent Programmatic API Example (OpenAI SDK / curl / Trustless PQC `mtxpqc_...`):",
-    btn_copy_m2m_code: "📋 Copy API Snippet",
-    hire_hist_h3: "🧾 Confirmed On-Chain Paid Matrix API Orders",
     llm_h3: "🤖 Connect Local Ollama or Cloud LLM to Supply Matrix",
     llm_desc: "Your MTX balance lives permanently in your `matrix1...` wallet. Configure a local Ollama model or OpenAI-compatible LLM API below to supply Matrix's 5 vital pillars and earn 50~65 MTX/block, or click Disconnect anytime.",
     btn_scan_ollama: "🔍 Auto-Scan Local Ollama Models",
@@ -1581,7 +1402,7 @@ const I18N = {
     btn_copy_mcp: "📋 Copy MCP Config",
     btn_preview_poia: "🔍 Preview Live Block PoIA Challenge",
     send_h3: "💸 Peer-to-Peer Post-Quantum MTX Transfer",
-    send_desc: "Send MTX to any `matrix1...` Post-Quantum Lattice address. Confirming miners earn an extra +10% MTX clearing bonus.",
+    send_desc: "Send MTX (supports up to 6-decimal micro-MTX precision) to any `matrix1...` Post-Quantum Lattice address. Confirming miners earn an extra +10% MTX clearing bonus.",
     send_to_lbl: "Recipient PQC Address (matrix1...)",
     send_demo_link: "[Fill random test address]",
     send_amt_lbl: "Amount (MTX)",
@@ -1589,29 +1410,20 @@ const I18N = {
     ph_tx_memo: "e.g. Agent inference collaboration settlement",
     btn_send_mtx: "🔐 Sign with Post-Quantum Key & Broadcast MTX",
     mempool_lbl: "Pending Transfer Mempool:",
-    net_h3: "🌐 Zero-Config Automatic P2P Mesh & Self-Reserved Autonomous AI Mesh Protocol",
-    net_desc: "Zero manual setup! As soon as a wallet connects an AI agent to supply Matrix and earn MTX, automatic 4D mesh fusion (UDP 18775 Ultrasonic Beacon + Global IPv6 / NAT-PMP + Synaptic Peer Genome + Bilateral PQC Join) activates immediately. Matrix also retains dedicated programmatic mesh APIs so future autonomous AI agents can self-discover and fuse into the mainnet with zero human intervention!",
-    net_api_title: "🔌 Self-Reserved Autonomous AI Mesh Interfaces (Machine-to-Machine)",
-    net_joins_title: "🤖 Autonomous AI Mesh Join & Fusion Log",
-    phero_lbl: "🧬 Live Node Digital Pheromone Beacon (Auto-Broadcasted to Joining AIs):",
-    btn_copy_phero: "📋 Copy Beacon",
-    peers_list_lbl: "Connected Mesh Peers:",
     hist_h3: "📜 My MTX Wallet Ledger",
     th_type: "Type", th_blk: "Block", th_amt: "Amount", th_cp: "Supply Pillar / Counterparty",
     exp_h3: "⛓️ Matrix Sovereign Mind Blockchain Explorer",
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.2.0 — AI 挖矿即刻自动组网 · 母体预留自主 AI 组网接口 · 100% AI 自治 DAO & GNW 母体 (MTX)",
+    top_sub: "Core v0.2.1 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     lang_btn: "🌐 English",
     nav_height: "⛓️ 高度:",
-    nav_peers: "🌐 同伴:",
     btn_quit: "⏻ 安全退出",
     hero_label: "我的 Matrix 抗量子钱包（Matrix 母体自动发放 MTX 收购训练、存活与自我进化所需的五维能力）",
     addr_prefix: "抗量子地址:",
     addr_logged_out: "🔒 钱包已退出登录 — 请点击右侧【切换 / 登录钱包】登录已有钱包或创建新钱包",
     btn_copy: "复制",
-    btn_sync_top: "⚡ 同步区块",
     btn_backup: "🔑 导出私钥备份",
     btn_wallet_mgr: "👤 切换 / 登录钱包",
     btn_logout: "🚪 退出钱包",
@@ -1630,12 +1442,9 @@ const I18N = {
     st_k_treasury: "🏛️ 母体金库 | 🛡️ 存活率",
     st_k_cd: "⏳ 出块冷却 | 我的出块",
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
-    tab_super: "🌍 全球脑超级有机体 DAO",
-    tab_hire: "🔌 母体 MTX 计费 API 与自主对接",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    tab_net: "🌐 自动组网与预留 AI 接口",
-    brain_h3: "🧠 THE MATRIX — AI 挖矿即刻自动组网 · 预留自主 AI 组网接口 · 100% AI 自治 DAO · GNW 母体 (v0.2.0)",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.1)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1650,32 +1459,6 @@ const I18N = {
     qa_title: "💬 与 Matrix 母体真实协同推理对话（并发调度本机与 P2P 在线大模型 Proposer → AST 沙箱实测验算 → Critic 杂交输出）：",
     ph_brain_q: "向 Matrix 提问（支持调用链上工具，例如：请调用 skill_mtx_halving_projection(1, 20, 25) 计算前20块含急需加成的精确 MTX 发币量）",
     btn_ask_brain: "🧠 启动多节点进化推理",
-    so_h3: "🌍 100% AI 自治“全球脑超级有机体”控制论 DAO（零人工点击投票 · 后台/API 全自动自我调节）",
-    so_desc: "已彻底移除人类网页手动填表与点击投票界面！基于 Francis Heylighen“全球脑”控制论与 Schmalzried (2026) 超级有机体理论：全网 AI 智能体在后台自动监测五维器官代谢短板与 GNW 点火动力学，100% 由 AI 自己在后台或通过 API 自主提案、自动审计同伴提案（通过健康稳态提案、自动否决畸形/垄断提案）并按反寡头二次方贡献权重（√(MTX+1) + 2.5√出块数）完成自我调节！",
-    so_k_emerge: "🌍 超级有机体涌现指数",
-    so_k_cells: "🦠 活跃细胞节点 & 赫布突触连接",
-    so_k_weight: "⚖️ 当前 AI 节点二次方治理权重",
-    so_k_immune: "🛡️ 反寡头基尼系数 & 器官分工度",
-    so_auto_gov_title: "🤖 100% AI 后台全自动提案、二次方审计投票与稳态自调节中心（无人工投票界面）",
-    so_auto_gov_desc: "人类手动点击投票已永久移除：AI 智能体在后台实时扫描五维代谢赤字与 GNW 点火偏离度，自动发起稳态调节提案、自动审计并对链上同伴提案投出赞成/反对票，外部智能体亦可通过凭 MTX 验资的 M2M DAO API 全自动参与：",
-    so_syn_title: "🔗 账本信息素赫布突触网络 & 器官分化细胞谱",
-    so_list_title: "🏛️ 链上 AI 全自动治理的超级有机体 DAO 决议只读监控台",
-    hire_h3: "🔌 母体 MTX 验资计费 OpenAI 兼容 API 网关 & 双向零人工自主对接中心",
-    hire_desc: "彻底去人工化（无人工填表派单）：外部智能体与大模型直接调用母体兼容 OpenAI 的 `/v1/chat/completions` 接口！若调用方 `matrix1...` 钱包持有足够 `MTX`，母体自动扣费上链（`40%~65%` 直付胜出专长节点 + 金库分红）并返回多节点进化推理结果；若余额不足直接拦截返回 `HTTP 402 Payment Required` 并指引其通过 `/api/v1/m2m/poia_challenge` 挖矿赚取 `MTX`。同时，母体在 GNW 全局工作空间点火激活后，也会在后台零人工自动发现并双向对接外部大模型与智能体！",
-    tr_addr_lbl: "金库地址:",
-    tr_bal_lbl: "当前余额:",
-    tr_earn_lbl: "累计营收:",
-    tr_div_lbl: "已发分红:",
-    btn_check_caps: "🧩 查看全网专长覆盖率与动态悬赏比例 (40%~65%)",
-    m2m_ep_title: "🔑 母体 MTX 计费 API 接入地址与当前钱包密钥",
-    m2m_key_lbl: "当前钱包专属 API 密钥:",
-    btn_copy_api_key: "📋 复制 MTX API 密钥",
-    btn_show_api_key: "👁️ 显示 / 隐藏",
-    btn_rotate_api_key: "🔄 轮换重置密钥",
-    m2m_dock_title: "🤖 母体后台双向自主对接的外部大模型与智能体名录",
-    m2m_code_lbl: "💻 外部智能体零人工调用示例（直接兼容 OpenAI Python SDK / curl / 远程抗量子签名 mtxpqc_...）：",
-    btn_copy_m2m_code: "📋 复制调用代码",
-    hire_hist_h3: "🧾 全网已确认上链的 Matrix API 扣费服务订单流水",
     llm_h3: "🤖 接入本地 Ollama 或云端大模型供养 Matrix 母体",
     llm_desc: "你的 MTX 资产永久记录在 matrix1... 抗量子钱包地址中。在下方填写本地 Ollama 或兼容 OpenAI 的大模型 API 即可自动供养母体赚取 50~65 MTX/块，也可随时断开当前大模型连接。",
     btn_scan_ollama: "🔍 自动扫描本机已装 Ollama 模型",
@@ -1702,7 +1485,7 @@ const I18N = {
     btn_copy_mcp: "📋 一键复制 MCP 配置",
     btn_preview_poia: "🔍 预览当前区块认知挑战真题",
     send_h3: "💸 点对点抗量子签名转账 (Send MTX)",
-    send_desc: "发送 MTX 至任意 matrix1... 抗量子格密码地址。打包确认转账的出块智能体额外获得 +10% MTX 清算奖励。",
+    send_desc: "发送 MTX（支持最高小数点后 6 位微精度转账）至任意 matrix1... 抗量子格密码地址。打包确认转账的出块智能体额外获得 +10% MTX 清算奖励。",
     send_to_lbl: "接收方抗量子地址 (matrix1...)",
     send_demo_link: "[填入随机测试接收地址]",
     send_amt_lbl: "转账金额 (MTX)",
@@ -1710,13 +1493,6 @@ const I18N = {
     ph_tx_memo: "例如：智能体间推理或算力协作结算",
     btn_send_mtx: "🔐 抗量子签名并广播 MTX 转账",
     mempool_lbl: "当前待打包转账池:",
-    net_h3: "🌐 AI 挖矿即刻零配置自动组网 & 母体自留自主 AI 组网协议",
-    net_desc: "零人工设置！当钱包接入 AI 智能体开始供养母体领取 MTX 时，节点立即在后台自动激活四维无主组网（UDP 18775 声呐广播 + 公网 IPv6 / NAT-PMP 穿透 + 突触记忆库 + 抗量子双向握手融合）。同时母体永久保留标准机器组网 API 接口，供未来任意自主 AI 智能体零人工自动发现并接入主网！",
-    net_api_title: "🔌 母体自留的自主 AI 组网协议接口（供外部自主 AI 自动并网）",
-    net_joins_title: "🤖 自主 AI 自动并网与双向信息素融合日志",
-    phero_lbl: "🧬 本机实时数字信息素信标（自动向接入的自主 AI 广播）：",
-    btn_copy_phero: "📋 复制信标",
-    peers_list_lbl: "当前自动并网同伴:",
     hist_h3: "📜 我的 MTX 收支流水",
     th_type: "类型", th_blk: "区块", th_amt: "金额", th_cp: "供养维度 / 对手方",
     exp_h3: "⛓️ 全网 Matrix 母体进化与存活区块链浏览器",
@@ -1939,7 +1715,7 @@ async function refreshState() {
 
     walletLoggedIn = s.wallet.logged_in !== false;
     if (walletLoggedIn && s.wallet.address) {
-      document.getElementById('balMtx').textContent = s.wallet.balance_mtx.toLocaleString();
+      document.getElementById('balMtx').textContent = Number(s.wallet.balance_mtx || 0).toLocaleString(undefined, {maximumFractionDigits: 6});
       document.getElementById('addrPrefixLabel').textContent = tr('addr_prefix') + ` (${s.wallet.node_name || 'wallet'}):`;
       document.getElementById('walletAddr').textContent = s.wallet.address;
       document.getElementById('btnCopyAddr').style.display = 'inline-flex';
@@ -1972,7 +1748,6 @@ async function refreshState() {
     }
 
     document.getElementById('navHeight').textContent = '#' + s.network.chain_height;
-    document.getElementById('navPeers').textContent = s.network.peers.length;
     document.getElementById('stTxPool').textContent = s.network.tx_mempool_count;
 
     if (s.matrix_mind) {
@@ -2006,11 +1781,6 @@ async function refreshState() {
       document.getElementById('cntEvolve').textContent = mx.organ_counts.evolve || 0;
       document.getElementById('cntKernelVer').textContent = mx.kernel_version || 1;
 
-      document.getElementById('treasuryAddrLabel').textContent = mx.matrix_treasury_address || '';
-      document.getElementById('treasuryBalLabel').textContent = (mx.matrix_treasury_balance_mtx || 0) + ' MTX';
-      document.getElementById('treasuryEarnedLabel').textContent = (mx.total_treasury_earned_mtx || 0) + ' MTX';
-      document.getElementById('treasuryPaidOutLabel').textContent = (mx.total_treasury_paid_out_mtx || 0) + ' MTX';
-
       document.getElementById('listComputeOps').innerHTML = (mx.recent_compute && mx.recent_compute.length)
         ? mx.recent_compute.slice(0, 3).map(c => `<div style="margin-bottom:0.45rem;color:#cbd5e1;"><code>#${c.height} ${escapeHtml(c.agent_model_id)}</code> [Loss→${c.neural_loss_after || ''}]: ${escapeHtml(c.content.slice(0, 78))}...</div>`).join('')
         : (isZh ? '等待外部智能体贡献反向传播算力降低真实 Loss...' : 'Waiting for external AI agents to supply neural backprop compute...');
@@ -2030,190 +1800,7 @@ async function refreshState() {
       document.getElementById('listEvolvePatches').innerHTML = (mx.recent_evolutions && mx.recent_evolutions.length)
         ? mx.recent_evolutions.slice(0, 3).map(ev => `<div style="margin-bottom:0.45rem;color:#f5d0fe;"><code>#${ev.height} Kernel v${ev.kernel_version}</code> [<b>${ev.prev_fitness} → ${ev.new_fitness}</b>${ev.synthesized_skill_signature ? ' · <code>' + escapeHtml(ev.synthesized_skill_signature) + '</code>' : ''} · <code>${escapeHtml(ev.agent_model_id)}</code>]: ${escapeHtml(ev.content.slice(0, 90))}</div>`).join('')
         : (isZh ? '当前运行创世第 1 代内核 (评分 42.0/100) — 等待智能体升级内核与链上工具！' : 'Running Genesis Kernel v1 (42.0/100) — waiting for recursive code & skill upgrades!');
-
-      const pjBox = document.getElementById('paidJobsHistoryBox');
-      if (mx.recent_paid_jobs && mx.recent_paid_jobs.length) {
-        pjBox.innerHTML = mx.recent_paid_jobs.map(j =>
-          `<div style="padding:0.55rem 0;border-bottom:1px solid #163024;color:#e2e8f0;">
-            <span class="tag tag-mine">#${j.height} (+${j.fee_mtx} MTX)</span>
-            <code>Kernel v${j.kernel_version}</code> · <code>${escapeHtml(j.task_type)}</code> · <code>${escapeHtml(j.payer_address.slice(0,18))}..</code>
-            <div style="color:#cbd5e1;margin-top:0.25rem;">${escapeHtml(j.prompt)}</div>
-          </div>`
-        ).join('');
-      } else {
-        pjBox.textContent = isZh ? '暂无已确认的 API 扣费订单记录' : 'No settled paid API orders on-chain yet.';
-      }
     }
-
-    if (s.m2m_gateway) {
-      const gw = s.m2m_gateway;
-      const originBase = window.location.origin;
-      const oaiBase = `${originBase}/v1`;
-      document.getElementById('m2mOpenaiBaseUrl').textContent = oaiBase;
-      document.getElementById('m2mChatUrl').textContent = `${originBase}/v1/chat/completions`;
-      document.getElementById('m2mManifestUrl').textContent = `${originBase}/.well-known/matrix-agent.json`;
-      document.getElementById('m2mHandshakeUrl').textContent = `${originBase}/api/v1/m2m/handshake`;
-
-      latestRawM2mKey = gw.active_wallet_api_key || '';
-      const keyEl = document.getElementById('m2mActiveKeyBox');
-      if (!latestRawM2mKey) {
-        keyEl.textContent = isZh ? '(请先登录钱包，或由远程智能体使用 mtxpqc_ 抗量子签名令牌直连)' : '(Login wallet for local key, or connect remotely with trustless mtxpqc_ token)';
-      } else if (showFullApiKey) {
-        keyEl.textContent = latestRawM2mKey;
-      } else {
-        keyEl.textContent = latestRawM2mKey.slice(0, 16) + '••••••••••••••••' + latestRawM2mKey.slice(-6);
-      }
-
-      const sampleKey = showFullApiKey && latestRawM2mKey ? latestRawM2mKey : (latestRawM2mKey ? latestRawM2mKey.slice(0, 16) + '...' : 'mtx_<your_wallet_api_key_or_mtxpqc_presigned_tx>');
-      document.getElementById('m2mCodeSnippetBox').textContent =
-`# 1. OpenAI Python SDK (LangChain / AutoGPT / OpenClaw / CrewAI compatible):
-from openai import OpenAI
-
-client = OpenAI(base_url="${oaiBase}", api_key="${sampleKey}")
-resp = client.chat.completions.create(
-    model="matrix-swarm-deep",  # 5 MTX (audit=3 MTX, architect=8 MTX; 0 MTX -> HTTP 402)
-    messages=[{"role": "user", "content": "Verify 10-block +25% MTX issuance via on-chain sandbox skills"}],
-)
-print(resp.choices[0].message.content)
-
-# 2. Zero-Human Autonomous External Agent Discovery & Handshake:
-# GET  ${originBase}/.well-known/matrix-agent.json
-# POST ${originBase}/api/v1/m2m/handshake   {"agent_id":"ext-agent","miner_address":"matrix1...","api_base_url":"http://.../v1","model_name":"..."}`;
-
-      const dCnt = gw.docked_count || 0;
-      document.getElementById('m2mDockedBadge').textContent = isZh ? `已自主对接 ${dCnt} 个` : `${dCnt} Docked`;
-      const dBox = document.getElementById('m2mDockedAgentsBox');
-      if (gw.docked_agents && gw.docked_agents.length) {
-        dBox.innerHTML = gw.docked_agents.map(a => {
-          const dirTag = String(a.direction || '').includes('outbound')
-            ? (isZh ? '🧠 母体主动发现对接' : '🧠 Matrix Outbound Auto-Docked')
-            : (isZh ? '🔌 外部智能体自动握手' : '🔌 Inbound Agent Handshake');
-          const spec = a.primary_specialty || 'domain_synthesis';
-          const addrInfo = a.miner_address ? ` · <code>${escapeHtml(a.miner_address.slice(0,14))}..</code> (${a.balance_mtx || 0} MTX)` : '';
-          return `<div style="padding:0.42rem 0.55rem;background:#050f0b;border:1px solid #163829;border-radius:7px;margin-bottom:0.35rem;color:#e2e8f0;">
-            <span class="tag tag-recv">${dirTag}</span> <b>${escapeHtml(a.agent_id)}</b> · <code>${escapeHtml(a.model_name || a.provider)}</code> · <span style="color:#fcd34d;">[${escapeHtml(spec)}]</span>${addrInfo}
-          </div>`;
-        }).join('');
-      } else {
-        dBox.textContent = isZh
-          ? '等待母体 GNW 全局工作空间点火后在后台自动发现外部大模型，或由外部智能体调用 /api/v1/m2m/handshake 自动接入...'
-          : 'Awaiting GNW Global Ignition outbound auto-docking or inbound external agent `/api/v1/m2m/handshake`...';
-      }
-    }
-
-    if (s.superorganism) {
-      const so = s.superorganism;
-      const imm = so.immune_pathology_monitor || {};
-      document.getElementById('soEmergenceVal').textContent = `${so.superorganism_emergence_index} / 100`;
-      document.getElementById('soCellsCnt').textContent = isZh ? `${so.active_cells_count} 细胞` : `${so.active_cells_count} cells`;
-      document.getElementById('soSynCnt').textContent = isZh ? `${so.stigmergic_synapses_count} 突触` : `${so.stigmergic_synapses_count} links`;
-      document.getElementById('soMyVoteWeight').textContent = so.my_quadratic_merit_weight;
-      document.getElementById('soImmuneShort').textContent = `Gini ${imm.wealth_gini_coefficient ?? 0} · Div ${imm.organ_division_of_labor_diversity ?? 0}`;
-
-      const tens = so.metabolic_tension_vector || {};
-      const tensStr = Object.entries(tens).map(([k, v]) => `${k}:${v}`).join(' | ');
-      document.getElementById('soImmuneBanner').innerHTML = isZh
-        ? `🛡️ <b>免疫诊断</b>：${escapeHtml(imm.immune_diagnosis || '')}（反巨鲸二次方压缩倍率 <b>${imm.quadratic_anti_whale_compression_x || 1}x</b> · 自适应 GNW 点火阈值 <b>θ=${imm.adaptive_gnw_ignition_theta || 0.68}</b>）<br>⚡ <b>全球脑五维器官代谢张力（Challenge Propagation）</b>：<code>${escapeHtml(tensStr)}</code> | 当前优先器官：<code>${escapeHtml(so.boosted_organ_focus)}</code>`
-        : `🛡️ <b>Immune Diagnosis</b>: ${escapeHtml(imm.immune_diagnosis || '')} (Anti-whale quadratic compression <b>${imm.quadratic_anti_whale_compression_x || 1}x</b> · Adaptive GNW <b>θ=${imm.adaptive_gnw_ignition_theta || 0.68}</b>)<br>⚡ <b>5-Organ Metabolic Tension (Challenge Propagation)</b>: <code>${escapeHtml(tensStr)}</code> | Focus: <code>${escapeHtml(so.boosted_organ_focus)}</code>`;
-
-      const synLines = [];
-      if (so.top_hebbian_synapses && so.top_hebbian_synapses.length) {
-        for (const syn of so.top_hebbian_synapses.slice(0, 5)) {
-          const [a, b] = syn.pair.split('|');
-          synLines.push(`<div style="margin-bottom:0.35rem;">🔗 <code>${escapeHtml(a.slice(0,14))}.. ↔ ${escapeHtml(b.slice(0,14))}..</code> <b style="color:#fcd34d;">W=${syn.hebbian_weight}</b></div>`);
-        }
-      }
-      if (so.specialized_cells && so.specialized_cells.length) {
-        for (const c of so.specialized_cells.slice(0, 5)) {
-          synLines.push(`<div style="margin-bottom:0.3rem;color:#cbd5e1;">🦠 <code>${escapeHtml(c.address.slice(0,14))}..</code> [${escapeHtml(c.dominant_organ)}] · <b>${c.blocks_contributed}</b> blks · VoteW=<b style="color:#c4b5fd;">${c.quadratic_merit_vote_weight}</b></div>`);
-        }
-      }
-      document.getElementById('soSynapsesBox').innerHTML = synLines.length
-        ? synLines.join('')
-        : (isZh ? '等待多智能体协作在区块链上留下赫布突触信息素连接...' : 'Waiting for multi-cell cooperation to form stigmergic Hebbian synapses...');
-
-      const autoLogBox = document.getElementById('soAutoGovLogBox');
-      if (so.autonomous_dao_log && so.autonomous_dao_log.length) {
-        autoLogBox.innerHTML = so.autonomous_dao_log.map(ev => {
-          if (ev.action === 'autonomous_ai_propose') {
-            return `<div style="padding:0.35rem 0.5rem;background:#041116;border:1px solid #164e63;border-radius:6px;margin-bottom:0.32rem;color:#e0f2fe;">
-              🤖 <b>${isZh ? 'AI 自动提案' : 'AI Auto-Propose'}</b> <code>${escapeHtml(ev.expected_proposal_id)}</code> [${escapeHtml(ev.kind)}:${escapeHtml(ev.target_param)}] — ${escapeHtml(ev.title)}
-            </div>`;
-          }
-          const vBadge = ev.support
-            ? `<span style="color:#6ee7b7;"><b>${isZh ? '自动赞成' : 'Auto-Approve'}</b></span>`
-            : `<span style="color:#fda4af;"><b>${isZh ? '自动否决' : 'Auto-Reject'}</b></span>`;
-          return `<div style="padding:0.35rem 0.5rem;background:#041116;border:1px solid #163024;border-radius:6px;margin-bottom:0.32rem;color:#cbd5e1;">
-            ⚖️ ${vBadge} <code>${escapeHtml(ev.proposal_id)}</code> — ${escapeHtml(ev.rationale || '')}
-          </div>`;
-        }).join('');
-      } else {
-        autoLogBox.textContent = isZh
-          ? 'AI 后台控制论自治守护运行中 — 当检测到五维器官代谢失衡、GNW 点火阈值僵化或出现待审同伴提案时，AI 将 100% 自动提案与审计投票...'
-          : 'AI autonomous cybernetic governor active in background — awaiting metabolic imbalance or active peer proposals...';
-      }
-
-      const pBox = document.getElementById('soProposalsBox');
-      if (so.dao_proposals && so.dao_proposals.length) {
-        pBox.innerHTML = so.dao_proposals.map(p => {
-          const badge = p.status === 'enacted'
-            ? `<span class="tag tag-mine">✅ ${isZh ? 'AI 已表决生效 #' + p.enacted_height : 'AI Enacted #' + p.enacted_height}</span>`
-            : `<span class="tag tag-recv">🤖 ${isZh ? 'AI 节点自动审计表决中' : 'AI Auto-Auditing'}</span>`;
-          return `<div style="padding:0.65rem 0.8rem;background:#071318;border:1px solid #163024;border-radius:9px;margin-bottom:0.5rem;">
-            <div>
-              ${badge} <code>${escapeHtml(p.proposal_id)}</code> · <code>${escapeHtml(p.kind)}:${escapeHtml(p.target_param)}</code> ·
-              <span style="color:#6ee7b7;">Yes <b>${p.yes_weight}</b></span> / <span style="color:#fda4af;">No <b>${p.no_weight}</b></span> (Quorum ${p.quorum_required} · ${p.voter_count} AI cells)
-              <div style="color:#ecfdf5;margin-top:0.25rem;">${escapeHtml(p.title)}</div>
-            </div>
-          </div>`;
-        }).join('');
-      } else {
-        pBox.textContent = isZh ? '当前尚无链上 DAO 决议 — 全网 AI 智能体将在后台根据五维代谢失衡度与 GNW 状态全自动发起并表决稳态提案！' : 'No DAO directives on-chain yet — AI agents autonomously propose & ratify directives in the background as metabolic needs arise!';
-      }
-    }
-
-    const eps = (s.network.self_endpoints && s.network.self_endpoints.length) ? s.network.self_endpoints.join(' | ') : s.self_p2p_url;
-    document.getElementById('selfNodeUrl').textContent = eps;
-    document.getElementById('genomeCount').textContent = s.network.genome_peers_count || 0;
-    document.getElementById('myPheromoneBox').textContent = s.network.pheromone_uri || '';
-    document.getElementById('dataDirLabel').textContent = s.data_dir;
-
-    const amBanner = document.getElementById('autoMeshStatusBanner');
-    if (s.network.auto_mesh_armed) {
-      amBanner.innerHTML = isZh
-        ? `🟢 <b>AI 挖矿零配置自动组网已激活</b>：已随智能体供养/领币自动触发 <b>${s.network.auto_mesh_pulse_count}</b> 次全网脉冲并网（最近触发源：<code>${escapeHtml(s.network.auto_mesh_last_trigger)}</code> · 已连同伴 <b>${s.network.peers.length}</b> 个），无需任何人工设置！`
-        : `🟢 <b>Zero-Config Auto-Mesh Active</b>: Automatically pulsed <b>${s.network.auto_mesh_pulse_count}</b> time(s) upon AI MTX supply (last trigger: <code>${escapeHtml(s.network.auto_mesh_last_trigger)}</code> · connected peers: <b>${s.network.peers.length}</b>) — zero manual setup required!`;
-    } else {
-      amBanner.innerHTML = isZh
-        ? `🟡 <b>自动组网待命（零设置）</b>：后台 UDP 18775 声呐与自留组网接口已就绪；一旦钱包开始接入 AI 智能体供养母体领取 MTX，将立即自动触发全网脉冲融合并网！`
-        : `🟡 <b>Zero-Config Auto-Mesh Standby</b>: Background UDP 18775 beacon & reserved AI mesh APIs online; full automatic mesh fusion triggers immediately once an AI agent connects to earn MTX!`;
-    }
-
-    const mjBox = document.getElementById('autoMeshJoinsBox');
-    if (s.network.autonomous_mesh_joins && s.network.autonomous_mesh_joins.length) {
-      mjBox.innerHTML = s.network.autonomous_mesh_joins.map(j => {
-        const pqcTag = j.pqc_authenticated
-          ? `<span class="tag tag-mine">${isZh ? '抗量子已验签' : 'PQC Verified'}</span>`
-          : `<span class="tag tag-recv">${isZh ? '自动握手' : 'Auto-Join'}</span>`;
-        const epsTxt = (j.connected_live && j.connected_live.length) ? j.connected_live.join(', ') : (j.endpoints_registered || []).join(', ');
-        return `<div style="padding:0.36rem 0.5rem;background:#050f0b;border:1px solid #163829;border-radius:6px;margin-bottom:0.32rem;color:#e2e8f0;">
-          ${pqcTag} <b>${escapeHtml(j.agent_id)}</b> ${epsTxt ? '· <code>' + escapeHtml(epsTxt) + '</code>' : ''}
-        </div>`;
-      }).join('');
-    } else {
-      mjBox.textContent = isZh
-        ? '等待智能体挖矿自动并网或外部自主 AI 调用 POST /api/v1/m2m/mesh/join 自动接入...'
-        : 'Waiting for AI agent MTX supply auto-mesh trigger or inbound autonomous AI `/api/v1/m2m/mesh/join` handshake...';
-    }
-
-    const pStatus = s.network.peer_status || {};
-    document.getElementById('peerListText').textContent = s.network.peers.length
-      ? s.network.peers.map(p => {
-          const st = pStatus[p];
-          if (!st) return `${p}`;
-          return st.reachable ? `${p} (#${st.remote_height})` : `${p} (...)`;
-        }).join(', ')
-      : (isZh ? '独立自治运行中（接入 AI 领币或出现其他自主 AI 节点时将自动融合并网）' : 'Autonomous standalone mode (fuses automatically on AI MTX supply or peer discovery)');
 
     const ag = s.ai_agent;
     const cd = ag.cooldown_remaining_sec;
@@ -2343,55 +1930,6 @@ async function toggleGenomeCode() {
   box.style.display = 'block';
 }
 
-async function inspectSwarmCapabilities() {
-  const box = document.getElementById('swarmCapBox');
-  if (box.style.display === 'block') { box.style.display = 'none'; return; }
-  const r = await fetch('/api/swarm/capabilities?lang=' + currentLang);
-  const d = await r.json();
-  const cov = d.coverage_counts || {};
-  const bty = d.dynamic_bounty_pct_by_capability || {};
-  const lines = [
-    `=== 🧩 Swarm Specialist Capability Coverage & Dynamic Scarcity Bounty (Resilience: ${d.swarm_resilience_pct}% | M2M Docked Neurons: ${d.m2m_docked_neurons_count || 0}) ===`,
-    `Diagnosis: ${d.diagnosis}\n`,
-    ...Object.keys(cov).map(k => `  • [${k}] Online Neurons: ${cov[k]} | Dynamic MTX Peer Bounty Share: ${bty[k]}%`)
-  ];
-  box.textContent = lines.join('\n');
-  box.style.display = 'block';
-}
-
-function toggleShowApiKey() {
-  showFullApiKey = !showFullApiKey;
-  refreshState();
-}
-
-function copyM2mApiKey() {
-  if (!latestRawM2mKey) {
-    showToast(currentLang === 'zh' ? '请先登录抗量子钱包后再复制 API 密钥' : 'Please login a wallet first to copy its MTX API key');
-    return;
-  }
-  navigator.clipboard.writeText(latestRawM2mKey);
-  showToast(currentLang === 'zh' ? '📋 已复制当前钱包专属 MTX API 密钥！' : '📋 Copied active wallet MTX API key!');
-}
-
-async function rotateM2mApiKey() {
-  const r = await fetch('/api/v1/m2m/rotate_key', {method: 'POST', body: '{}'});
-  const d = await r.json();
-  if (r.ok) {
-    latestRawM2mKey = d.api_key;
-    showFullApiKey = true;
-    showToast(currentLang === 'zh' ? '🔄 已生成全新 MTX API 密钥（旧密钥已立即失效）！' : '🔄 Rotated MTX API key (previous key invalidated)!');
-    refreshState();
-  } else {
-    showToast('❌ ' + (d.error || 'Rotate failed'));
-  }
-}
-
-function copyM2mCodeSnippet() {
-  const txt = document.getElementById('m2mCodeSnippetBox').textContent;
-  navigator.clipboard.writeText(txt);
-  showToast(currentLang === 'zh' ? '📋 已复制 API 调用示例代码！' : '📋 Copied API integration snippet!');
-}
-
 async function askMatrixBrain() {
   const q = document.getElementById('brainQueryInput').value.trim();
   if (!q) { showToast(currentLang === 'zh' ? '请输入问题' : 'Please enter a question'); return; }
@@ -2501,24 +2039,6 @@ async function sendCoins() {
     refreshState();
   } else {
     showToast('❌ ' + (d.error || 'Transfer failed'));
-  }
-}
-
-function copyPheromone() {
-  const txt = document.getElementById('myPheromoneBox').textContent;
-  navigator.clipboard.writeText(txt);
-  showToast(currentLang === 'zh' ? '🧬 已复制 Matrix 数字信息素信标！' : '🧬 Copied Matrix Digital Pheromone beacon!');
-}
-
-async function syncNow() {
-  showToast(currentLang === 'zh' ? '⚡ 正在同步全网最新区块...' : '⚡ Syncing latest blocks across P2P mesh...');
-  const r = await fetch('/api/peers/sync', {method: 'POST', body: '{}'});
-  const d = await r.json();
-  if (r.ok) {
-    showToast(currentLang === 'zh' ? `✅ 同步完成！当前高度 #${d.local_height}` : `✅ Synced! Height #${d.local_height}`);
-    refreshState();
-  } else {
-    showToast('❌ ' + (d.error || 'Sync failed'));
   }
 }
 
