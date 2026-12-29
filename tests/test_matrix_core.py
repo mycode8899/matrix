@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.5")
+        self.assertEqual(__version__, "0.2.6")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.5.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.6.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.5.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.6.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3419,6 +3419,67 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     {"row_payoffs": [[3, 0], [5, 1]], "col_payoffs": [[3, 5], [0, 1]]},
                 )
                 self.assertEqual(len(mcp_solve["pure_nash_equilibria"]), 1)
+            finally:
+                srv.shutdown()
+
+    def test_v026_wallet_login_first_screen_private_key_copy_and_white_api_inputs(
+        self,
+    ) -> None:
+        from matrix import desktop_gui
+
+        gui_src = Path(desktop_gui.__file__).read_text(encoding="utf-8")
+
+        # 1. Verify opening the Desktop Client lands on the Wallet Login screen FIRST (`switch_pane("wallet")`),
+        #    and that `nav_wallet`, `btn_new_wallet`, `btn_export_seed`, and `btn_copy_privkey` exist in EN & ZH!
+        for lang_k in ("en", "zh"):
+            d = desktop_gui.DESKTOP_I18N[lang_k]
+            for req_k in (
+                "nav_wallet",
+                "btn_new_wallet",
+                "btn_export_seed",
+                "btn_copy_privkey",
+                "btn_copy_backup_json",
+            ):
+                self.assertIn(req_k, d)
+
+        self.assertIn('for t_key in ("wallet", "overview", "mining", "send", "ledger"):', gui_src)
+        self.assertIn('switch_pane("wallet")', gui_src)
+
+        # 2. Verify Private Key Copy functionality: selectable white read-only `priv_seed_entry`
+        #    + dedicated `do_copy_private_key` + `copy_text_to_clipboard` flushing clipboard (`root.update()`)
+        self.assertIn("def do_copy_private_key() -> None:", gui_src)
+        self.assertIn("def copy_text_to_clipboard(", gui_src)
+        self.assertIn("readonlybackground=WHITE_INPUT_BG", gui_src)
+        self.assertIn("root.clipboard_append(clean)", gui_src)
+
+        # 3. Verify API Base URL (`api_url_entry`) and API Key (`api_key_entry`) on the AI Mining page
+        #    explicitly use pure white background (`WHITE_INPUT_BG = "#ffffff"`)!
+        self.assertIn('WHITE_INPUT_BG = "#ffffff"', gui_src)
+        self.assertIn("api_url_entry = tk.Entry(\n            form,\n            textvariable=url_var,\n            bg=WHITE_INPUT_BG,", gui_src)
+        self.assertIn("api_key_entry = tk.Entry(\n            api_key_frame,\n            textvariable=key_var,\n            show=\"*\",\n            bg=WHITE_INPUT_BG,", gui_src)
+
+        # 4. Verify Web Console (`core_ui.py`) also opens Wallet Drawer by default, provides 1-click
+        #    private key copy (`copyExportedPrivateSeed`), and styles `#llmBaseUrl` & `#llmApiKey` white!
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                with urlopen_smart(f"{url}/", timeout=5.0) as resp:
+                    html = resp.read().decode("utf-8")
+                self.assertIn("padding: 1.15rem 1.3rem; margin-top: 1rem; display: block;", html)
+                self.assertIn('id="exportedSeedInput" class="white-input"', html)
+                self.assertIn('onclick="copyExportedPrivateSeed()"', html)
+                self.assertIn('id="llmBaseUrl" class="white-input"', html)
+                self.assertIn('id="llmApiKey" class="white-input"', html)
+                self.assertIn("background: #ffffff !important;", html)
             finally:
                 srv.shutdown()
 
