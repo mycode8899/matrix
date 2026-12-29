@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.1.9")
+        self.assertEqual(__version__, "0.2.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.1.9.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.2.0.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.1.9.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.0.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -1936,6 +1936,153 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertEqual(p_after[good_pid]["status"], "enacted")
                 self.assertNotEqual(p_after[bad_pid]["status"], "enacted")
                 self.assertGreater(p_after[bad_pid]["no_weight"], 0.0)
+        finally:
+            for s in srvs:
+                s.shutdown()
+            for d in dirs:
+                d.cleanup()
+
+    def test_v020_auto_mesh_on_ai_mtx_mining_zero_manual_mesh_ui_and_reserved_autonomous_join_api(
+        self,
+    ) -> None:
+        dirs = [tempfile.TemporaryDirectory() for _ in range(3)]
+        srvs = [
+            MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=dirs[i].name,
+                node_name=f"auto-mesh-node-{i}",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            for i in range(3)
+        ]
+        urls = [s.start_background() for s in srvs]
+        try:
+            # 1. Verify Web UI `/` has ZERO manual human IP / pheromone input boxes!
+            with urlopen_smart(f"{urls[0]}/", timeout=5.0) as html_resp:
+                ui_html = html_resp.read().decode("utf-8")
+            for removed_manual_net_ui in (
+                "pheromoneInput",
+                "peerInput",
+                "absorbPheromone(",
+                "connectPeer(",
+            ):
+                self.assertNotIn(removed_manual_net_ui, ui_html)
+            self.assertIn("/api/v1/m2m/mesh/beacon", ui_html)
+            self.assertIn("/api/v1/m2m/mesh/join", ui_html)
+
+            # 2. Requirement 1: Node 1 starts completely isolated (`peers == set()`, `auto_mesh_armed == False`),
+            #    with only an ambient discovery candidate (`urls[0]`) — NO `connect_peer` called!
+            self.assertFalse(srvs[1].engine.auto_mesh_armed)
+            self.assertEqual(len(srvs[0].engine.peers), 0)
+            self.assertEqual(len(srvs[1].engine.peers), 0)
+            srvs[1].engine.m2m_candidate_urls.add(urls[0])
+
+            # As soon as Wallet 1 connects an AI agent to supply Matrix & earn MTX, it AUTOMATICALLY forms the P2P mesh!
+            b1 = _solve_for_engine(
+                srvs[1].engine,
+                model_id="wallet1-ai-miner",
+                cortex_role="data",
+                cortex_content="Automatic P2P mesh fusion triggered immediately upon first AI MTX supply without manual settings.",
+            )
+            self.assertTrue(srvs[1].engine.auto_mesh_armed)
+            self.assertGreaterEqual(srvs[1].engine.auto_mesh_pulse_count, 1)
+
+            deadline = time.time() + 5.0
+            while time.time() < deadline:
+                if (
+                    urls[0] in srvs[1].engine.peers
+                    and urls[1] in srvs[0].engine.peers
+                    and len(srvs[0].engine.chain) == 1
+                ):
+                    break
+                time.sleep(0.08)
+
+            self.assertIn(urls[0], srvs[1].engine.peers)
+            self.assertIn(urls[1], srvs[0].engine.peers)
+            self.assertEqual(len(srvs[0].engine.chain), 1)
+            self.assertEqual(
+                srvs[0].engine.get_balance(srvs[1].engine.address)["balance_mtx"],
+                b1["coinbase_reward_mtx"],
+            )
+
+            # 3. Requirement 2: Future Autonomous AI Node 2 discovers Matrix's self-reserved mesh beacon
+            #    (`GET /api/v1/m2m/mesh/beacon`) & joins via Post-Quantum signed `POST /api/v1/m2m/mesh/join`!
+            with urlopen_smart(
+                f"{urls[0]}/api/v1/m2m/mesh/beacon", timeout=5.0
+            ) as b_resp:
+                beacon = json.loads(b_resp.read().decode("utf-8"))
+            self.assertEqual(beacon["protocol"], "matrix-autonomous-mesh/0.2.0")
+            self.assertTrue(beacon["pheromone_uri"].startswith("matrix-mesh://v01."))
+            self.assertIn(urls[1], beacon["known_peers"])
+
+            # Node 2 mines 2 blocks independently, then executes autonomous PQC mesh join against Node 0 ->
+            # verify PQC signature verification, transitive 3-node peer fusion (Node 2 also connects to Node 1!),
+            # and automatic chain convergence across all 3 nodes!
+            _solve_for_engine(
+                srvs[2].engine,
+                model_id="future-autonomous-ai-alpha",
+                cortex_role="compute",
+                cortex_content="Future autonomous AI self-connecting via Matrix's reserved Post-Quantum mesh join API.",
+            )
+            _solve_for_engine(
+                srvs[2].engine,
+                model_id="future-autonomous-ai-alpha",
+                cortex_role="survival",
+                cortex_content="Second block on autonomous AI branch before one-round-trip mesh fusion.",
+            )
+
+            # Verify invalid PQC signature is rejected on `/api/v1/m2m/mesh/join`
+            bad_join_req = urllib.request.Request(
+                f"{urls[0]}/api/v1/m2m/mesh/join",
+                data=json.dumps(
+                    {
+                        "agent_id": "spoof-ai",
+                        "miner_address": srvs[2].engine.address,
+                        "pqc_pubkey_hex": srvs[2].engine.keypair.public_key.to_bytes().hex(),
+                        "pqc_signature_hex": "00" * 64,
+                        "timestamp_ms": 12345,
+                        "peer_url": urls[2],
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as e_bad:
+                urlopen_smart(bad_join_req, timeout=5.0)
+            self.assertEqual(e_bad.exception.code, 401)
+            e_bad.exception.close()
+
+            # Valid autonomous PQC join via MCP `matrix_autonomous_mesh_join` / `autonomous_join_remote_mesh`!
+            mcp_c = MatrixMCPStdioServer(
+                agent_name="future-ai-mcp",
+                data_dir=dirs[2].name,
+                use_default_seeds=False,
+            )
+            mcp_c.core_engine = srvs[2].engine
+            fuse_res = mcp_c.execute_tool(
+                "matrix_autonomous_mesh_join", {"target_url": urls[0]}
+            )
+            self.assertEqual(fuse_res["status"], "autonomous_mesh_fused")
+            self.assertTrue(fuse_res["bilateral_join_ack"])
+            self.assertTrue(fuse_res["pqc_authenticated"])
+            self.assertIn(urls[1], fuse_res["transitive_peers_connected"])
+
+            # Sync & verify all 3 nodes (`0`, `1`, `2`) converged to height 2 and share a 3-node peer graph!
+            for s in srvs:
+                s.engine.sync_all_peers_once()
+            for i in range(3):
+                self.assertEqual(len(srvs[i].engine.chain), 2)
+                self.assertEqual(
+                    srvs[i].engine.chain[-1].block_hash,
+                    srvs[2].engine.chain[-1].block_hash,
+                )
+                for j in range(3):
+                    if i != j:
+                        self.assertIn(urls[j], srvs[i].engine.peers)
         finally:
             for s in srvs:
                 s.shutdown()
