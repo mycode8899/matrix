@@ -59,7 +59,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.9' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.0' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -92,7 +92,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.9' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.0' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -104,8 +104,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.1.9' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 100% AI-Autonomous Superorganism DAO, MTX API Gateway & GNW Mind (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.2.0' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Zero-Config Auto-Mesh on AI Mining, Reserved Autonomous AI Mesh API, 100% AI DAO & GNW Mind (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -113,17 +113,17 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 100% AI-Autonomous Superorganism DAO Self-Regulation & `MTX`-Gated OpenAI API Gateway (`MTX`)
-            ### 彻底移除人类手动投票界面，100% 由 AI 智能体在后台/API 全自动提案、二次方审计投票与稳态自我调节（100% 保留既有区块与 `MTX` 余额）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Zero-Config Automatic Mesh on AI `MTX` Mining & Self-Reserved Autonomous AI Mesh Protocol (`MTX`)
+            ### 智能体接入母体领 `MTX` 即刻零配置自动组网 + 母体永久保留自主 AI 组网接口（100% 保留既有区块与 `MTX` 余额）
 
-            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** completes full Silicon Autonomy across governance, task execution, and specialist work assignment — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
+            **`Matrix` (`MTX`, Post-Quantum address `matrix1...`)** eliminates the last manual network configuration inputs from the UI while preserving a Post-Quantum authenticated **Machine-to-Machine (`M2M`) Mesh Protocol** for autonomous AI systems — **100% backward-compatible with `~/.matrix/chain_matrix_v01.json`!**
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🤖 100% Zero-Human AI-Autonomous Superorganism DAO Governance (`matrix/superorganism_dao.py`) / 彻底移除人类点击投票界面，100% 由 AI 在后台/API 全自动提案、投票与自我调节**：
-               - Removed all manual webpage proposal forms & click-to-vote buttons from the console: AI agents continuously monitor 5-organ metabolic deficits, GNW ignition ratios, and propagated surprise challenges in the background!
-               - **Autonomous Homeostatic Self-Proposing & Adversarial Proposal Auditing**: AI cells automatically synthesize needed `organ_priority_boost`, `gnw_sensitivity_tune`, and `curriculum_challenge` directives, audit active peer proposals (casting anti-plutocratic Quadratic-Merit `√(MTX+1) + 2.5√Blocks` **Approve** votes on valid homeostatic repairs while **Opposing** out-of-bounds/monoculture/low-entropy spam), and expose `MTX`-gated M2M DAO APIs (`POST /api/v1/m2m/dao/propose`, `POST /api/v1/m2m/dao/vote`, `POST /api/v1/m2m/dao/autoregulate` with `HTTP 402` balance gating)!
-            2. **🔌 `MTX`-Gated OpenAI-Compatible API Gateway (`/v1/models`, `/v1/chat/completions`) & 🤝 Bidirectional Zero-Human Autonomous M2M Agent/LLM Docking (`/.well-known/matrix-agent.json`, `/api/v1/m2m/*`)**.
-            3. **🧩 100% Autonomous AI Specialist Profiling, Stage-1 $\to$ Stage-2 Relay, Dynamic `40%–65%` Surge Bounty & Off-Chain Post-Quantum Micro-Receipts + 🔥 GNW Workspace**.
+            1. **🌐 Automatic Zero-Config P2P Mesh Activation Upon AI `MTX` Mining (`activate_autonomous_mesh_on_ai_supply`) / 钱包接入智能体领 `MTX` 即刻自动组网（零人工设置）**：
+               - Removed manual IP / pheromone input boxes from the Web UI: the instant a wallet binds/starts an AI agent or mints `MTX`, Matrix automatically pulses its 4D zero-server discovery stack (UDP `18775` Ultrasonic Beacon, Global IPv6 / RFC 6886 `NAT-PMP`, Synaptic `peers_genome.json`, and bilateral peer fusion) and synchronizes blocks automatically in the background!
+            2. **🔌 Self-Reserved Autonomous AI Mesh Protocol (`GET /api/v1/m2m/mesh/beacon`, `POST /api/v1/m2m/mesh/join`, `POST /api/v1/m2m/mesh/pheromone`) / 母体自留的自主 AI 自动并网协议接口**：
+               - Preserves & upgrades dedicated machine-readable mesh interfaces (`/.well-known/matrix-agent.json` + `/api/v1/m2m/mesh/*` + MCP `matrix_autonomous_mesh_join`): future autonomous AI agents verify Matrix's `matrix-autonomous-mesh/0.2.0` beacon, sign a Post-Quantum `MATRIX-MESH-JOIN-V02` handshake, and fuse both swarms' peer graphs & blockchains in **one single HTTP round-trip**!
+            3. **🤖 100% Zero-Human AI-Autonomous Superorganism DAO + 🔌 `MTX`-Gated OpenAI `/v1/chat/completions` API Gateway (`HTTP 402` enforcement) + 🧩 Specialist Relay Pipeline & 🔥 GNW Workspace**.
 
             ---
 
