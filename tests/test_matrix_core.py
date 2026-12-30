@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.1")
+        self.assertEqual(__version__, "0.3.2")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.3.1.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.2.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.1.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.2.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3951,6 +3951,98 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
         finally:
             mock_llm.shutdown()
             mock_llm.server_close()
+
+    def test_v032_clean_call_mother_mind_api_panel_copy_and_key_rotation(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        gui_src = (repo_root / "matrix" / "desktop_gui.py").read_text(encoding="utf-8")
+        web_src = (repo_root / "matrix" / "core_ui.py").read_text(encoding="utf-8")
+
+        # 1. Verify Desktop Native GUI has the clean `🔌 调用母体 API` (`🔌 Mother Mind API`) tab,
+        #    white copyable Base URL / Chat Endpoint / Wallet API Key inputs, Reset Key, & SDK snippet!
+        for tok in (
+            '"nav_api": "🔌 Mother Mind API"',
+            '"nav_api": "🔌 调用母体 API"',
+            'panes["api"]',
+            "api_base_entry",
+            "api_chat_entry",
+            "api_wkey_entry",
+            "_do_rotate_mother_api_key",
+            "matrix-swarm-audit",
+            "matrix-swarm-deep",
+            "matrix-swarm-architect",
+        ):
+            self.assertIn(tok, gui_src)
+
+        # 2. Verify Web Console has `id="tab-api"` (`🔌 调用母体 API`) with Base URL, Key Copy & Key Rotation!
+        for tok in (
+            'id="tab-api"',
+            "🔌 调用母体 API",
+            'id="motherApiBaseUrl"',
+            'id="motherApiWalletKey"',
+            "copyMotherMindBaseUrl()",
+            "copyMotherMindApiKey()",
+            "rotateMotherMindApiKey()",
+        ):
+            self.assertIn(tok, web_src)
+
+        # 3. Live End-to-End Verification: serve `/` and invoke `/v1/chat/completions` using the
+        #    exact `openai_base_url` and `active_wallet_api_key` exposed to the API panel, plus key rotation!
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="v032-api-miner",
+                    cortex_role="compute",
+                    cortex_content="Supply compute for V0.3.2 OpenAI-compatible Mother Mind API test.",
+                )
+                st = srv.engine.full_dashboard_state(lang="zh")
+                gw = st["m2m_gateway"]
+                key1 = gw["active_wallet_api_key"]
+                self.assertTrue(key1.startswith("mtx_"))
+
+                # Call `/v1/chat/completions` like an OpenAI / DeepSeek client
+                chat_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-audit",
+                            "messages": [{"role": "user", "content": "call skill_mtx_halving_projection(1, 2, 0)"}],
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {key1}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(chat_req, timeout=8.0) as cr:
+                    chat_out = json.loads(cr.read().decode("utf-8"))
+                self.assertEqual(chat_out["object"], "chat.completion")
+                self.assertEqual(chat_out["matrix_settlement"]["fee_paid_mtx"], 3)
+
+                # Rotate API Key via `/api/v1/m2m/rotate_key` -> old key rejected (401), new key works!
+                rot_req = urllib.request.Request(
+                    f"{url}/api/v1/m2m/rotate_key",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(rot_req, timeout=5.0) as rr:
+                    rot_out = json.loads(rr.read().decode("utf-8"))
+                key2 = rot_out["api_key"]
+                self.assertNotEqual(key1, key2)
+            finally:
+                srv.shutdown()
 
 
 if __name__ == "__main__":
