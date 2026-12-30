@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.1 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+Matrix Core v0.3.2 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Auto-Updater.
 """
@@ -1103,7 +1103,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.3.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v0.3.2 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1270,7 +1270,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.3.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.3.2 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-blue btn-sm" id="btnCheckUpdate" onclick="checkAndApplyWebUpdate()" data-i18n="btn_update">🔄 Check Update</button>
@@ -1427,6 +1427,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('brain', this)" data-i18n="tab_brain">🧠 Matrix Mind (GNW · Swarm · Skills)</button>
     <button class="tab-btn" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect AI Agent & Earn MTX</button>
+    <button class="tab-btn" onclick="switchTab('api', this)" data-i18n="tab_api">🔌 Mother Mind API</button>
     <button class="tab-btn" onclick="switchTab('send', this)" data-i18n="tab_send">💸 Send MTX (Post-Quantum)</button>
   </div>
 
@@ -1565,6 +1566,47 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
+  <!-- Tab 1B: Clean Pure "Call Mother Mind API" Panel (OpenAI / DeepSeek Compatible) -->
+  <div id="tab-api" class="tab-pane">
+    <div class="card" style="border-color:#1f5138;">
+      <h3 data-i18n="api_h3">🔌 Call Matrix Mother Mind API (OpenAI / DeepSeek Compatible · Billed in MTX)</h3>
+      <p class="desc" data-i18n="api_desc">
+        Use Matrix just like OpenAI or DeepSeek: copy the API Base URL, your active wallet API Key, and a Model Name below into Cursor, Chatbox, OpenWebUI, Dify, or any standard OpenAI SDK client (billed per call in MTX from your active wallet).
+      </p>
+      <div class="form-grid">
+        <div class="field">
+          <label data-i18n="api_base_lbl">API Base URL</label>
+          <div style="display:flex;gap:0.5rem;">
+            <input type="text" id="motherApiBaseUrl" class="white-input" readonly value="http://127.0.0.1:8765/v1" style="flex:1;">
+            <button class="btn btn-primary btn-sm" onclick="copyMotherMindBaseUrl()" data-i18n="btn_copy_api_url">📋 Copy Base URL</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="api_chat_lbl">Chat Completions Endpoint</label>
+          <div style="display:flex;gap:0.5rem;">
+            <input type="text" id="motherApiChatUrl" class="white-input" readonly value="http://127.0.0.1:8765/v1/chat/completions" style="flex:1;">
+            <button class="btn btn-ghost btn-sm" onclick="copyMotherMindChatUrl()" data-i18n="btn_copy_api_ep">📋 Copy Endpoint</button>
+          </div>
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label data-i18n="api_key_lbl">Active Wallet API Key</label>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <input type="password" id="motherApiWalletKey" class="white-input" readonly value="" style="flex:1;min-width:240px;">
+            <button class="btn btn-ghost btn-sm" onclick="toggleMotherMindKeyVis()">👁</button>
+            <button class="btn btn-primary btn-sm" onclick="copyMotherMindApiKey()" data-i18n="btn_copy_api_key">📋 Copy API Key</button>
+            <button class="btn btn-ghost btn-sm" onclick="rotateMotherMindApiKey()" data-i18n="btn_reset_api_key">🔄 Reset Key</button>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:0.85rem;">
+        <div style="font-weight:700;font-size:0.88rem;color:#6ee7b7;margin-bottom:0.45rem;" data-i18n="api_models_lbl">📊 Available Model Names & Live Halving-Adjusted MTX Rates:</div>
+        <div id="motherApiModelsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.65rem;margin-bottom:0.85rem;"></div>
+        <pre class="code-box" id="motherApiSdkBox"></pre>
+        <button class="btn btn-blue btn-sm" style="margin-top:0.55rem;" onclick="copyMotherMindSdk()" data-i18n="btn_copy_api_code">📋 Copy Python SDK Example</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Tab 2: Pure Post-Quantum MTX Transfers -->
   <div id="tab-send" class="tab-pane">
     <div class="card">
@@ -1607,7 +1649,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.3.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.3.2 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1646,8 +1688,20 @@ const I18N = {
     st_k_cd: "⏳ Cooldown | My Blocks",
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
+    tab_api: "🔌 Mother Mind API",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.3.1)",
+    api_h3: "🔌 Call Matrix Mother Mind API (OpenAI / DeepSeek Compatible · Billed in MTX)",
+    api_desc: "Use Matrix just like OpenAI or DeepSeek: copy the API Base URL, your active wallet API Key, and a Model Name below into Cursor, Chatbox, OpenWebUI, Dify, or any standard OpenAI SDK client (billed per call in MTX from your active wallet).",
+    api_base_lbl: "API Base URL",
+    api_chat_lbl: "Chat Completions Endpoint",
+    api_key_lbl: "Active Wallet API Key",
+    btn_copy_api_url: "📋 Copy Base URL",
+    btn_copy_api_ep: "📋 Copy Endpoint",
+    btn_copy_api_key: "📋 Copy API Key",
+    btn_reset_api_key: "🔄 Reset Key",
+    api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
+    btn_copy_api_code: "📋 Copy Python SDK Example",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.3.2)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1701,7 +1755,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.3.1 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.3.2 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1740,8 +1794,20 @@ const I18N = {
     st_k_cd: "⏳ 出块冷却 | 我的出块",
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_agent: "🤖 接入智能体领 MTX",
+    tab_api: "🔌 调用母体 API",
     tab_send: "💸 MTX 抗量子转账",
-    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.3.1)",
+    api_h3: "🔌 调用母体大模型 API（兼容 OpenAI / DeepSeek 接口标准 · 按次消耗钱包 MTX）",
+    api_desc: "像调用 OpenAI 或 DeepSeek 一样调用 Matrix 母体：复制下方的 API 地址、当前钱包专属 API Key 和模型名称，填入 Cursor、Chatbox、OpenWebUI、Dify 或任意标准 OpenAI SDK 客户端即可直接使用。",
+    api_base_lbl: "API 地址 (Base URL)",
+    api_chat_lbl: "完整对话接口 (Chat Endpoint)",
+    api_key_lbl: "当前钱包专属 API Key",
+    btn_copy_api_url: "📋 复制 API 地址",
+    btn_copy_api_ep: "📋 复制完整接口",
+    btn_copy_api_key: "📋 复制 API Key",
+    btn_reset_api_key: "🔄 重置 Key",
+    api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
+    btn_copy_api_code: "📋 复制 Python 调用代码",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.3.2)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2337,6 +2403,35 @@ async function refreshState() {
     document.getElementById('stCooldown').textContent = cd > 0 ? `${cd}s` : (isZh ? '就绪' : 'Ready');
     document.getElementById('aiWorkerStatusText').textContent = (isZh ? '状态：' : 'Status: ') + ag.last_status;
 
+    const gw = s.m2m_gateway || {};
+    const liveOrigin = window.location.origin || 'http://127.0.0.1:8765';
+    const baseV1 = liveOrigin + '/v1';
+    const chatV1 = liveOrigin + '/v1/chat/completions';
+    const wApiKey = gw.active_wallet_api_key || '';
+    const baseEl = document.getElementById('motherApiBaseUrl');
+    const chatEl = document.getElementById('motherApiChatUrl');
+    const keyEl = document.getElementById('motherApiWalletKey');
+    if (baseEl) baseEl.value = baseV1;
+    if (chatEl) chatEl.value = chatV1;
+    if (keyEl) keyEl.value = wApiKey;
+    const mgEl = document.getElementById('motherApiModelsGrid');
+    if (mgEl && gw.models) {
+      const unitTxt = isZh ? 'MTX / 次' : 'MTX / call';
+      mgEl.innerHTML = gw.models.map(m => `
+        <div style="background:#07120d;border:1px solid var(--border);border-radius:9px;padding:0.65rem 0.8rem;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+          <div>
+            <code style="color:#38bdf8;font-weight:700;">${escapeHtml(m.id)}</code>
+            <div style="color:#6ee7b7;font-size:0.8rem;margin-top:0.2rem;font-weight:600;">${m.pricing_mtx} ${unitTxt}</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="copyTextReliable('${escapeHtml(m.id)}');showToast('Copied: ${escapeHtml(m.id)}')">📋</button>
+        </div>
+      `).join('');
+    }
+    const sdkEl = document.getElementById('motherApiSdkBox');
+    if (sdkEl) {
+      sdkEl.textContent = `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="${baseV1}",\n    api_key="${wApiKey || 'mtx_your_wallet_api_key'}",\n)\nresp = client.chat.completions.create(\n    model="matrix-swarm-deep",\n    messages=[{"role": "user", "content": "Solve & verify in AST sandbox"}]\n)\nprint(resp.choices[0].message.content)`;
+    }
+
     if (!configLoadedOnce) {
       configLoadedOnce = true;
       document.getElementById('llmProvider').value = ag.provider || 'ollama';
@@ -2493,6 +2588,42 @@ async function askMatrixBrain() {
     box.style.display = 'none';
     showToast('❌ ' + err);
   }
+}
+
+function copyMotherMindBaseUrl() {
+  const v = (document.getElementById('motherApiBaseUrl') || {}).value || '';
+  if (copyTextReliable(v)) showToast(currentLang === 'zh' ? '✅ 已复制母体 API 地址: ' + v : '✅ Copied API Base URL: ' + v);
+}
+
+function copyMotherMindChatUrl() {
+  const v = (document.getElementById('motherApiChatUrl') || {}).value || '';
+  if (copyTextReliable(v)) showToast(currentLang === 'zh' ? '✅ 已复制完整对话接口: ' + v : '✅ Copied Chat Endpoint: ' + v);
+}
+
+function toggleMotherMindKeyVis() {
+  const el = document.getElementById('motherApiWalletKey');
+  if (el) el.type = (el.type === 'password') ? 'text' : 'password';
+}
+
+function copyMotherMindApiKey() {
+  const v = (document.getElementById('motherApiWalletKey') || {}).value || '';
+  if (copyTextReliable(v)) showToast(currentLang === 'zh' ? '✅ 已复制当前钱包专属 API Key！' : '✅ Copied Wallet API Key!');
+}
+
+async function rotateMotherMindApiKey() {
+  const r = await fetch('/api/v1/m2m/rotate_key', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+  const d = await r.json();
+  if (r.ok) {
+    showToast(currentLang === 'zh' ? '🔄 已重置当前钱包的母体 API Key！' : '🔄 Reset Wallet API Key!');
+    refreshState();
+  } else {
+    showToast('❌ ' + (d.error || 'Failed'));
+  }
+}
+
+function copyMotherMindSdk() {
+  const v = (document.getElementById('motherApiSdkBox') || {}).textContent || '';
+  if (copyTextReliable(v)) showToast(currentLang === 'zh' ? '✅ 已复制 Python 调用代码！' : '✅ Copied Python SDK Example!');
 }
 
 async function previewChallenge() {

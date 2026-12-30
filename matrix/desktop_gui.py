@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.1 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.2 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
@@ -51,6 +51,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "nav_wallet": "🔐 Wallet Login",
         "nav_overview": "🏠 Overview & Mind",
         "nav_mining": "🤖 Connect AI & Mine MTX",
+        "nav_api": "🔌 Mother Mind API",
         "nav_send": "💸 Send MTX",
         "nav_ledger": "📜 Transactions & Blocks",
         "bal_box_title": "Balances & Post-Quantum Wallet",
@@ -87,6 +88,18 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "mcp_box_title": "[Method 2] 🔌 Connect External MCP AI Agents (Claude / Cursor / Windsurf / Cline / Antigravity)",
         "btn_copy_mcp": "📋 Copy MCP Config JSON",
         "btn_preview_poia": "🔍 Preview Live Block PoIA Challenge",
+        "api_box_title": "🔌 Call Matrix Mother Mind API (OpenAI / DeepSeek Compatible · Billed in MTX)",
+        "api_desc": "Use Matrix just like OpenAI or DeepSeek: copy the API Base URL, your wallet API Key, and a Model Name below into Cursor, Chatbox, OpenWebUI, Dify, or any OpenAI SDK client (billed per call in MTX from your active wallet).",
+        "api_base_lbl": "API Base URL:",
+        "api_chat_lbl": "Chat Endpoint:",
+        "api_key_lbl": "Wallet API Key:",
+        "btn_copy_api_url": "📋 Copy Base URL",
+        "btn_copy_api_ep": "📋 Copy Endpoint",
+        "btn_copy_api_key": "📋 Copy API Key",
+        "btn_reset_api_key": "🔄 Reset Key",
+        "api_models_box_title": "📊 Model Names (Model), Dynamic Halving-Adjusted MTX Rates & SDK Example",
+        "btn_copy_model": "📋 Copy Model",
+        "btn_copy_api_code": "📋 Copy Python SDK Example",
         "send_box_title": "💸 Send Post-Quantum MTX (Supports up to 6-Decimal Micro-MTX)",
         "send_to": "Pay To (matrix1...):",
         "send_amt": "Amount (MTX):",
@@ -146,6 +159,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "nav_wallet": "🔐 钱包登录",
         "nav_overview": "🏠 概览与母体",
         "nav_mining": "🤖 接入智能体挖矿",
+        "nav_api": "🔌 调用母体 API",
         "nav_send": "💸 发送 MTX",
         "nav_ledger": "📜 交易与区块账本",
         "bal_box_title": "资产余额与抗量子钱包 (Balances)",
@@ -182,6 +196,18 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "mcp_box_title": "【方法 2】🔌 通过外部 MCP 智能体接入挖矿 (Claude / Cursor / Windsurf / Cline / Antigravity)",
         "btn_copy_mcp": "📋 复制 MCP 配置 JSON",
         "btn_preview_poia": "🔍 预览当前区块 PoIA 挑战真题",
+        "api_box_title": "🔌 调用母体大模型 API（兼容 OpenAI / DeepSeek 接口标准 · 按次消耗钱包 MTX）",
+        "api_desc": "像调用 OpenAI 或 DeepSeek 一样调用 Matrix 母体：复制下方的 API 地址、当前钱包专属 API Key 和模型名称，填入 Cursor、Chatbox、OpenWebUI、Dify 或任意标准 OpenAI SDK 客户端即可直接使用。",
+        "api_base_lbl": "API 地址 (Base URL):",
+        "api_chat_lbl": "完整对话接口:",
+        "api_key_lbl": "当前钱包 API Key:",
+        "btn_copy_api_url": "📋 复制 API 地址",
+        "btn_copy_api_ep": "📋 复制完整接口",
+        "btn_copy_api_key": "📋 复制 API Key",
+        "btn_reset_api_key": "🔄 重置 Key",
+        "api_models_box_title": "📊 可选模型名称 (Model)、当前动态 MTX 费率（随减半自动下调）与调用示例",
+        "btn_copy_model": "📋 复制模型名",
+        "btn_copy_api_code": "📋 复制 Python 调用代码",
         "send_box_title": "💸 发送抗量子 MTX 转账（支持最高小数点后 6 位微精度）",
         "send_to": "接收地址 (matrix1...):",
         "send_amt": "转账金额 (MTX):",
@@ -544,6 +570,7 @@ def run_bitcoin_core_style_client(
         nav_vars = {
             "overview": tk.StringVar(value=T("nav_overview")),
             "mining": tk.StringVar(value=T("nav_mining")),
+            "api": tk.StringVar(value=T("nav_api")),
             "send": tk.StringVar(value=T("nav_send")),
             "ledger": tk.StringVar(value=T("nav_ledger")),
         }
@@ -564,7 +591,7 @@ def run_bitcoin_core_style_client(
                 else:
                     b.configure(bg="#11241b", fg=TEXT, highlightbackground=BORDER)
 
-        for t_key in ("overview", "mining", "send", "ledger"):
+        for t_key in ("overview", "mining", "api", "send", "ledger"):
             btn = mk_btn(
                 nav_frame,
                 nav_vars[t_key],
@@ -939,7 +966,7 @@ def run_bitcoin_core_style_client(
         content_host = tk.Frame(root, bg=BG_ROOT, padx=16, pady=12)
         # NOTE: `content_host` stays hidden until `enter_authenticated_workspace()` is called!
 
-        for t_key in ("overview", "mining", "send", "ledger"):
+        for t_key in ("overview", "mining", "api", "send", "ledger"):
             panes[t_key] = tk.Frame(content_host, bg=BG_ROOT)
 
         # ===================================================================
@@ -1600,6 +1627,303 @@ def run_bitcoin_core_style_client(
             mcp_btn_row, btn_copy_mcp_var, copy_mcp_json, bg=EMERALD, fg="#03160d", bold=True
         ).pack(side="left", padx=(0, 8))
         mk_btn(mcp_btn_row, btn_prev_poia_var, preview_live_poia).pack(side="left")
+
+        # ===================================================================
+        # PANE 2B: Clean Pure "Call Mother Mind API" Panel (OpenAI / DeepSeek Style)
+        # ===================================================================
+        p_api = panes["api"]
+        t_api_box = tk.StringVar(value=T("api_box_title"))
+        c_api_outer, c_api = mk_card(p_api, t_api_box)
+        c_api_outer.pack(fill="x", pady=(0, 10))
+
+        api_desc_var = tk.StringVar(value=T("api_desc"))
+        tk.Label(
+            c_api,
+            textvariable=api_desc_var,
+            bg=BG_CARD,
+            fg=MUTED,
+            font=(FONT_FAMILY, 9),
+            wraplength=980,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(0, 10))
+
+        api_grid = tk.Frame(c_api, bg=BG_CARD)
+        api_grid.pack(fill="x")
+        api_grid.columnconfigure(1, weight=1)
+
+        lbl_api_base_var = tk.StringVar(value=T("api_base_lbl"))
+        lbl_api_chat_var = tk.StringVar(value=T("api_chat_lbl"))
+        lbl_api_key_var = tk.StringVar(value=T("api_key_lbl"))
+
+        btn_copy_api_url_var = tk.StringVar(value=T("btn_copy_api_url"))
+        btn_copy_api_ep_var = tk.StringVar(value=T("btn_copy_api_ep"))
+        btn_copy_api_key_var = tk.StringVar(value=T("btn_copy_api_key"))
+        btn_reset_api_key_var = tk.StringVar(value=T("btn_reset_api_key"))
+
+        srv_port = getattr(server, "port", 8765) or 8765
+        api_base_val_var = tk.StringVar(value=f"http://127.0.0.1:{srv_port}/v1")
+        api_chat_val_var = tk.StringVar(value=f"http://127.0.0.1:{srv_port}/v1/chat/completions")
+        api_wallet_key_var = tk.StringVar(value="")
+
+        # Row 0: API Base URL
+        tk.Label(
+            api_grid, textvariable=lbl_api_base_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9, "bold")
+        ).grid(row=0, column=0, sticky="w", pady=5, padx=(0, 10))
+        api_base_entry = tk.Entry(
+            api_grid,
+            textvariable=api_base_val_var,
+            state="readonly",
+            readonlybackground=WHITE_INPUT_BG,
+            fg=WHITE_INPUT_FG,
+            selectbackground="#bae6fd",
+            selectforeground=WHITE_INPUT_FG,
+            font=(MONO_FAMILY, 10, "bold"),
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=EMERALD,
+        )
+        api_base_entry.grid(row=0, column=1, sticky="ew", pady=5, ipady=4, padx=(0, 8))
+        attach_edit_context_menu(api_base_entry, readonly=True)
+
+        def _do_copy_api_base() -> None:
+            copy_text_to_clipboard(
+                api_base_val_var.get(),
+                f"✅ 已复制母体 API 地址: {api_base_val_var.get()}"
+                if lang_state["lang"] == "zh"
+                else f"✅ Copied API Base URL: {api_base_val_var.get()}",
+            )
+
+        mk_btn(
+            api_grid, btn_copy_api_url_var, _do_copy_api_base, bg=EMERALD, fg="#03160d", bold=True, px=12, py=4
+        ).grid(row=0, column=2, sticky="ew", pady=5)
+
+        # Row 1: Full Chat Completions Endpoint
+        tk.Label(
+            api_grid, textvariable=lbl_api_chat_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)
+        ).grid(row=1, column=0, sticky="w", pady=5, padx=(0, 10))
+        api_chat_entry = tk.Entry(
+            api_grid,
+            textvariable=api_chat_val_var,
+            state="readonly",
+            readonlybackground=WHITE_INPUT_BG,
+            fg=WHITE_INPUT_FG,
+            selectbackground="#bae6fd",
+            selectforeground=WHITE_INPUT_FG,
+            font=(MONO_FAMILY, 9),
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground="#94a3b8",
+        )
+        api_chat_entry.grid(row=1, column=1, sticky="ew", pady=5, ipady=4, padx=(0, 8))
+        attach_edit_context_menu(api_chat_entry, readonly=True)
+
+        def _do_copy_api_chat() -> None:
+            copy_text_to_clipboard(
+                api_chat_val_var.get(),
+                f"✅ 已复制完整对话接口: {api_chat_val_var.get()}"
+                if lang_state["lang"] == "zh"
+                else f"✅ Copied Chat Endpoint: {api_chat_val_var.get()}",
+            )
+
+        mk_btn(api_grid, btn_copy_api_ep_var, _do_copy_api_chat, px=12, py=4).grid(
+            row=1, column=2, sticky="ew", pady=5
+        )
+
+        # Row 2: Active Wallet API Key (White Box + Show/Hide + Copy + Reset)
+        tk.Label(
+            api_grid, textvariable=lbl_api_key_var, bg=BG_CARD, fg=AMBER, font=(FONT_FAMILY, 9, "bold")
+        ).grid(row=2, column=0, sticky="w", pady=5, padx=(0, 10))
+
+        wkey_row = tk.Frame(api_grid, bg=BG_CARD)
+        wkey_row.grid(row=2, column=1, sticky="ew", pady=5, padx=(0, 8))
+        wkey_row.columnconfigure(0, weight=1)
+
+        api_wkey_entry = tk.Entry(
+            wkey_row,
+            textvariable=api_wallet_key_var,
+            state="readonly",
+            readonlybackground=WHITE_INPUT_BG,
+            fg=WHITE_INPUT_FG,
+            selectbackground="#bae6fd",
+            selectforeground=WHITE_INPUT_FG,
+            font=(MONO_FAMILY, 9, "bold"),
+            show="*",
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=EMERALD,
+        )
+        api_wkey_entry.grid(row=0, column=0, sticky="ew", ipady=4, padx=(0, 5))
+        attach_edit_context_menu(api_wkey_entry, readonly=True)
+
+        def _toggle_mother_api_key_vis() -> None:
+            api_wkey_entry.configure(
+                show="" if api_wkey_entry.cget("show") == "*" else "*"
+            )
+
+        mk_btn(wkey_row, "👁", _toggle_mother_api_key_vis, px=8, py=4).grid(row=0, column=1, padx=(0, 5))
+
+        def _do_rotate_mother_api_key() -> None:
+            try:
+                res = eng.rotate_active_wallet_api_key()
+                new_k = str(res.get("api_key", ""))
+                api_wallet_key_var.set(new_k)
+                refresh_all()
+                set_status(
+                    "🔄 已重置当前钱包的母体 API Key（旧 Key 已失效）"
+                    if lang_state["lang"] == "zh"
+                    else "🔄 Rotated active wallet API Key (previous key invalidated)"
+                )
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        mk_btn(wkey_row, btn_reset_api_key_var, _do_rotate_mother_api_key, px=9, py=4).grid(row=0, column=2)
+
+        def _do_copy_mother_api_key() -> None:
+            copy_text_to_clipboard(
+                api_wallet_key_var.get(),
+                "✅ 已复制当前钱包专属母体 API Key 到剪贴板！"
+                if lang_state["lang"] == "zh"
+                else "✅ Copied Wallet API Key to clipboard!",
+            )
+
+        mk_btn(
+            api_grid, btn_copy_api_key_var, _do_copy_mother_api_key, bg=EMERALD, fg="#03160d", bold=True, px=12, py=4
+        ).grid(row=2, column=2, sticky="ew", pady=5)
+
+        # Card 2: Model IDs, Live Dynamic MTX Rates & Ready-to-Copy OpenAI SDK Snippet
+        t_api_models_box = tk.StringVar(value=T("api_models_box_title"))
+        c_apim_outer, c_apim = mk_card(p_api, t_api_models_box)
+        c_apim_outer.pack(fill="both", expand=True)
+
+        models_bar = tk.Frame(c_apim, bg=BG_CARD)
+        models_bar.pack(fill="x", pady=(0, 8))
+        models_bar.columnconfigure((0, 1, 2), weight=1)
+
+        model_rate_vars = {
+            "matrix-swarm-audit": tk.StringVar(value="3 MTX"),
+            "matrix-swarm-deep": tk.StringVar(value="5 MTX"),
+            "matrix-swarm-architect": tk.StringVar(value="8 MTX"),
+        }
+        model_desc_vars = {
+            "matrix-swarm-audit": tk.StringVar(),
+            "matrix-swarm-deep": tk.StringVar(),
+            "matrix-swarm-architect": tk.StringVar(),
+        }
+
+        def _sync_api_model_desc_labels() -> None:
+            if lang_state["lang"] == "zh":
+                model_desc_vars["matrix-swarm-audit"].set("事实与沙箱代码核验")
+                model_desc_vars["matrix-swarm-deep"].set("多节点深度进化推理 (推荐)")
+                model_desc_vars["matrix-swarm-architect"].set("系统架构与自造链上工具")
+            else:
+                model_desc_vars["matrix-swarm-audit"].set("Fact & AST Sandbox Audit")
+                model_desc_vars["matrix-swarm-deep"].set("Multi-Node Deep Reasoning (Default)")
+                model_desc_vars["matrix-swarm-architect"].set("Architecture & Skill Synthesis")
+
+        _sync_api_model_desc_labels()
+
+        btn_copy_model_vars: list[tk.StringVar] = []
+        for idx_m, m_id in enumerate(
+            ("matrix-swarm-audit", "matrix-swarm-deep", "matrix-swarm-architect")
+        ):
+            m_card = tk.Frame(
+                models_bar,
+                bg=BG_INPUT,
+                padx=10,
+                pady=8,
+                highlightthickness=1,
+                highlightbackground=BORDER,
+            )
+            m_card.grid(row=0, column=idx_m, sticky="nsew", padx=(0 if idx_m == 0 else 6, 0))
+            top_m = tk.Frame(m_card, bg=BG_INPUT)
+            top_m.pack(fill="x")
+            tk.Label(
+                top_m, text=m_id, bg=BG_INPUT, fg=CYAN, font=(MONO_FAMILY, 9, "bold")
+            ).pack(side="left")
+            tk.Label(
+                top_m,
+                textvariable=model_rate_vars[m_id],
+                bg=BG_INPUT,
+                fg=EMERALD,
+                font=(MONO_FAMILY, 9, "bold"),
+            ).pack(side="right")
+
+            bot_m = tk.Frame(m_card, bg=BG_INPUT)
+            bot_m.pack(fill="x", pady=(5, 0))
+            tk.Label(
+                bot_m,
+                textvariable=model_desc_vars[m_id],
+                bg=BG_INPUT,
+                fg=MUTED,
+                font=(FONT_FAMILY, 8),
+            ).pack(side="left")
+            b_cm_var = tk.StringVar(value=T("btn_copy_model"))
+            btn_copy_model_vars.append(b_cm_var)
+            mk_btn(
+                bot_m,
+                b_cm_var,
+                lambda mid=m_id: copy_text_to_clipboard(mid, f"Copied Model ID: {mid}"),
+                px=8,
+                py=2,
+            ).pack(side="right")
+
+        sdk_hdr_row = tk.Frame(c_apim, bg=BG_CARD)
+        sdk_hdr_row.pack(fill="x", pady=(0, 5))
+        btn_copy_api_code_var = tk.StringVar(value=T("btn_copy_api_code"))
+
+        api_sdk_text = tk.Text(
+            c_apim,
+            bg=BG_INPUT,
+            fg=EMERALD_SOFT,
+            font=(MONO_FAMILY, 9),
+            relief="flat",
+            height=8,
+            padx=10,
+            pady=8,
+            wrap="none",
+        )
+        api_sdk_text.pack(fill="both", expand=True)
+        attach_edit_context_menu(api_sdk_text, readonly=True)
+
+        def _build_live_sdk_snippet(base_u: str, key_u: str) -> str:
+            shown_k = key_u or "mtx_your_wallet_api_key"
+            return (
+                "from openai import OpenAI\n\n"
+                "client = OpenAI(\n"
+                f'    base_url="{base_u}",\n'
+                f'    api_key="{shown_k}",\n'
+                ")\n"
+                "resp = client.chat.completions.create(\n"
+                '    model="matrix-swarm-deep",\n'
+                '    messages=[{"role": "user", "content": "Solve & verify in AST sandbox"}]\n'
+                ")\n"
+                "print(resp.choices[0].message.content)"
+            )
+
+        last_sdk_sig: list[Any] = [None]
+
+        def _copy_sdk_snippet() -> None:
+            raw_code = _build_live_sdk_snippet(
+                api_base_val_var.get(), api_wallet_key_var.get()
+            )
+            copy_text_to_clipboard(
+                raw_code,
+                "✅ 已复制 Python OpenAI SDK 调用示例代码！"
+                if lang_state["lang"] == "zh"
+                else "✅ Copied Python OpenAI SDK snippet!",
+            )
+
+        mk_btn(
+            sdk_hdr_row,
+            btn_copy_api_code_var,
+            _copy_sdk_snippet,
+            bg="#112836",
+            fg=CYAN,
+            bold=True,
+            px=12,
+            py=4,
+        ).pack(side="left")
 
         # ===================================================================
         # PANE 3: Send MTX & Post-Quantum Multi-Wallet Vault
@@ -2400,6 +2724,27 @@ def run_bitcoin_core_style_client(
                 mx = st.get("matrix_mind") or {}
                 ag = st["ai_agent"]
                 net = st["network"]
+                gw = st.get("m2m_gateway") or {}
+
+                local_v1_base = f"http://127.0.0.1:{srv_port}/v1"
+                local_v1_chat = f"http://127.0.0.1:{srv_port}/v1/chat/completions"
+                api_base_val_var.set(local_v1_base)
+                api_chat_val_var.set(local_v1_chat)
+                cur_wkey = str(gw.get("active_wallet_api_key") or "")
+                api_wallet_key_var.set(cur_wkey)
+                per_call_unit = "MTX / 次" if is_zh else "MTX / call"
+                for m_entry in gw.get("models") or []:
+                    mid = str(m_entry.get("id", ""))
+                    if mid in model_rate_vars:
+                        p_val = format_mtx_display(m_entry.get("pricing_mtx", 0))
+                        model_rate_vars[mid].set(f"{p_val} {per_call_unit}")
+                sdk_sig = (local_v1_base, cur_wkey)
+                if sdk_sig != last_sdk_sig[0]:
+                    last_sdk_sig[0] = sdk_sig
+                    api_sdk_text.configure(state="normal")
+                    api_sdk_text.delete("1.0", "end")
+                    api_sdk_text.insert("1.0", _build_live_sdk_snippet(local_v1_base, cur_wkey))
+                    api_sdk_text.configure(state="disabled")
 
                 if not eng.wallet_logged_in and auth_gate_state["authenticated"]:
                     lock_to_auth_gate()
@@ -2630,6 +2975,20 @@ def run_bitcoin_core_style_client(
             t_mcp_box.set(T("mcp_box_title"))
             btn_copy_mcp_var.set(T("btn_copy_mcp"))
             btn_prev_poia_var.set(T("btn_preview_poia"))
+            t_api_box.set(T("api_box_title"))
+            api_desc_var.set(T("api_desc"))
+            lbl_api_base_var.set(T("api_base_lbl"))
+            lbl_api_chat_var.set(T("api_chat_lbl"))
+            lbl_api_key_var.set(T("api_key_lbl"))
+            btn_copy_api_url_var.set(T("btn_copy_api_url"))
+            btn_copy_api_ep_var.set(T("btn_copy_api_ep"))
+            btn_copy_api_key_var.set(T("btn_copy_api_key"))
+            btn_reset_api_key_var.set(T("btn_reset_api_key"))
+            t_api_models_box.set(T("api_models_box_title"))
+            btn_copy_api_code_var.set(T("btn_copy_api_code"))
+            for b_cm in btn_copy_model_vars:
+                b_cm.set(T("btn_copy_model"))
+            _sync_api_model_desc_labels()
             t_send_box.set(T("send_box_title"))
             lbl_sto_var.set(T("send_to"))
             lbl_samt_var.set(T("send_amt"))
