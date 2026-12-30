@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.3.0)'
+        description: 'Release tag to create or update (e.g. v0.3.1)'
         required: false
-        default: 'v0.3.0'
+        default: 'v0.3.1'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.0' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.1' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.1' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.1' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.0' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Refined Wallet Wizard (Back/Next & Delete), Method 1/2 AI Mining & Clean Send UI (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.1' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Clean Swarm Reasoning UX (Gray Live Thinking Indicator & Auto-Hidden Internal Trace) (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,20 +131,19 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Refined Wallet Login Wizard, Saved-Wallet Delete & Method 1/2 AI Mining (`MTX`)
-            ### 已有钱包登录页固定「上一步 / 下一步」与钱包「删除」按钮 + 挖矿「方法 1 / 方法 2」清晰分区 + 极简发送 MTX 界面
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Clean Multi-Node Swarm Reasoning UX & Expanded Safe Math AST Sandbox (`MTX`)
+            ### 灰色「正在推理…」实时状态 + 结果输出后自动隐藏全部内部推理轨迹 + 纯净直答校准
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.2.9`**：已安装旧版的用户无需手动下载，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.0`** 即可自动校验 SHA-256 并无损升级（100% 保留所有历史区块与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.1`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次客户端细节优化
-            1. **🔐 Pinned `上一步` (`Back`) & `下一步` (`Next`) + Per-Row `删除` (`Delete`) on Existing Wallet Login / 已有钱包登录页交互完善**：
-               - 在 **「已有钱包登录」** 页面底部固定展示 **`上一步`** 与 **`下一步`** 按钮（任何屏幕缩放比例下均完整可见、绝不遮挡）；
-               - 在已存钱包列表的每一个钱包右侧新增 **`删除` (`Delete`)** 按钮，支持一键从本机列表删除不需要的旧钱包。
-            2. **🤖 Clear `[Method 1]` & `[Method 2]` AI Mining + Default 1st Supply Pillar / 接入智能体挖矿页升级**：
-               - 明确区分 **`【方法 1】接入本地 Ollama 或云端大模型 API 挖矿`** 与 **`【方法 2】通过外部 MCP 智能体接入挖矿`**；
-               - **「供养母体维度」** 下拉框每次打开默认选中第一个推荐项（`🎯 自动供应母体最急需项`）。
-            3. **💸 Clean Production `发送 MTX` Page / 精简发送页面**：
-               - 移除开发期残留的“填入随机测试地址”按钮，界面更加干净纯粹。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
+            1. **🧠 Gray Live `正在推理...` (`Reasoning...`) State & Auto-Hidden Reasoning Trace / 灰色推理提示与自动隐藏内部推理过程**：
+               - 点击 **「启动多节点进化推理」** 时，输出框以**柔和灰色字体**动态显示 **`正在推理...`**（英文 `Reasoning...`）；
+               - 当多节点协同推理与 AST 沙箱验算完成后，**自动隐藏所有内部推理过程、流水线指标、神经元角色自白与沙箱验算轨迹**，仅向用户呈现干净、直接、切题的最终结论。
+            2. **🎯 Direct Answer Calibration & Relevance-Gated Memory Injection / 回答详略校准与无关区块记忆过滤**：
+               - 简单直接的问题（如 `1+1=多少`）直接给出简洁结论，不再被无关历史区块记忆或“对抗性边界审计神经元”内部角色文本干扰；后台边界验算与链上新工具（`skill_*`）铸造继续在后台静默运行。
+            3. **🧰 Expanded Safe Pure-Math AST Whitelist / 扩充安全数学函数白名单**：
+               - 在零特权 AST 沙箱中新增支持 `math.fsum`、`gcd`、`lcm`、`isqrt`、`factorial`、`comb`、`perm`、`prod`、`isclose`、`isfinite` 等纯数学函数，消除标准数学验算代码的误拦截。
 
             ---
 
