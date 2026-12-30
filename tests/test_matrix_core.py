@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.2.9")
+        self.assertEqual(__version__, "0.3.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.2.9.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.0.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.2.9.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.0.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3746,6 +3746,108 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 mock_ollama.shutdown()
                 mock_ollama.server_close()
+
+    def test_v030_existing_wallet_back_next_delete_default_first_role_method12_and_no_random_addr(
+        self,
+    ) -> None:
+        from matrix import core_ui, desktop_gui
+
+        gui_src = Path(desktop_gui.__file__).read_text(encoding="utf-8")
+        web_src = Path(core_ui.__file__).read_text(encoding="utf-8")
+
+        # 1. Verify `wiz_footer` (`上一步` & `下一步`) is packed with `side="bottom"` BEFORE `wiz_box`
+        #    so `上一步` and `下一步` are ALWAYS visible & unclipped on the "已有钱包登录" page!
+        pos_footer_pack = gui_src.index('wiz_footer.pack(side="bottom"')
+        pos_box_pack = gui_src.index('wiz_box.pack(side="top", fill="both", expand=True)')
+        self.assertLess(pos_footer_pack, pos_box_pack)
+        self.assertIn(
+            'elif step_name == "existing":\n                gate_title_var.set(T("vault_box_title"))\n                wiz_cancel_back_var.set(T("wiz_btn_back"))\n                wiz_next_var.set(T("wiz_btn_next"))',
+            gui_src,
+        )
+
+        # 2. Verify per-wallet `删除` (`Delete`) button exists in "已有钱包登录" (both Desktop & Web)
+        self.assertEqual(desktop_gui.DESKTOP_I18N["zh"]["btn_del_wallet"], "删除")
+        self.assertEqual(desktop_gui.DESKTOP_I18N["en"]["btn_del_wallet"], "Delete")
+        self.assertIn("def do_delete_saved_wallet(target_addr: str) -> None:", gui_src)
+        self.assertIn("T(\"btn_del_wallet\")", gui_src)
+
+        # 3. Verify "供养母体维度" defaults strictly to the 1st option (`ROLE_CHOICES[0]` = "auto")
+        self.assertEqual(desktop_gui.ROLE_CHOICES[0][0], "auto")
+        self.assertIn('role_code_state = {"role": ROLE_CHOICES[0][0]}', gui_src)
+        self.assertIn("document.getElementById('llmOrganRole').selectedIndex = 0;", web_src)
+
+        # 4. Verify "接入智能体挖矿" explicitly distinguishes 方法 1 / 方法 2 (Method 1 / Method 2)
+        self.assertTrue(
+            desktop_gui.DESKTOP_I18N["zh"]["llm_box_title"].startswith("【方法 1】")
+        )
+        self.assertTrue(
+            desktop_gui.DESKTOP_I18N["zh"]["mcp_box_title"].startswith("【方法 2】")
+        )
+        self.assertTrue(
+            desktop_gui.DESKTOP_I18N["en"]["llm_box_title"].startswith("[Method 1]")
+        )
+        self.assertTrue(
+            desktop_gui.DESKTOP_I18N["en"]["mcp_box_title"].startswith("[Method 2]")
+        )
+        self.assertIn("【方法 1】", web_src)
+        self.assertIn("【方法 2】", web_src)
+        self.assertIn("[Method 1]", web_src)
+        self.assertIn("[Method 2]", web_src)
+
+        # 5. Verify "发送 MTX" completely removes the "填入随机测试地址" button!
+        for removed_tok in (
+            "填入随机测试地址",
+            "填入随机测试接收地址",
+            "Fill random test address",
+            "Fill Test Address",
+            "btn_rand_addr",
+            "fill_random_addr",
+            "fillDemoAddr",
+            "send_demo_link",
+        ):
+            self.assertNotIn(removed_tok, gui_src)
+            self.assertNotIn(removed_tok, web_src)
+
+        # 6. Live server test: deleting any saved wallet (even the currently preloaded default wallet!)
+        #    via `/api/wallet/forget` succeeds cleanly!
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                addr1 = srv.engine.address
+                w2 = srv.engine.create_new_wallet("second-wallet")
+                addr2 = w2["address"]
+                self.assertEqual(len(srv.engine.list_saved_wallets()), 2)
+
+                # Delete active wallet `addr2` directly from saved list -> succeeds & logs out `addr2`!
+                del_req = urllib.request.Request(
+                    f"{url}/api/wallet/forget",
+                    data=json.dumps({"address": addr2}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(del_req, timeout=5.0) as dr:
+                    del_out = json.loads(dr.read().decode("utf-8"))
+                self.assertEqual(del_out["status"], "removed")
+                self.assertTrue(del_out["was_active_logged_out"])
+                remaining = srv.engine.list_saved_wallets()
+                self.assertEqual(len(remaining), 1)
+                self.assertEqual(remaining[0]["address"], addr1)
+
+                with urlopen_smart(f"{url}/", timeout=5.0) as hr:
+                    html = hr.read().decode("utf-8")
+                self.assertIn("forgetSavedWallet(", html)
+                self.assertNotIn("fillDemoAddr", html)
+            finally:
+                srv.shutdown()
 
 
 if __name__ == "__main__":
