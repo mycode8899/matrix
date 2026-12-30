@@ -1,8 +1,8 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.9"
+  #define MyAppVersion "0.3.0"
 #endif
 #ifndef MyOutBaseName
-  #define MyOutBaseName "Matrix-Core-Windows-x64-V0.2.9"
+  #define MyOutBaseName "Matrix-Core-Windows-x64-V0.3.0"
 #endif
 
 [Setup]
