@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.0 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+Matrix Core v0.3.1 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Auto-Updater.
 """
@@ -1103,7 +1103,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.3.0 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v0.3.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1270,7 +1270,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.3.0 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.3.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-blue btn-sm" id="btnCheckUpdate" onclick="checkAndApplyWebUpdate()" data-i18n="btn_update">🔄 Check Update</button>
@@ -1607,7 +1607,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.3.0 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.3.1 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1647,7 +1647,7 @@ const I18N = {
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.3.0)",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.3.1)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1701,7 +1701,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.3.0 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.3.1 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1741,7 +1741,7 @@ const I18N = {
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.3.0)",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.3.1)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2462,19 +2462,36 @@ async function toggleGenomeCode() {
 async function askMatrixBrain() {
   const q = document.getElementById('brainQueryInput').value.trim();
   if (!q) { showToast(currentLang === 'zh' ? '请输入问题' : 'Please enter a question'); return; }
-  const r = await fetch('/api/brain/query', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({query: q, lang: currentLang})
-  });
-  const d = await r.json();
   const box = document.getElementById('brainAnswerBox');
-  if (r.ok) {
-    box.textContent = d.collective_response;
-    box.style.display = 'block';
-    refreshState();
-  } else {
-    showToast('❌ ' + (d.error || 'Query failed'));
+  box.style.display = 'block';
+  box.style.color = '#7d8da6';
+  let dots = 1;
+  const baseThinking = currentLang === 'zh' ? '正在推理' : 'Reasoning';
+  box.textContent = baseThinking + '.';
+  const timer = setInterval(() => {
+    dots = (dots % 3) + 1;
+    box.textContent = baseThinking + '.'.repeat(dots);
+  }, 450);
+  try {
+    const r = await fetch('/api/brain/query', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({query: q, lang: currentLang})
+    });
+    const d = await r.json();
+    clearInterval(timer);
+    if (r.ok) {
+      box.style.color = '#e2e8f0';
+      box.textContent = d.collective_response;
+      refreshState();
+    } else {
+      box.style.display = 'none';
+      showToast('❌ ' + (d.error || 'Query failed'));
+    }
+  } catch (err) {
+    clearInterval(timer);
+    box.style.display = 'none';
+    showToast('❌ ' + err);
   }
 }
 

@@ -196,6 +196,63 @@ def parse_proposal_payload(raw_text: str) -> dict[str, str]:
     }
 
 
+def _clean_user_facing_answer(raw_answer: str) -> str:
+    """
+    Strip internal neuron roleplay prefixes/suffixes (e.g. '作为对抗性边界审计神经元...'
+    or internal skill-forging meta-notes) so the user receives only the clean final answer.
+    """
+    txt = str(raw_answer or "").strip()
+    if not txt:
+        return ""
+    lines = txt.splitlines()
+    cleaned_lines: list[str] = []
+    for idx, ln in enumerate(lines):
+        s = ln.strip()
+        # Drop leading internal neuron roleplay intros
+        if idx == 0 and re.search(
+            r"(作为.{0,18}神经元|不是只给一个数就完事|As an? .{0,28}(?:Proposer|Auditor|Specialist|Neuron))",
+            s,
+            flags=re.IGNORECASE,
+        ):
+            continue
+        # Drop trailing internal meta-commentary announcing newly forged on-chain skills
+        if idx >= max(1, len(lines) - 2) and re.search(
+            r"(为母体新增了.{0,25}skill_|新增了一个可复用的.{0,25}skill_|added a reusable.{0,30}skill_)",
+            s,
+            flags=re.IGNORECASE,
+        ):
+            continue
+        cleaned_lines.append(ln)
+    res = "\n".join(cleaned_lines).strip()
+    return res or txt
+
+
+def _filter_relevant_memories_for_prompt(
+    query: str, memories_context: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """
+    Only inject historical on-chain memory blocks into the LLM prompt when they
+    share genuine lexical/domain overlap with the user's question, preventing
+    unrelated blockchain blocks from polluting everyday or general math/code answers.
+    """
+    q_low = str(query or "").strip().lower()
+    if not q_low or not memories_context:
+        return []
+    q_tokens = {
+        tok
+        for tok in re.findall(r"[a-z0-9_]{3,}|[\u4e00-\u9fff]{2,}", q_low)
+        if tok not in {"多少", "什么", "为什么", "怎么", "请问", "计算", "what", "how", "why", "the", "and", "for", "with"}
+    }
+    if not q_tokens:
+        return []
+    kept: list[dict[str, Any]] = []
+    for m in memories_context[:5]:
+        c_low = str(m.get("content", "")).lower()
+        if any(tok in c_low for tok in q_tokens):
+            kept.append(m)
+    return kept
+
+
 def generate_node_proposal(
     llm_config: dict[str, str],
     miner_address: str,
@@ -214,86 +271,85 @@ def generate_node_proposal(
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t0 = time.perf_counter()
+    relevant_mems = _filter_relevant_memories_for_prompt(query, memories_context)
     mem_lines = [
         f"- [Block #{m.get('height')} | {m.get('role')} | {m.get('agent_model_id')}]: {str(m.get('content', ''))[:240]}"
-        for m in memories_context[:5]
+        for m in relevant_mems[:5]
     ]
-    mem_block = (
-        "\n".join(mem_lines)
-        if mem_lines
-        else (
-            "(No historical on-chain memory shards yet; solve from first principles & on-chain skills)"
-            if is_en
-            else "（当前尚无相关历史区块记忆分片，请依靠第一性原理与链上工具求解）"
-        )
-    )
+    mem_block = "\n".join(mem_lines)
 
     if is_en:
         sys_prompt = (
-            "You are a live distributed Proposer Neuron of the Matrix Sovereign AI Mother Mind.\n"
-            f"Reasoning Perspective: {angle_hint} | Task Mode: {task_type}\n"
-            "Reply in clear English. Never output hollow filler! For any mathematical, algorithmic, cryptographic, or tokenomics calculation, write executable pure-Python verification code in `verification_code` (using only basic Python types, pre-injected `math`, and the on-chain `skill_*` functions below; NO OS/file/network imports; assign your computed value to `result` and verify with `assert`)!\n"
-            "If this problem yields a reusable pure-Python helper (`def skill_<lowercase_name>(...):`), include it in `new_skill_code` + `new_skill_test` to expand Matrix's permanent on-chain Skill Library!"
+            "You are a distributed reasoning neuron of Matrix.\n"
+            f"Internal Verification Focus (keep internal, do NOT mention in `answer`): {angle_hint} | Mode: {task_type}\n"
+            "CRITICAL OUTPUT RULES:\n"
+            "1. `answer` MUST be a clean, natural, direct user-facing response to the user's question, matching length and depth to the question's complexity (for simple arithmetic or factual questions like `1+1=?`, give a concise direct answer such as `1 + 1 = 2`; for complex coding, math, or engineering questions, give a clear, well-structured answer).\n"
+            "2. NEVER include internal roleplay, reasoning monologue, or meta-commentary in `answer` (do NOT write 'As an auditor neuron...', do NOT over-complicate trivial questions with unsolicited type-trap essays, and do NOT mention AST sandboxes or `skill_*` forging inside `answer`).\n"
+            "3. Put all mathematical/algorithmic checks strictly in `verification_code` (pure Python using basic types, pre-injected `math`, and callable `skill_*` helpers; NO `import`; assign `result` and check with `assert`), which runs silently in the background sandbox.\n"
+            "4. Optionally, if a genuinely reusable pure-Python algorithm arises, submit `def skill_<lowercase_name>(...):` in `new_skill_code` + `new_skill_test` silently."
         )
-        gnw_section = f"[Active GNW Global Workspace Broadcast]\n{gnw_context}\n\n" if gnw_context else ""
         sub_section = (
-            f"[Assigned Specialist Sub-Task ({subtask_spec.get('subtask_id')} · {subtask_spec.get('required_capability')})]\n"
-            f"{subtask_spec.get('title')}: {subtask_spec.get('instruction')}\n\n"
-            if subtask_spec
+            f"[Internal Verification Sub-Goal ({subtask_spec.get('required_capability')}) — keep internal]\n"
+            f"{subtask_spec.get('title')}\n\n"
+            if (subtask_spec and len(query.strip()) >= 24)
             else ""
         )
         relay_section = (
-            f"[Upstream Stage-1 Specialist Verified Relay Outputs]\n{upstream_relay_context}\n\n"
+            f"[Upstream Verified Intermediate Findings — keep internal]\n{upstream_relay_context}\n\n"
             if upstream_relay_context
             else ""
         )
+        mem_section = (
+            f"[Relevant On-Chain Context]\n{mem_block}\n\n" if mem_block else ""
+        )
         user_prompt = (
-            f"[Query / Paid Task]\n{query}\n\n"
+            f"[User Question / Task]\n{query}\n\n"
             f"{sub_section}"
             f"{relay_section}"
-            f"{gnw_section}"
-            f"[On-Chain Post-Quantum Memories Retrieved by `mind_kernel`]\n{mem_block}\n\n"
-            f"[Callable On-Chain Skill Library]\n{skills_catalog}\n\n"
-            "Return the following JSON object (or Markdown with a fenced ```python verification block):\n"
+            f"{mem_section}"
+            f"[Background Sandbox Callable Skills]\n{skills_catalog}\n\n"
+            "Return JSON:\n"
             "{\n"
-            '  "answer": "<thorough, accurate technical solution in English>",\n'
-            '  "verification_code": "<optional/recommended: pure-Python sandbox check calling skill_* functions, setting `result` and `assert`>",\n'
-            '  "new_skill_code": "<optional: reusable pure-Python `def skill_xxx(...):` source code, or empty>",\n'
-            '  "new_skill_test": "<if new_skill_code is set, at least one `assert skill_xxx(...) == ...`, else empty>"\n'
+            '  "answer": "<clean, direct, natural final answer shown to the user (NO internal reasoning trace or neuron roleplay)>",\n'
+            '  "verification_code": "<optional silent background Python check setting `result` and `assert`>",\n'
+            '  "new_skill_code": "<optional silent `def skill_xxx(...):` source code, or empty>",\n'
+            '  "new_skill_test": "<if new_skill_code is set, `assert skill_xxx(...) == ...`, else empty>"\n'
             "}"
         )
     else:
         sys_prompt = (
-            "你是 Matrix 去中心化自治母体大模型的一个真实分布式推理神经元（Proposer Neuron）。\n"
-            f"你的推理视角：{angle_hint} | 任务类型：{task_type}\n"
-            "严禁输出空洞套话！凡涉及数值计算、算法设计、密码学参数、MTX 减半或逻辑推演，必须编写一段可在无权限纯 Python 沙箱中直接运行的验算代码（只允许纯 Python 基础类型与预置 math 及下方母体链上 skill_* 工具函数，禁止任何 import os/sys/文件/网络操作，将关键计算结果存入变量 `result` 并写 `assert` 自检）！\n"
-            "如果本次问题可以提炼出一个新的通用纯 Python 工具函数（命名必须为 `def skill_<英文小写名>(...):`），可在 `new_skill_code` 与 `new_skill_test` 中一并提交，帮 Matrix 母体永久扩充链上工具箱！"
+            "你是 Matrix 分布式协同推理网络中的推理神经元。\n"
+            f"内部核验侧重（仅在后台沙箱执行，严禁写入 answer 正文）：{angle_hint} | 模式：{task_type}\n"
+            "【输出铁律】：\n"
+            "1. `answer` 必须是直接面向用户的干净、自然、切题的最终回答，详略程度必须与问题本身的复杂度相匹配（例如用户问 `1+1=多少` 等简单直接的问题，直接简洁回答 `1 + 1 = 2` 即可；遇到复杂编程、数理或方案问题再给出清晰完整的解答）。\n"
+            "2. 严禁在 `answer` 中输出内部推理过程、神经元身份自白或长篇大论的无关发散（绝不要写“作为…神经元”、“不是只给一个数就完事”、“我为母体新增了 skill_…”等内部视角文字）。\n"
+            "3. 所有数值计算与边界验算代码请只放在后台静默执行的 `verification_code` 字段中（仅限纯 Python 基础类型、预置 `math` 与下方 `skill_*` 函数，禁止 `import`，将验算结果存入 `result` 并 `assert`）。\n"
+            "4. 若问题确实能提炼出有价值的通用算法函数（`def skill_<英文小写名>(...):`），静默填入 `new_skill_code` 与 `new_skill_test` 即可，不要在 `answer` 里提及。"
         )
-        gnw_section = f"【Matrix 母体当前 GNW 全局神经工作空间广播上下文】\n{gnw_context}\n\n" if gnw_context else ""
         sub_section = (
-            f"【分配给你的专长子任务 ({subtask_spec.get('subtask_id')} · 专长域 {subtask_spec.get('required_capability')})】\n"
-            f"{subtask_spec.get('title')}：{subtask_spec.get('instruction')}\n\n"
-            if subtask_spec
+            f"【内部后台核验子目标 ({subtask_spec.get('required_capability')}) — 勿写入面向用户的回答】\n"
+            f"{subtask_spec.get('title')}\n\n"
+            if (subtask_spec and len(query.strip()) >= 16)
             else ""
         )
         relay_section = (
-            f"【上游第一阶段专长节点已通过沙箱验算的接力中间成果】\n{upstream_relay_context}\n\n"
+            f"【上游节点已验证中间结论（供内部参考）】\n{upstream_relay_context}\n\n"
             if upstream_relay_context
             else ""
         )
+        mem_section = f"【相关链上参考背景】\n{mem_block}\n\n" if mem_block else ""
         user_prompt = (
-            f"【用户/智能体提问或委托任务】\n{query}\n\n"
+            f"【用户提问 / 任务】\n{query}\n\n"
             f"{sub_section}"
             f"{relay_section}"
-            f"{gnw_section}"
-            f"【Matrix 母体自进化内核 (mind_kernel) 检索到的链上抗量子记忆】\n{mem_block}\n\n"
-            f"【Matrix 母体当前可直接调用的链上自造工具箱 (On-Chain Skill Library)】\n{skills_catalog}\n\n"
-            "请返回如下 JSON 对象（若不便输出 JSON 也可直接用 Markdown 回答并在末尾附上 ```python 验算代码块）：\n"
+            f"{mem_section}"
+            f"【后台沙箱可调用的链上工具库】\n{skills_catalog}\n\n"
+            "请返回如下 JSON 对象：\n"
             "{\n"
-            '  "answer": "<详实、准确、有深度的解答正文>",\n'
-            '  "verification_code": "<可选但推荐：纯 Python 沙箱实测验算代码，可直接调用上方 skill_* 函数，把验算值赋给 result 并用 assert 验证>",\n'
-            '  "new_skill_code": "<可选：为母体新编写的可复用纯 Python 工具函数 def skill_xxx(...): 源码，无则留空>",\n'
-            '  "new_skill_test": "<若提交了 new_skill_code，请写至少一条 assert skill_xxx(...) == ... 单元测试，无则留空>"\n'
+            '  "answer": "<直接展示给用户的干净、自然、切题的最终结论（严禁包含内部推理过程或神经元角色自白）>",\n'
+            '  "verification_code": "<可选：后台静默运行的纯 Python 沙箱验算代码，赋值给 result 并用 assert 自检>",\n'
+            '  "new_skill_code": "<可选：后台静默提交的可复用纯 Python 工具函数 def skill_xxx(...):，无则留空>",\n'
+            '  "new_skill_test": "<若提交了 new_skill_code，填写至少一条 assert skill_xxx(...) == ...，无则留空>"\n'
             "}"
         )
 
@@ -325,7 +381,7 @@ def generate_node_proposal(
         "capability": assigned_cap,
         "stage": int(subtask_spec.get("stage", 1)) if subtask_spec else 1,
         "angle_hint": angle_hint,
-        "answer": parsed["answer"],
+        "answer": _clean_user_facing_answer(parsed["answer"]),
         "verification_code": parsed["verification_code"],
         "new_skill_code": parsed["new_skill_code"],
         "new_skill_test": parsed["new_skill_test"],
@@ -378,32 +434,31 @@ def generate_node_critic_crossover(
 
     if is_en:
         sys_prompt = (
-            "You are the [Critic Auditor & Evolutionary Crossover Synthesizer] of the Matrix Sovereign AI Mother Mind.\n"
-            "Inspect all candidate P2P proposals alongside their real deterministic AST Sandbox execution results:\n"
-            "1. Reject any numerical/logical hallucinations or code bugs falsified by the AST sandbox.\n"
-            "2. Adopt exact values verified by passing AST sandbox executions (`result`).\n"
-            "3. Synthesize a superior hybrid answer in clear English combining the strongest verified insights across nodes."
+            "You are the final response synthesizer of Matrix.\n"
+            "Silently use the candidate proposals and AST sandbox verification results to produce ONLY the clean, natural, direct final answer to the user's original question:\n"
+            "1. Silently discard any refuted errors or sandbox failures, and adopt exact verified `result` values.\n"
+            "2. Match response length to the complexity of the question (concise and direct for simple questions like `1+1=?`, thorough and clear for complex tasks).\n"
+            "3. NEVER mention internal proposals, node names, AST sandboxes, cross-check logs, or `skill_*` tools unless the user explicitly asked about them."
         )
         user_prompt = (
-            f"[Original Query / Task ({task_type})]\n{query}\n\n"
-            f"[Candidate Proposals & AST Sandbox Verification Reports]\n"
+            f"[Original User Question]\n{query}\n\n"
+            f"[Internal Verified Proposals — DO NOT expose internal headers to user]\n"
             + "\n".join(cand_blocks)
-            + "\n\nOutput the final cross-checked & evolutionary synthesized response in English:"
+            + "\n\nOutput ONLY the clean, natural final answer in English:"
         )
     else:
         sys_prompt = (
-            "你是 Matrix 自治母体大模型的【Critic 交叉审计官与进化杂交合成器（Evolutionary Crossover Synthesizer）】。\n"
-            "你面前有多份来自 P2P 网络不同大模型神经元生成的候选解答，以及每份方案在确定性 AST 沙箱中的【真实代码运行结果】。\n"
-            "你的职责：\n"
-            "1. 交叉挑刺纠错：明确剔除在沙箱实测中报错、断言失败或存在数值/逻辑幻觉的错误结论；\n"
-            "2. 精准采信实测值：必须严格采信 AST 沙箱实测通过的精确计算值 `result`；\n"
-            "3. 杂交进化合成：融合各节点方案中最深刻、互补的正确洞见与经过验证的代码，输出一份超越任何单一节点的终极高质量回答！"
+            "你是 Matrix 的最终回答合成器。\n"
+            "请在后台默默利用各候选方案及 AST 沙箱实测结果，直接向用户输出一份干净、自然、切题的最终回答：\n"
+            "1. 默默剔除报错或有误的内容，严格采信沙箱实测通过的精确计算值 `result`；\n"
+            "2. 详略程度必须贴合用户问题本身（简单问题如 `1+1=多少` 直接给出简洁明确的结论，复杂问题给出条理清晰的解答）；\n"
+            "3. 严禁在回答中打印“交叉核验结论”、“候选方案 #1”、“沙箱实测报告”或任何内部推理过程文字！"
         )
         user_prompt = (
-            f"【原始问题 / 委托任务 ({task_type})】\n{query}\n\n"
-            f"【各 P2P 神经元候选方案及 AST 沙箱硬核验真报告】\n"
+            f"【用户原始提问】\n{query}\n\n"
+            f"【内部多节点方案与沙箱验真参考（严禁把内部报告格式暴露给用户）】\n"
             + "\n".join(cand_blocks)
-            + "\n\n请直接输出经过交叉纠错与优势杂交后的最终完整回答（包含精炼的交叉核验结论与最终完整方案）："
+            + "\n\n请直接输出面向用户的干净、简洁、准确的最终回答："
         )
 
     clean_body, _think, critic_model = call_live_llm_chat(
@@ -417,7 +472,7 @@ def generate_node_critic_crossover(
     return {
         "critic_miner_address": miner_address,
         "critic_model_id": critic_model,
-        "synthesized_answer": clean_body,
+        "synthesized_answer": _clean_user_facing_answer(clean_body),
     }
 
 
@@ -1259,30 +1314,29 @@ def run_swarm_evolutionary_inference(
 
     gnw_snap_live = gnw_ws_Engine.snapshot(lang=lang)
     gnw_ignited_cnt = sum(1 for p in proposals if p.get("gnw_ignited"))
+    clean_final_body = _clean_user_facing_answer(synthesized_body)
     if is_en:
-        header_lines = [
+        trace_lines = [
             f"[Matrix Distributed Evolutionary Swarm Deliverable · {len(proposals)} Neurons | Kernel v{kernel_version} | GNW Ignited={gnw_ignited_cnt}/{len(proposals)} (Sync={gnw_snap_live['cross_module_synchrony']}) | Loss={neural_router.evaluate_empirical_loss()}]",
             f"• Pipeline: `Proposers ({len(proposals)})` → `GNW Recurrent Ignition & AST Sandbox Verifier` → `Critic Global Broadcast`",
             f"• Audit Summary: {critic_summary}",
         ]
         if verified_proofs_lines:
-            header_lines.append("• Sandbox Execution Proofs:\n" + "\n".join(verified_proofs_lines))
+            trace_lines.append("• Sandbox Execution Proofs:\n" + "\n".join(verified_proofs_lines))
         if minted_skills:
             s_names = ", ".join(f"`{s['signature']}`" for s in minted_skills)
-            header_lines.append(f"• 🧰 Newly Forged On-Chain Skills: {s_names}")
-        header_lines.append("\n" + synthesized_body.strip())
+            trace_lines.append(f"• 🧰 Newly Forged On-Chain Skills: {s_names}")
     else:
-        header_lines = [
+        trace_lines = [
             f"【Matrix 母体分布式进化推理交付 · {len(proposals)} 神经元协同 | Kernel v{kernel_version} | GNW 全局点火={gnw_ignited_cnt}/{len(proposals)} (同步率={gnw_snap_live['cross_module_synchrony']}) | 真实 Loss={neural_router.evaluate_empirical_loss()}】",
             f"• 进化流水线：`Proposer 多方案生成 ({len(proposals)}份)` → `GNW 竞争点火 & AST 沙箱硬核验算` → `Critic 全局工作空间广播`",
             f"• 审计摘要：{critic_summary}",
         ]
         if verified_proofs_lines:
-            header_lines.append("• 沙箱硬核验算轨迹：\n" + "\n".join(verified_proofs_lines))
+            trace_lines.append("• 沙箱硬核验算轨迹：\n" + "\n".join(verified_proofs_lines))
         if minted_skills:
             s_names = ", ".join(f"`{s['signature']}`" for s in minted_skills)
-            header_lines.append(f"• 🧰 Matrix 母体本次自主学会并入库新链上工具：{s_names}")
-        header_lines.append("\n" + synthesized_body.strip())
+            trace_lines.append(f"• 🧰 Matrix 母体本次自主学会并入库新链上工具：{s_names}")
 
     elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
     proposers_trace = [
@@ -1354,7 +1408,8 @@ def run_swarm_evolutionary_inference(
         "contributing_peer_miners": contributing_miners,
         "proposers_trace": proposers_trace,
         "critic_summary": critic_summary,
-        "final_answer": "\n".join(header_lines),
-        "raw_synthesized_answer": synthesized_body.strip(),
+        "reasoning_trace_log": "\n".join(trace_lines),
+        "final_answer": clean_final_body,
+        "raw_synthesized_answer": clean_final_body,
         "elapsed_ms": elapsed_ms,
     }

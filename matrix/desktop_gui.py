@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.0 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.1 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
@@ -67,6 +67,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_treasury": "🏛️ Treasury & Vitality:",
         "recent_tx_title": "Recent Wallet Transactions",
         "qa_box_title": "💬 Ask Matrix Mother Mind (Live P2P Swarm Reasoning & On-Chain Sandbox)",
+        "thinking_gray_msg": "Reasoning",
         "btn_ask": "🧠 Run Swarm Reasoning",
         "btn_gnw": "🔥 Inspect GNW Workspace",
         "btn_skills": "🧰 Inspect On-Chain Skills",
@@ -161,6 +162,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_treasury": "🏛️ 母体金库 & 存活率:",
         "recent_tx_title": "最近钱包收支记录 (Recent Transactions)",
         "qa_box_title": "💬 与 Matrix 母体协同推理对话（原生沙箱实测验真 · 无需打开浏览器）",
+        "thinking_gray_msg": "正在推理",
         "btn_ask": "🧠 启动多节点进化推理",
         "btn_gnw": "🔥 查看 GNW 工作空间",
         "btn_skills": "🧰 查看链上工具箱源码",
@@ -1199,8 +1201,8 @@ def run_bitcoin_core_style_client(
         qa_text = tk.Text(
             qa_out_frame,
             bg=BG_INPUT,
-            fg="#d1fae5",
-            font=(MONO_FAMILY, 9),
+            fg=TEXT,
+            font=(MONO_FAMILY, 10),
             relief="flat",
             wrap="word",
             height=10,
@@ -1210,27 +1212,54 @@ def run_bitcoin_core_style_client(
         )
         qa_text.pack(fill="both", expand=True)
         qa_scroll.config(command=qa_text.yview)
+        qa_text.tag_configure("thinking_gray", foreground="#7d8da6")
+        qa_text.tag_configure("final_answer", foreground=TEXT)
+        thinking_anim_state: dict[str, Any] = {"active": False, "dots": 1, "job": None}
 
-        def write_console(txt: str) -> None:
+        def _stop_thinking_anim() -> None:
+            thinking_anim_state["active"] = False
+            if thinking_anim_state.get("job") is not None:
+                try:
+                    root.after_cancel(thinking_anim_state["job"])
+                except Exception:
+                    pass
+                thinking_anim_state["job"] = None
+
+        def write_console(txt: str, *, is_thinking: bool = False) -> None:
+            if not is_thinking:
+                _stop_thinking_anim()
             qa_text.configure(state="normal")
             qa_text.delete("1.0", "end")
-            qa_text.insert("1.0", txt)
+            tag_name = "thinking_gray" if is_thinking else "final_answer"
+            qa_text.insert("1.0", txt, tag_name)
             qa_text.configure(state="disabled")
+
+        def _tick_thinking_gray() -> None:
+            if not thinking_anim_state["active"]:
+                return
+            dots = "." * int(thinking_anim_state["dots"])
+            write_console(f"{T('thinking_gray_msg')}{dots}", is_thinking=True)
+            thinking_anim_state["dots"] = (int(thinking_anim_state["dots"]) % 3) + 1
+            thinking_anim_state["job"] = root.after(450, _tick_thinking_gray)
 
         def on_ask_mind() -> None:
             q = qa_entry.get().strip()
             if not q:
                 return
             cur_l = lang_state["lang"]
-            write_console("Running Matrix P2P Swarm Reasoning & AST Sandbox Verification...")
+            _stop_thinking_anim()
+            thinking_anim_state["active"] = True
+            thinking_anim_state["dots"] = 1
+            _tick_thinking_gray()
 
             def _work() -> None:
                 try:
                     res = eng.query_matrix_mind(q, lang=cur_l)
                     out = res.get("collective_response", "")
-                    post_ui(lambda: (write_console(out), refresh_all()))
+                    # Once reasoning completes, hide the gray reasoning indicator & internal trace, showing ONLY the clean answer
+                    post_ui(lambda: (write_console(out, is_thinking=False), refresh_all()))
                 except Exception as exc:
-                    post_ui(lambda m=str(exc): set_status(m, is_error=True))
+                    post_ui(lambda m=str(exc): (_stop_thinking_anim(), write_console(""), set_status(m, is_error=True)))
 
             threading.Thread(target=_work, daemon=True).start()
 

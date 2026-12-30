@@ -21,6 +21,7 @@ class _SafeMathProxy:
     pi = math.pi
     e = math.e
     sqrt = staticmethod(math.sqrt)
+    isqrt = staticmethod(math.isqrt)
     log = staticmethod(math.log)
     log2 = staticmethod(math.log2)
     log10 = staticmethod(math.log10)
@@ -28,9 +29,26 @@ class _SafeMathProxy:
     tanh = staticmethod(math.tanh)
     sin = staticmethod(math.sin)
     cos = staticmethod(math.cos)
+    atan2 = staticmethod(math.atan2)
+    hypot = staticmethod(math.hypot)
+    degrees = staticmethod(math.degrees)
+    radians = staticmethod(math.radians)
     fabs = staticmethod(math.fabs)
     floor = staticmethod(math.floor)
     ceil = staticmethod(math.ceil)
+    trunc = staticmethod(math.trunc)
+    copysign = staticmethod(math.copysign)
+    fsum = staticmethod(math.fsum)
+    prod = staticmethod(math.prod)
+    gcd = staticmethod(math.gcd)
+    lcm = staticmethod(math.lcm)
+    factorial = staticmethod(math.factorial)
+    comb = staticmethod(math.comb)
+    perm = staticmethod(math.perm)
+    isfinite = staticmethod(math.isfinite)
+    isnan = staticmethod(math.isnan)
+    isinf = staticmethod(math.isinf)
+    isclose = staticmethod(math.isclose)
 
 
 SAFE_MATH_PROXY = _SafeMathProxy()
@@ -126,6 +144,7 @@ ALLOWED_ATTR_METHODS: frozenset[str] = frozenset(
         "isalpha",
         "isalnum",
         "sqrt",
+        "isqrt",
         "log",
         "log2",
         "log10",
@@ -133,9 +152,26 @@ ALLOWED_ATTR_METHODS: frozenset[str] = frozenset(
         "tanh",
         "sin",
         "cos",
+        "atan2",
+        "hypot",
+        "degrees",
+        "radians",
         "fabs",
         "floor",
         "ceil",
+        "trunc",
+        "copysign",
+        "fsum",
+        "prod",
+        "gcd",
+        "lcm",
+        "factorial",
+        "comb",
+        "perm",
+        "isfinite",
+        "isnan",
+        "isinf",
+        "isclose",
         "pi",
         "e",
     }

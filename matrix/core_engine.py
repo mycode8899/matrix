@@ -1525,6 +1525,7 @@ class MatrixCoreEngine:
             "model_training_loss": cur_loss,
             "mind_iq_index": cur_iq,
             "matched_memories_count": len(matched),
+            "reasoning_trace_log": swarm_out.get("reasoning_trace_log", ""),
             "collective_response": swarm_out["final_answer"],
             "citations": citations,
         }
