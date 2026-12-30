@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.0")
+        self.assertEqual(__version__, "0.3.1")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.3.0.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.1.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.0.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.1.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3848,6 +3848,109 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertNotIn("fillDemoAddr", html)
             finally:
                 srv.shutdown()
+
+    def test_v031_clean_reasoning_ux_hidden_trace_and_safe_math_fsum(self) -> None:
+        from matrix.skill_forge import OnChainSkillLibrary
+        from matrix.swarm_inference import (
+            _clean_user_facing_answer,
+            _filter_relevant_memories_for_prompt,
+        )
+
+        # 1. Expanded safe math whitelist: `math.fsum`, `math.gcd`, `math.lcm`, `math.isclose` pass AST sandbox!
+        lib = OnChainSkillLibrary()
+        sb_res = lib.execute_verification_snippet(
+            "s = math.fsum([1.0, 1.0])\n"
+            "g = math.gcd(12, 18)\n"
+            "assert math.isclose(s, 2.0) and g == 6\n"
+            "result = int(s)"
+        )
+        self.assertTrue(sb_res["passed"], f"Expected math.fsum/gcd to pass AST sandbox: {sb_res}")
+        self.assertEqual(sb_res["result"], 2)
+
+        # 2. Clean user-facing answer helper strips internal neuron roleplay & skill-forging meta lines
+        raw_verbose = (
+            "不是只给一个数就完事——作为对抗性边界审计神经元，我把这个「平凡」命题拆成可验证的层次：\n"
+            "1 + 1 = 2\n"
+            "因此，我基于这些反例，为母体新增了一个可复用的审计级加法原语 `skill_guarded_int_add`。"
+        )
+        self.assertEqual(_clean_user_facing_answer(raw_verbose), "1 + 1 = 2")
+
+        # 3. Unrelated blockchain blocks are NOT injected into everyday/arithmetic prompts
+        unrelated_mems = [
+            {"height": 12, "role": "storage", "content": "Post-Quantum Merkle Proof-of-Retrievability seal"}
+        ]
+        self.assertEqual(_filter_relevant_memories_for_prompt("1+1=多少", unrelated_mems), [])
+        self.assertEqual(len(_filter_relevant_memories_for_prompt("Explain Merkle Retrievability", unrelated_mems)), 1)
+
+        # 4. Desktop GUI & Web Console show gray `正在推理` / `Reasoning` during execution and hide internal trace after
+        repo_root = Path(__file__).resolve().parent.parent
+        gui_src = (repo_root / "matrix" / "desktop_gui.py").read_text(encoding="utf-8")
+        web_src = (repo_root / "matrix" / "core_ui.py").read_text(encoding="utf-8")
+        self.assertIn('"thinking_gray"', gui_src)
+        self.assertIn("#7d8da6", gui_src)
+        self.assertIn('"thinking_gray_msg": "正在推理"', gui_src)
+        self.assertIn("#7d8da6", web_src)
+        self.assertIn("'正在推理'", web_src)
+
+        # 5. Live mock LLM Swarm Inference verifies `collective_response` returns ONLY the clean answer
+        #    while internal pipeline telemetry stays hidden inside `reasoning_trace_log`!
+        class _CleanMockHandler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", "0"))
+                _ = self.rfile.read(length)
+                payload = {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "answer": "1 + 1 = 2",
+                                        "verification_code": "result = int(math.fsum([1, 1]))\nassert result == 2\n",
+                                        "new_skill_code": "",
+                                        "new_skill_test": "",
+                                    },
+                                    ensure_ascii=False,
+                                )
+                            }
+                        }
+                    ]
+                }
+                raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                return
+
+        mock_llm = FastThreadingHTTPServer(("127.0.0.1", 0), _CleanMockHandler)
+        llm_port = mock_llm.server_address[1]
+        threading.Thread(target=mock_llm.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                eng = MatrixCoreEngine(
+                    data_dir=tmp,
+                    difficulty_bits=4,
+                    min_block_interval_ms=0,
+                    load_genome=False,
+                )
+                eng.save_llm_config(
+                    provider="openai_compatible",
+                    api_base_url=f"http://127.0.0.1:{llm_port}/v1",
+                    model_name="deepseek-flash",
+                    api_key="test-key",
+                )
+                q_out = eng.query_matrix_mind("1+1=多少", lang="zh")
+                self.assertEqual(q_out["collective_response"], "1 + 1 = 2")
+                self.assertNotIn("【Matrix 母体分布式进化推理交付", q_out["collective_response"])
+                self.assertNotIn("沙箱硬核验算轨迹", q_out["collective_response"])
+                self.assertIn("【Matrix 母体分布式进化推理交付", q_out["reasoning_trace_log"])
+                self.assertEqual(q_out["sandbox_verified_count"], 1)
+        finally:
+            mock_llm.shutdown()
+            mock_llm.server_close()
 
 
 if __name__ == "__main__":
