@@ -907,17 +907,23 @@ class MatrixCoreEngine:
 
     def forget_saved_wallet(self, address: str) -> dict[str, Any]:
         clean = address.strip().lower()
+        if self.ai_worker_active and clean == self.address:
+            self.stop_autonomous_llm_worker()
         with self._lock:
-            if self.wallet_logged_in and clean == self.address:
-                raise ValueError(
-                    "Cannot forget the currently logged-in wallet; logout or switch wallets first. / 无法移除当前正在登录的钱包，请先退出登录或切换到其他钱包。"
-                )
             removed = self.wallets_vault.pop(clean, None) is not None
             if removed:
                 self._save_wallets_vault_locked()
+            was_active = bool(self.wallet_logged_in and clean == self.address)
+            if was_active:
+                self.wallet_logged_in = False
+                self.master_seed = b""
+                self.keypair = None
+                self.address = ""
+                self._write_active_keystore_locked()
             return {
                 "status": "removed" if removed else "not_found",
                 "address": clean,
+                "was_active_logged_out": was_active,
                 "saved_wallets_count": len(self.wallets_vault),
             }
 

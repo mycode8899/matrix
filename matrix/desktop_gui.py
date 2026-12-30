@@ -1,5 +1,5 @@
 """
-Matrix Core v0.2.9 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.0 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
@@ -71,7 +71,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_gnw": "🔥 Inspect GNW Workspace",
         "btn_skills": "🧰 Inspect On-Chain Skills",
         "btn_genome": "🧬 Inspect Kernel & Weights",
-        "llm_box_title": "🤖 Connect Local Ollama or Cloud LLM to Supply Matrix & Earn 50–65 MTX/Block",
+        "llm_box_title": "[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix & Earn 50–65 MTX/Block",
         "f_provider": "LLM Protocol:",
         "f_base_url": "API Base URL:",
         "f_model": "Model Name:",
@@ -83,12 +83,11 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_start_worker": "🤖 Start Continuous Supply",
         "btn_stop_worker": "⏹ Stop Continuous Supply",
         "btn_disconnect_llm": "🔌 Disconnect LLM",
-        "mcp_box_title": "🔌 External MCP Agent Configuration (Claude / Cursor / Windsurf / Cline / Antigravity)",
+        "mcp_box_title": "[Method 2] 🔌 Connect External MCP AI Agents (Claude / Cursor / Windsurf / Cline / Antigravity)",
         "btn_copy_mcp": "📋 Copy MCP Config JSON",
         "btn_preview_poia": "🔍 Preview Live Block PoIA Challenge",
         "send_box_title": "💸 Send Post-Quantum MTX (Supports up to 6-Decimal Micro-MTX)",
         "send_to": "Pay To (matrix1...):",
-        "btn_rand_addr": "🎲 Fill Test Address",
         "send_amt": "Amount (MTX):",
         "send_memo": "Label / Memo:",
         "btn_send_now": "🔐 Sign with Post-Quantum Key & Broadcast MTX",
@@ -99,6 +98,10 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "wiz_btn_cancel": "Cancel",
         "wiz_btn_back": "Back",
         "wiz_btn_next": "Next",
+        "btn_del_wallet": "Delete",
+        "no_saved_wallets": "No saved wallets on this computer yet — paste your 64-hex private key below.",
+        "confirm_del_title": "Delete Saved Wallet",
+        "confirm_del_msg": "Remove wallet {addr} from this computer's saved list?\n(If you backed up its 64-hex private key, you can re-import it anytime.)",
         "vault_box_title": "Login with existing wallet",
         "create_export_box_title": "Create new wallet & login",
         "saved_list_lbl": "Select a saved wallet on this computer (or paste a private key below):",
@@ -162,7 +165,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_gnw": "🔥 查看 GNW 工作空间",
         "btn_skills": "🧰 查看链上工具箱源码",
         "btn_genome": "🧬 查看自修改内核与权重",
-        "llm_box_title": "🤖 接入本地 Ollama 或云端大模型供养母体（每块赚取 50–65 MTX）",
+        "llm_box_title": "【方法 1】🤖 接入本地 Ollama 或云端大模型 API 挖矿（每块赚取 50–65 MTX）",
         "f_provider": "大模型接口协议:",
         "f_base_url": "API 地址 (Base URL):",
         "f_model": "模型名称 (Model):",
@@ -174,12 +177,11 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_start_worker": "🤖 开启后台持续挖矿供养",
         "btn_stop_worker": "⏹ 停止后台持续供养",
         "btn_disconnect_llm": "🔌 断开当前模型",
-        "mcp_box_title": "🔌 外部 MCP 智能体一键接入配置 (Claude / Cursor / Windsurf / Cline / Antigravity)",
+        "mcp_box_title": "【方法 2】🔌 通过外部 MCP 智能体接入挖矿 (Claude / Cursor / Windsurf / Cline / Antigravity)",
         "btn_copy_mcp": "📋 复制 MCP 配置 JSON",
         "btn_preview_poia": "🔍 预览当前区块 PoIA 挑战真题",
         "send_box_title": "💸 发送抗量子 MTX 转账（支持最高小数点后 6 位微精度）",
         "send_to": "接收地址 (matrix1...):",
-        "btn_rand_addr": "🎲 填入随机测试地址",
         "send_amt": "转账金额 (MTX):",
         "send_memo": "备注标签 (可选):",
         "btn_send_now": "🔐 抗量子私钥签名并广播转账",
@@ -190,6 +192,10 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "wiz_btn_cancel": "取消",
         "wiz_btn_back": "上一步",
         "wiz_btn_next": "下一步",
+        "btn_del_wallet": "删除",
+        "no_saved_wallets": "本机暂无已保存钱包 — 请在下方输入 64 位私钥种子登录。",
+        "confirm_del_title": "删除已保存钱包",
+        "confirm_del_msg": "确认从本机列表中删除钱包 {addr} 吗？\n（如您已备份 64 位私钥种子，日后仍可随时通过私钥恢复登录。）",
         "vault_box_title": "已有钱包登录",
         "create_export_box_title": "新建钱包登录",
         "saved_list_lbl": "选择本机已存钱包（或在下方粘贴 64 位私钥种子）：",
@@ -1309,7 +1315,8 @@ def run_bitcoin_core_style_client(
         )
         mod_var = tk.StringVar(value=eng.llm_config.get("model_name", "qwen2.5:7b"))
         key_var = tk.StringVar(value="***" if eng.llm_config.get("api_key") else "")
-        role_code_state = {"role": eng.llm_config.get("organ_role", "auto")}
+        # Always default "Supply Pillar / 供养母体维度" to the 1st option (`ROLE_CHOICES[0]` = "auto") on launch!
+        role_code_state = {"role": ROLE_CHOICES[0][0]}
 
         def _on_prov_select(*_a: Any) -> None:
             if prov_var.get() == "ollama" and "deepseek" in url_var.get():
@@ -1580,7 +1587,6 @@ def run_bitcoin_core_style_client(
         lbl_sto_var = tk.StringVar(value=T("send_to"))
         lbl_samt_var = tk.StringVar(value=T("send_amt"))
         lbl_smemo_var = tk.StringVar(value=T("send_memo"))
-        btn_rand_var = tk.StringVar(value=T("btn_rand_addr"))
         btn_send_var = tk.StringVar(value=T("btn_send_now"))
 
         send_to_var = tk.StringVar()
@@ -1590,7 +1596,7 @@ def run_bitcoin_core_style_client(
         tk.Label(s_form, textvariable=lbl_sto_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
             row=0, column=0, sticky="w", pady=5, padx=(0, 10)
         )
-        tk.Entry(
+        send_to_entry = tk.Entry(
             s_form,
             textvariable=send_to_var,
             bg=BG_INPUT,
@@ -1598,13 +1604,9 @@ def run_bitcoin_core_style_client(
             insertbackground=TEXT,
             relief="flat",
             font=(MONO_FAMILY, 9),
-        ).grid(row=0, column=1, sticky="ew", pady=5, ipady=4, padx=(0, 8))
-
-        def fill_random_addr() -> None:
-            kp = LatticePQCScheme.keygen()
-            send_to_var.set(pqc_id_to_address(kp.agent_pqc_id.hex()))
-
-        mk_btn(s_form, btn_rand_var, fill_random_addr).grid(row=0, column=2, pady=5)
+        )
+        send_to_entry.grid(row=0, column=1, columnspan=2, sticky="ew", pady=5, ipady=4)
+        attach_edit_context_menu(send_to_entry)
 
         tk.Label(s_form, textvariable=lbl_samt_var, bg=BG_CARD, fg=MUTED, font=(FONT_FAMILY, 9)).grid(
             row=1, column=0, sticky="w", pady=5, padx=(0, 10)
@@ -1669,18 +1671,20 @@ def run_bitcoin_core_style_client(
 
         wizard_state: dict[str, Any] = {
             "step": "select",  # "select" | "existing" | "create"
+            "selected_addr": "",
             "candidate_seed": "",
             "candidate_addr": "",
             "candidate_json": {},
         }
+        last_rendered_vault_sig: list[Any] = [None]
         wiz_choice_var = tk.StringVar(value="existing")
 
         # Outer Electrum-style Wizard Layout: Left Emblem Column + Right Framed Box + Bottom-Right Buttons
         wiz_body = tk.Frame(p_wa, bg=BG_ROOT)
-        wiz_body.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+        wiz_body.pack(fill="both", expand=True, padx=8, pady=(6, 4))
 
-        wiz_left_col = tk.Frame(wiz_body, bg=BG_ROOT, width=96)
-        wiz_left_col.pack(side="left", fill="y", padx=(4, 18), pady=8)
+        wiz_left_col = tk.Frame(wiz_body, bg=BG_ROOT, width=90)
+        wiz_left_col.pack(side="left", fill="y", padx=(4, 16), pady=6)
         try:
             wiz_logo_img = tk.PhotoImage(data=matrix_icon_png_base64(64))
             wiz_logo_lbl = tk.Label(wiz_left_col, image=wiz_logo_img, bg=BG_ROOT)
@@ -1698,16 +1702,31 @@ def run_bitcoin_core_style_client(
         wiz_main_col = tk.Frame(wiz_body, bg=BG_ROOT)
         wiz_main_col.pack(side="left", fill="both", expand=True)
 
+        # CRITICAL: Pack `wiz_footer` with `side="bottom"` BEFORE `wiz_box` (`expand=True`)
+        # so `[取消 / 上一步]` and `[下一步]` are ALWAYS pinned & visible on `"已有钱包登录"` and `"新建钱包登录"`!
+        wiz_footer = tk.Frame(wiz_main_col, bg=BG_ROOT)
+        wiz_footer.pack(side="bottom", fill="x", pady=(10, 4))
+
+        wiz_err_var = tk.StringVar(value="")
+        tk.Label(
+            wiz_main_col,
+            textvariable=wiz_err_var,
+            bg=BG_ROOT,
+            fg=ROSE,
+            font=(FONT_FAMILY, 9),
+            anchor="w",
+        ).pack(side="bottom", fill="x", pady=(4, 0))
+
         # Main Bordered Wizard Box (matches Electrum Install Wizard inner frame)
         wiz_box = tk.Frame(
             wiz_main_col,
             bg=BG_CARD,
-            padx=26,
-            pady=22,
+            padx=22,
+            pady=16,
             highlightthickness=1,
             highlightbackground="#24593f",
         )
-        wiz_box.pack(fill="both", expand=True)
+        wiz_box.pack(side="top", fill="both", expand=True)
 
         gate_title_var = tk.StringVar(value=T("gate_header_title"))
         tk.Label(
@@ -1715,9 +1734,9 @@ def run_bitcoin_core_style_client(
             textvariable=gate_title_var,
             bg=BG_CARD,
             fg="#ffffff",
-            font=(FONT_FAMILY, 15, "bold"),
+            font=(FONT_FAMILY, 14, "bold"),
             anchor="w",
-        ).pack(anchor="w", pady=(0, 14))
+        ).pack(anchor="w", pady=(0, 10))
 
         # --- Sub-Frame 1: Radio Option Selector (`已有钱包登录` / `新建钱包登录`) ---
         wiz_step_select = tk.Frame(wiz_box, bg=BG_CARD)
@@ -1796,26 +1815,43 @@ def run_bitcoin_core_style_client(
             fg=MUTED,
             font=(FONT_FAMILY, 9),
             anchor="w",
-        ).pack(anchor="w", pady=(0, 6))
+        ).pack(anchor="w", pady=(0, 5))
 
-        vault_tree = ttk.Treeview(
+        # Scrollable Saved Wallets Container where EACH wallet row has a trailing `删除 / Delete` button!
+        saved_list_outer = tk.Frame(
             wiz_step_existing,
-            style="Matrix.Treeview",
-            columns=("name", "address", "balance", "blocks", "state"),
-            show="headings",
-            height=4,
+            bg=BG_INPUT,
+            highlightthickness=1,
+            highlightbackground=BORDER,
         )
-        vault_tree.heading("name", text="Label")
-        vault_tree.heading("address", text="Post-Quantum Address")
-        vault_tree.heading("balance", text="Balance (MTX)")
-        vault_tree.heading("blocks", text="Blocks")
-        vault_tree.heading("state", text="Saved")
-        vault_tree.column("name", width=115)
-        vault_tree.column("address", width=265)
-        vault_tree.column("balance", width=95, anchor="e")
-        vault_tree.column("blocks", width=65, anchor="e")
-        vault_tree.column("state", width=80, anchor="center")
-        vault_tree.pack(fill="x", pady=(0, 12))
+        saved_list_outer.pack(fill="x", pady=(0, 10))
+
+        saved_canvas = tk.Canvas(
+            saved_list_outer,
+            bg=BG_INPUT,
+            highlightthickness=0,
+            bd=0,
+            height=120,
+        )
+        saved_scroll = tk.Scrollbar(
+            saved_list_outer, orient="vertical", command=saved_canvas.yview
+        )
+        saved_rows_inner = tk.Frame(saved_canvas, bg=BG_INPUT)
+        saved_canvas_win = saved_canvas.create_window(
+            (0, 0), window=saved_rows_inner, anchor="nw"
+        )
+        saved_canvas.configure(yscrollcommand=saved_scroll.set)
+        saved_scroll.pack(side="right", fill="y")
+        saved_canvas.pack(side="left", fill="both", expand=True)
+
+        def _sync_saved_canvas_geom(_ev: Any = None) -> None:
+            saved_canvas.configure(scrollregion=saved_canvas.bbox("all"))
+
+        def _sync_saved_canvas_width(ev: Any) -> None:
+            saved_canvas.itemconfigure(saved_canvas_win, width=ev.width)
+
+        saved_rows_inner.bind("<Configure>", _sync_saved_canvas_geom)
+        saved_canvas.bind("<Configure>", _sync_saved_canvas_width)
 
         lbl_imp_seed = tk.StringVar(value=T("import_seed_lbl"))
         lbl_imp_name = tk.StringVar(value=T("import_name_lbl"))
@@ -2052,21 +2088,6 @@ def run_bitcoin_core_style_client(
             py=4,
         ).pack(side="left")
 
-        # Wizard inline feedback message (only visible if user clicks Next with missing/invalid input)
-        wiz_err_var = tk.StringVar(value="")
-        tk.Label(
-            wiz_main_col,
-            textvariable=wiz_err_var,
-            bg=BG_ROOT,
-            fg=ROSE,
-            font=(FONT_FAMILY, 9),
-            anchor="w",
-        ).pack(fill="x", pady=(6, 0))
-
-        # --- Bottom-Right Electrum-Style Wizard Action Bar (`[取消 / 上一步]`  `[下一步]`) ---
-        wiz_footer = tk.Frame(wiz_main_col, bg=BG_ROOT)
-        wiz_footer.pack(fill="x", pady=(10, 4))
-
         wiz_cancel_back_var = tk.StringVar(value=T("wiz_btn_cancel"))
         wiz_next_var = tk.StringVar(value=T("wiz_btn_next"))
 
@@ -2134,8 +2155,9 @@ def run_bitcoin_core_style_client(
             import_seed_var.set("")
             import_lbl_var.set("")
             wiz_choice_var.set("existing")
-            root.minsize(660, 420)
-            gw, gh = 720, 450
+            last_rendered_vault_sig[0] = None
+            root.minsize(720, 500)
+            gw, gh = 780, 545
             gx_pos = max(20, (scr_w - gw) // 2)
             gy_pos = max(20, (scr_h - gh) // 2)
             root.geometry(f"{gw}x{gh}+{gx_pos}+{gy_pos}")
@@ -2143,22 +2165,40 @@ def run_bitcoin_core_style_client(
             show_wizard_step("select")
             refresh_all()
 
-        def do_switch_selected(_evt: Any = None) -> None:
-            sel = vault_tree.selection()
-            if not sel:
-                children = vault_tree.get_children()
-                if len(children) == 1:
-                    sel = (children[0],)
-                else:
-                    msg = (
-                        "请选择一个已存钱包，或在下方输入 64 位私钥种子"
-                        if lang_state["lang"] == "zh"
-                        else "Select a saved wallet above or paste a 64-hex private key below"
-                    )
-                    wiz_err_var.set(msg)
-                    set_status(msg, is_error=True)
-                    return
-            addr = str(vault_tree.item(sel[0], "values")[1])
+        def do_delete_saved_wallet(target_addr: str) -> None:
+            ok = messagebox.askyesno(
+                T("confirm_del_title"),
+                T("confirm_del_msg").format(addr=target_addr),
+                parent=root,
+            )
+            if not ok:
+                return
+            try:
+                eng.forget_saved_wallet(target_addr)
+                if wizard_state.get("selected_addr") == target_addr:
+                    wizard_state["selected_addr"] = ""
+                last_rendered_vault_sig[0] = None
+                wiz_err_var.set("")
+                refresh_all()
+            except Exception as exc:
+                wiz_err_var.set(str(exc))
+                set_status(str(exc), is_error=True)
+
+        def do_switch_selected(addr_override: str = "") -> None:
+            addr = addr_override.strip() or str(wizard_state.get("selected_addr") or "").strip()
+            if not addr:
+                saved_now = eng.list_saved_wallets()
+                if len(saved_now) == 1:
+                    addr = str(saved_now[0].get("address", ""))
+            if not addr:
+                msg = (
+                    "请选择一个已有钱包，或在下方输入 64 位私钥种子"
+                    if lang_state["lang"] == "zh"
+                    else "Select a saved wallet above or paste a 64-hex private key below"
+                )
+                wiz_err_var.set(msg)
+                set_status(msg, is_error=True)
+                return
             try:
                 d = eng.login_wallet(seed_or_address=addr)
                 set_status(
@@ -2170,8 +2210,6 @@ def run_bitcoin_core_style_client(
             except Exception as exc:
                 wiz_err_var.set(str(exc))
                 set_status(str(exc), is_error=True)
-
-        vault_tree.bind("<Double-1>", do_switch_selected)
 
         def do_import_seed() -> None:
             raw = import_seed_var.get().strip()
@@ -2384,30 +2422,93 @@ def run_bitcoin_core_style_client(
                         ),
                     )
 
-                for old in vault_tree.get_children():
-                    vault_tree.delete(old)
-                first_item_id = None
-                for sw_rec in st.get("saved_wallets") or []:
-                    sess_txt = (
-                        ("上次使用" if is_zh else "Default")
-                        if sw_rec.get("is_active")
-                        else ("已保存" if is_zh else "Saved")
+                saved_list = st.get("saved_wallets") or []
+                valid_addrs = [str(w_item.get("address", "")) for w_item in saved_list if w_item.get("address")]
+                if wizard_state["selected_addr"] not in valid_addrs:
+                    act_match = next(
+                        (str(w_item["address"]) for w_item in saved_list if w_item.get("is_active")),
+                        valid_addrs[0] if valid_addrs else "",
                     )
-                    iid = vault_tree.insert(
-                        "",
-                        "end",
-                        values=(
-                            sw_rec.get("node_name", ""),
-                            sw_rec.get("address", ""),
-                            format_mtx_display(sw_rec.get("balance_mtx", 0)),
-                            sw_rec.get("blocks_mined", 0),
-                            sess_txt,
-                        ),
-                    )
-                    if first_item_id is None or sw_rec.get("is_active"):
-                        first_item_id = iid
-                if first_item_id is not None and not vault_tree.selection():
-                    vault_tree.selection_set(first_item_id)
+                    wizard_state["selected_addr"] = act_match
+
+                vault_sig = (
+                    lang_state["lang"],
+                    wizard_state["selected_addr"],
+                    tuple(
+                        (
+                            str(w_item.get("address", "")),
+                            str(w_item.get("node_name", "")),
+                            format_mtx_display(w_item.get("balance_mtx", 0)),
+                            int(w_item.get("blocks_mined", 0)),
+                        )
+                        for w_item in saved_list
+                    ),
+                )
+                if vault_sig != last_rendered_vault_sig[0]:
+                    last_rendered_vault_sig[0] = vault_sig
+                    for child in saved_rows_inner.winfo_children():
+                        child.destroy()
+                    if not saved_list:
+                        tk.Label(
+                            saved_rows_inner,
+                            text=T("no_saved_wallets"),
+                            bg=BG_INPUT,
+                            fg=MUTED,
+                            font=(FONT_FAMILY, 9),
+                            padx=10,
+                            pady=14,
+                            anchor="w",
+                        ).pack(fill="x")
+                    else:
+                        for sw_rec in saved_list:
+                            w_addr = str(sw_rec.get("address", ""))
+                            w_name = str(sw_rec.get("node_name", "Wallet"))
+                            w_bal = format_mtx_display(sw_rec.get("balance_mtx", 0))
+                            is_sel = w_addr == wizard_state["selected_addr"]
+                            row_bg = "#0e291d" if is_sel else "#07140e"
+                            row_bd = EMERALD if is_sel else BORDER
+
+                            row_f = tk.Frame(
+                                saved_rows_inner,
+                                bg=row_bg,
+                                padx=10,
+                                pady=5,
+                                highlightthickness=1,
+                                highlightbackground=row_bd,
+                            )
+                            row_f.pack(fill="x", padx=4, pady=2)
+
+                            def _pick_addr(a: str = w_addr) -> None:
+                                wizard_state["selected_addr"] = a
+                                refresh_all()
+
+                            mark = "◉" if is_sel else "○"
+                            info_lbl = tk.Label(
+                                row_f,
+                                text=f"{mark}  {w_name}   {w_addr[:22]}..   ({w_bal} MTX)",
+                                bg=row_bg,
+                                fg="#ffffff" if is_sel else TEXT,
+                                font=(MONO_FAMILY, 9, "bold" if is_sel else "normal"),
+                                cursor="hand2",
+                                anchor="w",
+                            )
+                            info_lbl.pack(side="left", fill="x", expand=True)
+                            row_f.bind("<Button-1>", lambda _e, a=w_addr: _pick_addr(a))
+                            info_lbl.bind("<Button-1>", lambda _e, a=w_addr: _pick_addr(a))
+                            info_lbl.bind(
+                                "<Double-1>", lambda _e, a=w_addr: do_switch_selected(a)
+                            )
+
+                            mk_btn(
+                                row_f,
+                                T("btn_del_wallet"),
+                                lambda a=w_addr: do_delete_saved_wallet(a),
+                                bg="#3b121d",
+                                fg=ROSE,
+                                bold=True,
+                                px=10,
+                                py=2,
+                            ).pack(side="right", padx=(8, 0))
 
                 for old in blk_tree.get_children():
                     blk_tree.delete(old)
@@ -2504,8 +2605,8 @@ def run_bitcoin_core_style_client(
             lbl_sto_var.set(T("send_to"))
             lbl_samt_var.set(T("send_amt"))
             lbl_smemo_var.set(T("send_memo"))
-            btn_rand_var.set(T("btn_rand_addr"))
             btn_send_var.set(T("btn_send_now"))
+            last_rendered_vault_sig[0] = None
             wiz_prompt_var.set(T("wiz_prompt_lbl"))
             opt_existing_var.set(T("wiz_opt_existing"))
             opt_create_var.set(T("wiz_opt_create"))

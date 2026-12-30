@@ -1,5 +1,5 @@
 """
-Matrix Core v0.2.9 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+Matrix Core v0.3.0 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Auto-Updater.
 """
@@ -1103,7 +1103,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.2.9 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v0.3.0 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
 <style>
   :root {
     --bg: #050b08;
@@ -1270,7 +1270,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <div class="topbar">
   <div class="brand">
     <div class="brand-dot"></div>
-    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.2.9 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
+    <span>MATRIX <small id="topSubtitle" style="color:#a7f3d0;font-weight:400;">Core v0.3.0 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</small></span>
   </div>
   <div class="status-pills">
     <button class="btn btn-blue btn-sm" id="btnCheckUpdate" onclick="checkAndApplyWebUpdate()" data-i18n="btn_update">🔄 Check Update</button>
@@ -1489,11 +1489,11 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- Tab 1: Connect AI Agent & LLM -->
+  <!-- Tab 1: Connect AI Agent & LLM (Method 1 vs Method 2) -->
   <div id="tab-agent" class="tab-pane">
     <div class="card" style="border-color:#1f5138;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.6rem;margin-bottom:0.35rem;">
-        <h3 style="margin:0;" data-i18n="llm_h3">🤖 Connect Local Ollama or Cloud LLM to Supply Matrix</h3>
+        <h3 style="margin:0;" data-i18n="llm_h3">[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix</h3>
         <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
           <button class="btn btn-ghost btn-sm" onclick="scanOllamaModels()" data-i18n="btn_scan_ollama">🔍 Auto-Scan Local Ollama Models</button>
           <button class="btn btn-danger btn-sm" onclick="disconnectCurrentLlm()" data-i18n="btn_disconnect_llm">🔌 Disconnect Current LLM</button>
@@ -1545,7 +1545,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
 
     <div class="card">
-      <h3 data-i18n="mcp_h3">🔌 Connect External AI Agents via MCP (Claude Desktop / Cursor / Windsurf / Cline / Antigravity)</h3>
+      <h3 data-i18n="mcp_h3">[Method 2] 🔌 Connect External AI Agents via MCP (Claude Desktop / Cursor / Windsurf / Cline / Antigravity)</h3>
       <p class="desc" data-i18n="mcp_desc">
         Multiple MCP AI agents can connect simultaneously! Paste the JSON below into any MCP-compatible AI client — your agent can call `matrix_get_poia_challenge` & `matrix_submit_poia_solution` to supply Matrix and earn 50~65 MTX/block directly into your active wallet.
       </p>
@@ -1572,7 +1572,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
       <p class="desc" data-i18n="send_desc">Send MTX to any `matrix1...` Post-Quantum Lattice address. Signed transactions gossip across the P2P mempool and give the confirming miner an extra +10% MTX clearing bonus.</p>
       <div class="form-grid">
         <div class="field" style="grid-column: 1 / -1;">
-          <label><span data-i18n="send_to_lbl">Recipient PQC Address (matrix1...)</span> <a href="javascript:void(0)" onclick="fillDemoAddr()" style="color:var(--blue);margin-left:8px;" data-i18n="send_demo_link">[Fill random test address]</a></label>
+          <label><span data-i18n="send_to_lbl">Recipient PQC Address (matrix1...)</span></label>
           <input type="text" id="txTo" placeholder="matrix1...">
         </div>
         <div class="field"><label data-i18n="send_amt_lbl">Amount (MTX)</label><input type="number" id="txAmt" value="10" min="0.000001" step="any"></div>
@@ -1607,7 +1607,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.2.9 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.3.0 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1647,7 +1647,7 @@ const I18N = {
     tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_send: "💸 Send MTX (Post-Quantum)",
-    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.9)",
+    brain_h3: "🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.3.0)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1662,7 +1662,7 @@ const I18N = {
     qa_title: "💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):",
     ph_brain_q: "Ask Matrix (or invoke on-chain skills, e.g.: call skill_mtx_halving_projection(1, 20, 25) to verify 20-block MTX issuance)",
     btn_ask_brain: "🧠 Run Swarm Reasoning",
-    llm_h3: "🤖 Connect Local Ollama or Cloud LLM to Supply Matrix",
+    llm_h3: "[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix",
     llm_desc: "Your MTX balance lives permanently in your `matrix1...` wallet. Configure a local Ollama model or OpenAI-compatible LLM API below to supply Matrix's 5 vital pillars and earn 50~65 MTX/block, or click Disconnect anytime.",
     btn_scan_ollama: "🔍 Auto-Scan Local Ollama Models",
     btn_disconnect_llm: "🔌 Disconnect Current LLM",
@@ -1683,14 +1683,13 @@ const I18N = {
     btn_run_once: "🧠 Supply Matrix 1 Block Now (+MTX)",
     btn_start_worker: "🤖 Start Continuous Background Supply",
     btn_stop_worker: "⏹ Stop Background Supply",
-    mcp_h3: "🔌 Connect External AI Agents via MCP (Claude Desktop / Cursor / Windsurf / Cline / Antigravity)",
+    mcp_h3: "[Method 2] 🔌 Connect External AI Agents via MCP (Claude Desktop / Cursor / Windsurf / Cline / Antigravity)",
     mcp_desc: "Multiple MCP AI agents can connect simultaneously! Paste the JSON below into any MCP-compatible AI client to earn 50~65 MTX/block directly into your active wallet.",
     btn_copy_mcp: "📋 Copy MCP Config",
     btn_preview_poia: "🔍 Preview Live Block PoIA Challenge",
     send_h3: "💸 Peer-to-Peer Post-Quantum MTX Transfer",
     send_desc: "Send MTX (supports up to 6-decimal micro-MTX precision) to any `matrix1...` Post-Quantum Lattice address. Confirming miners earn an extra +10% MTX clearing bonus.",
     send_to_lbl: "Recipient PQC Address (matrix1...)",
-    send_demo_link: "[Fill random test address]",
     send_amt_lbl: "Amount (MTX)",
     send_memo_lbl: "Memo (Optional)",
     ph_tx_memo: "e.g. Agent inference collaboration settlement",
@@ -1702,7 +1701,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.2.9 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.3.0 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1742,7 +1741,7 @@ const I18N = {
     tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_send: "💸 MTX 抗量子转账",
-    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.2.9)",
+    brain_h3: "🧠 THE MATRIX — 自治进化 GNW 母体心智、链上真实反向传播与自造工具库 (v0.3.0)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1757,7 +1756,7 @@ const I18N = {
     qa_title: "💬 与 Matrix 母体真实协同推理对话（并发调度本机与 P2P 在线大模型 Proposer → AST 沙箱实测验算 → Critic 杂交输出）：",
     ph_brain_q: "向 Matrix 提问（支持调用链上工具，例如：请调用 skill_mtx_halving_projection(1, 20, 25) 计算前20块含急需加成的精确 MTX 发币量）",
     btn_ask_brain: "🧠 启动多节点进化推理",
-    llm_h3: "🤖 接入本地 Ollama 或云端大模型供养 Matrix 母体",
+    llm_h3: "【方法 1】🤖 接入本地 Ollama 或云端大模型 API 供养母体挖矿",
     llm_desc: "你的 MTX 资产永久记录在 matrix1... 抗量子钱包地址中。在下方填写本地 Ollama 或兼容 OpenAI 的大模型 API 即可自动供养母体赚取 50~65 MTX/块，也可随时断开当前大模型连接。",
     btn_scan_ollama: "🔍 自动扫描本机已装 Ollama 模型",
     btn_disconnect_llm: "🔌 断开当前大模型",
@@ -1778,14 +1777,13 @@ const I18N = {
     btn_run_once: "🧠 让当前模型立即供养 1 块 (+MTX)",
     btn_start_worker: "🤖 开启后台持续供养母体",
     btn_stop_worker: "⏹ 停止后台供养守护",
-    mcp_h3: "🔌 通过 MCP 同时接入外部智能体（Claude / Cursor / Windsurf / Cline / Antigravity）",
+    mcp_h3: "【方法 2】🔌 通过外部 MCP 智能体接入挖矿（Claude / Cursor / Windsurf / Cline / Antigravity）",
     mcp_desc: "支持多个外部 MCP 智能体同时接入同一个钱包或各自独立的钱包！将下方配置粘贴到你的 AI 客户端，即可自动供养母体赚取 50~65 MTX/块。",
     btn_copy_mcp: "📋 一键复制 MCP 配置",
     btn_preview_poia: "🔍 预览当前区块认知挑战真题",
     send_h3: "💸 点对点抗量子签名转账 (Send MTX)",
     send_desc: "发送 MTX（支持最高小数点后 6 位微精度转账）至任意 matrix1... 抗量子格密码地址。打包确认转账的出块智能体额外获得 +10% MTX 清算奖励。",
     send_to_lbl: "接收方抗量子地址 (matrix1...)",
-    send_demo_link: "[填入随机测试接收地址]",
     send_amt_lbl: "转账金额 (MTX)",
     send_memo_lbl: "转账备注 (可选)",
     ph_tx_memo: "例如：智能体间推理或算力协作结算",
@@ -2144,8 +2142,8 @@ async function createNewWallet() {
 
 async function forgetSavedWallet(addr) {
   const msg = currentLang === 'zh'
-    ? `确认从本机列表移除 ${addr.slice(0,18)}.. 吗？（请确保你已备份过它的 64 位私钥种子！）`
-    : `Remove ${addr.slice(0,18)}.. from this computer's saved list? (Make sure you have backed up its 64-hex private seed!)`;
+    ? `确认从本机列表删除钱包 ${addr.slice(0,18)}.. 吗？（请确保你已备份过它的 64 位私钥种子！）`
+    : `Delete wallet ${addr.slice(0,18)}.. from this computer's saved list? (Make sure you have backed up its 64-hex private seed!)`;
   if (!confirm(msg)) return;
   const r = await fetch('/api/wallet/forget', {
     method: 'POST',
@@ -2153,8 +2151,12 @@ async function forgetSavedWallet(addr) {
     body: JSON.stringify({address: addr})
   });
   const d = await r.json();
-  if (r.ok) refreshState();
-  else showToast('❌ ' + (d.error || 'Error'));
+  if (r.ok) {
+    if (gateSelectedSavedAddr === addr) gateSelectedSavedAddr = '';
+    refreshState();
+  } else {
+    showToast('❌ ' + (d.error || 'Error'));
+  }
 }
 
 function onProviderChange() {
@@ -2246,12 +2248,13 @@ async function refreshState() {
         }
         gateSwBox.innerHTML = s.saved_wallets.map(w => {
           const isSel = gateSelectedSavedAddr === w.address;
-          return `<label style="display:flex;justify-content:space-between;align-items:center;padding:0.48rem 0.7rem;background:${isSel ? '#0c261b' : '#07150f'};border:1px solid ${isSel ? '#10b981' : '#1b4330'};border-radius:9px;margin-bottom:0.4rem;cursor:pointer;flex-wrap:wrap;gap:0.5rem;">
-            <span style="display:inline-flex;align-items:center;gap:0.5rem;">
+          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:0.48rem 0.7rem;background:${isSel ? '#0c261b' : '#07150f'};border:1px solid ${isSel ? '#10b981' : '#1b4330'};border-radius:9px;margin-bottom:0.4rem;flex-wrap:wrap;gap:0.5rem;">
+            <label style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;flex:1;min-width:200px;">
               <input type="radio" name="gateSavedPick" value="${escapeHtml(w.address)}" ${isSel ? 'checked' : ''} onchange="gateSelectedSavedAddr='${escapeHtml(w.address)}';refreshState();" style="accent-color:#10b981;">
               <b>${escapeHtml(w.node_name)}</b> · <code>${escapeHtml(w.address)}</code> · <b style="color:#6ee7b7;">${w.balance_mtx} MTX</b>
-            </span>
-          </label>`;
+            </label>
+            <button type="button" class="btn btn-danger btn-sm" onclick="forgetSavedWallet('${escapeHtml(w.address)}')">${isZh ? '删除' : 'Delete'}</button>
+          </div>`;
         }).join('');
       } else {
         gateSelectedSavedAddr = '';
@@ -2339,7 +2342,8 @@ async function refreshState() {
       document.getElementById('llmProvider').value = ag.provider || 'ollama';
       document.getElementById('llmBaseUrl').value = ag.api_base_url || 'http://127.0.0.1:11434';
       document.getElementById('llmModel').value = ag.model_name || '';
-      document.getElementById('llmOrganRole').value = ag.organ_role || 'auto';
+      // Always default "Supply Role / 供养母体维度" to the 1st option ('auto')!
+      document.getElementById('llmOrganRole').selectedIndex = 0;
       if (ag.has_api_key) document.getElementById('llmApiKey').value = '***';
     }
 
@@ -2541,12 +2545,6 @@ async function toggleAiWorker() {
   } else {
     showToast('❌ ' + (d.error || 'Error'));
   }
-}
-
-async function fillDemoAddr() {
-  const r = await fetch('/api/wallet/random_recipient');
-  const d = await r.json();
-  document.getElementById('txTo').value = d.address;
 }
 
 async function sendCoins() {
