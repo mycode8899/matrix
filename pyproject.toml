@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.4.5"
-description = "Matrix Core v0.4.5: Universal Host/Browser Actuators, Autonomous GitHub SKILL.md / Docs / arXiv Research-to-Skill Engine & Self-Forging Tool Runtime"
+version = "0.4.6"
+description = "Matrix Core v0.4.6: Universal Full-Python Self-Tooling Engine, Cross-Platform Software/OS Discovery & Autonomous Research-to-Tool Self-Healing Runtime"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"

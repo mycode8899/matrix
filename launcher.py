@@ -1,8 +1,8 @@
 """
-Instant-Launch Standalone Desktop Launcher for Matrix Core (`V0.4.5`):
-  - Windows (`Matrix-Core-Windows-x64-V0.4.5.exe` Bitcoin-Core-style Setup & Native Desktop Client)
-  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V0.4.5.dmg`)
-  - Linux (`Matrix-Core-Linux-x64-V0.4.5`)
+Instant-Launch Standalone Desktop Launcher for Matrix Core (`V0.4.6`):
+  - Windows (`Matrix-Core-Windows-x64-V0.4.6.exe` Bitcoin-Core-style Setup & Native Desktop Client)
+  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V0.4.6.dmg`)
+  - Linux (`Matrix-Core-Linux-x64-V0.4.6`)
 
 Eliminates multi-second Windows startup stalls by:
   1. Opening the Bitcoin-Core-style Splash Window IMMEDIATELY (< 0.15s) on the GUI thread.
@@ -152,6 +152,9 @@ def launch() -> int:
     if len(raw_args) >= 2 and raw_args[0] == "--agent-run-py":
         import runpy
 
+        pkg_dir = _get_data_dir() / "py_packages"
+        if pkg_dir.exists() and str(pkg_dir) not in sys.path:
+            sys.path.insert(0, str(pkg_dir))
         target_script = raw_args[1]
         sys.argv = [target_script, *raw_args[2:]]
         runpy.run_path(target_script, run_name="__main__")
