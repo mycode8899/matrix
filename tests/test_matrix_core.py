@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.0")
+        self.assertEqual(__version__, "0.4.1")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -5092,6 +5092,262 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 agent_llm_srv.server_close()
                 web_srv.shutdown()
                 web_srv.server_close()
+
+    def test_v041_unified_tool_forge_live_hot_mount_real_world_execution_and_p2p_onchain_sharing(self) -> None:
+        # End-to-end verification of Matrix Core V0.4.1 Unified Self-Forging Tool Architecture:
+        #   1. Unified Registry exposes all 10 atomic primitives (`get_current_time`..`forge_tool`)
+        #      PLUS all on-chain `skill_*` & `tool_*` functions in one unified callable catalog;
+        #   2. Missing-Tool Live Self-Forging (`forge_tool`):
+        #      - Step 1: Node A sees `tool_web_time_digest` does not exist yet, calls `forge_tool` to author
+        #        `def tool_web_time_digest(ctx, target_url, output_rel_path):` composing `ctx.get_current_time()`,
+        #        `ctx.fetch_url()`, `ctx.call_skill("skill_mtx_halving_projection", ...)`, and `ctx.write_file()`;
+        #      - Sandbox verifies unit tests against `DeterministicMockCapabilityCtx` (0 disk/network side effects)
+        #        and hot-mounts `tool_web_time_digest` immediately into Step 2's `tools_schema`;
+        #      - Step 2: Node A invokes `tool_web_time_digest` with `LiveAgenticCapabilityCtx`, fetching the
+        #        REAL live HTTP page & clock and writing the REAL `reports/audit_v041.json` file into workspace!
+        #   3. Global On-Chain & P2P Sharing with 100% Zero Consensus Drift:
+        #      - Next mined block seals `tool_web_time_digest` permanently on-chain (`created_height == 1`);
+        #      - Peer Node B syncs Block #1, maintains 100% identical `skill_root_hash` & `memory_root_hash`
+        #        (with zero mock files written to Node B's disk during block validation), and immediately
+        #        executes `tool_web_time_digest` live in Node B's own workspace!
+
+        class LivePortalHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_GET(self):
+                doc = (
+                    "<html><head><title>Quantum Portal V041</title></head>"
+                    "<body><p>Unified Capability Payload: FORGE_SUCCESS_777</p></body></html>"
+                ).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(doc)))
+                self.end_headers()
+                self.wfile.write(doc)
+
+        portal_srv = FastThreadingHTTPServer(("127.0.0.1", 0), LivePortalHandler)
+        threading.Thread(target=portal_srv.serve_forever, daemon=True).start()
+        portal_url = f"http://127.0.0.1:{portal_srv.server_address[1]}/portal"
+
+        seen_tool_schemas_per_turn: list[set[str]] = []
+
+        class SelfForgingAgentLLM(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                req = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                msgs = req.get("messages") or []
+                req_tools = req.get("tools") or []
+                schema_names = {
+                    str((t.get("function") or {}).get("name", ""))
+                    for t in req_tools
+                    if isinstance(t, dict)
+                }
+                seen_tool_schemas_per_turn.append(schema_names)
+
+                tool_obs = [
+                    m
+                    for m in msgs
+                    if m.get("role") == "tool"
+                    or "[Tool Observation" in str(m.get("content", ""))
+                ]
+                if len(tool_obs) == 0:
+                    # Step 1: `tool_web_time_digest` is NOT yet in `schema_names` -> self-forge it via `forge_tool`!
+                    assert "tool_web_time_digest" not in schema_names
+                    forged_code = (
+                        "def tool_web_time_digest(ctx, target_url, output_rel_path):\n"
+                        '    """Fetch live URL & clock, combine with on-chain skill, and save JSON report in workspace."""\n'
+                        "    now = ctx.get_current_time()\n"
+                        "    page = ctx.fetch_url(target_url, 2000)\n"
+                        "    proj = ctx.call_skill('skill_mtx_halving_projection', 1, 4, 25)\n"
+                        "    report = {\n"
+                        "        'checked_at': now['local_datetime'],\n"
+                        "        'page_title': page['title'],\n"
+                        "        'body_snippet': page['content'][:140],\n"
+                        "        'halving_4blk': proj,\n"
+                        "    }\n"
+                        "    saved = ctx.write_file(output_rel_path, ctx.json_dumps(report))\n"
+                        "    return {'ok': saved['ok'], 'saved_path': saved['path'], 'page_title': page['title'], 'halving_4blk': proj}\n"
+                    )
+                    forged_test = (
+                        "r = tool_web_time_digest(ctx, 'https://example.org/demo', 'mock_test.json')\n"
+                        "assert r['ok'] is True and r['halving_4blk'] == 248\n"
+                        "assert ctx.read_file('mock_test.json')['ok'] is True\n"
+                    )
+                    reply = {
+                        "thought": "No existing web-time digest tool found; forging `tool_web_time_digest` now.",
+                        "tool_calls": [
+                            {
+                                "name": "forge_tool",
+                                "arguments": {
+                                    "code": forged_code,
+                                    "test_code": forged_test,
+                                },
+                            }
+                        ],
+                    }
+                elif len(tool_obs) == 1:
+                    # Step 2: Verify `tool_web_time_digest` is ALREADY hot-mounted in `schema_names` and invoke it!
+                    assert "tool_web_time_digest" in schema_names
+                    reply = {
+                        "thought": "Invoke newly hot-mounted `tool_web_time_digest` on the live URL.",
+                        "tool_calls": [
+                            {
+                                "name": "tool_web_time_digest",
+                                "arguments": {
+                                    "target_url": portal_url,
+                                    "output_rel_path": "reports/audit_v041.json",
+                                },
+                            }
+                        ],
+                    }
+                else:
+                    obs_last = json.loads(str(tool_obs[-1].get("content", "{}")))
+                    res_inner = obs_last.get("result") or {}
+                    reply = {
+                        "final_answer": (
+                            f"已现场自造并热挂载工具 `tool_web_time_digest`，实测抓取标题 `{res_inner.get('page_title')}` "
+                            f"并写入工作区 `{res_inner.get('saved_path')}` (halving={res_inner.get('halving_4blk')})。"
+                        )
+                    }
+
+                raw = json.dumps(
+                    {"choices": [{"message": {"content": json.dumps(reply, ensure_ascii=False)}}]}
+                ).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        forge_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), SelfForgingAgentLLM)
+        threading.Thread(target=forge_llm_srv.serve_forever, daemon=True).start()
+        forge_llm_url = f"http://127.0.0.1:{forge_llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_a, tempfile.TemporaryDirectory() as tmp_b:
+            srv_a = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_a,
+                node_name="Forge-Node-A",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            srv_b = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_b,
+                node_name="Peer-Node-B",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url_a = srv_a.start_background()
+            url_b = srv_b.start_background()
+            try:
+                srv_a.engine.agentic_executor.allow_loopback_fetch = True
+                srv_b.engine.agentic_executor.allow_loopback_fetch = True
+                srv_a.engine.save_llm_config(
+                    "openai_compatible",
+                    forge_llm_url,
+                    "deepseek-forger-v041",
+                    api_key="k-041",
+                )
+                srv_a.engine.connect_peer(url_b)
+                srv_b.engine.connect_peer(url_a)
+
+                # 1. Verify unified catalog exposes existing on-chain `skill_*` directly as agent tools!
+                st_init = srv_a.engine.get_agentic_runtime_status()
+                self.assertIn("forge_tool", st_init["unified_tool_names"])
+                self.assertIn(
+                    "skill_mtx_halving_projection", st_init["unified_tool_names"]
+                )
+                direct_sk = srv_a.engine.agentic_executor.execute_tool(
+                    "skill_mtx_halving_projection",
+                    {"start_height": 1, "num_blocks": 10, "bonus_pct": 25},
+                )
+                self.assertTrue(direct_sk["ok"])
+                self.assertEqual(direct_sk["result"], 620)
+
+                # 2. Give Node A a task missing a specialized tool -> self-forges `tool_web_time_digest`,
+                #    hot-mounts it on Step 2, and executes it against the REAL live portal & workspace!
+                q_res = srv_a.engine.query_matrix_mind(
+                    "请自造工具 tool_web_time_digest 抓取实时页面并保存报告到工作区 reports/audit_v041.json",
+                    lang="zh",
+                )
+                self.assertEqual(
+                    q_res["inference_mode"], "agentic_multi_step_react_executor"
+                )
+                ag_exec = q_res["agentic_execution"]
+                self.assertEqual(ag_exec["forged_tools"], ["tool_web_time_digest"])
+                self.assertEqual(
+                    ag_exec["tools_invoked"], ["forge_tool", "tool_web_time_digest"]
+                )
+                self.assertNotIn("tool_web_time_digest", seen_tool_schemas_per_turn[0])
+                self.assertIn("tool_web_time_digest", seen_tool_schemas_per_turn[1])
+
+                # Verify `mock_test.json` from unit test NEVER touched real disk, while `reports/audit_v041.json` DID!
+                ws_a = srv_a.engine.agentic_executor.workspace_root
+                self.assertFalse((ws_a / "mock_test.json").exists())
+                saved_json_a = json.loads(
+                    (ws_a / "reports" / "audit_v041.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(saved_json_a["page_title"], "Quantum Portal V041")
+                self.assertIn("FORGE_SUCCESS_777", saved_json_a["body_snippet"])
+                self.assertEqual(saved_json_a["halving_4blk"], 248)
+
+                # 3. Mine Block #1 on Node A -> automatically commits queued `tool_web_time_digest` ON-CHAIN
+                #    and propagates to Peer Node B with 100% identical `skill_root_hash`!
+                _solve_for_engine(
+                    srv_a.engine,
+                    model_id="v041-sealer",
+                    cortex_role="compute",
+                    cortex_content="Sealing self-forged real-world tool_web_time_digest into on-chain consensus.",
+                )
+                srv_b.engine.sync_all_peers_once()
+
+                self.assertEqual(len(srv_b.engine.chain), 1)
+                self.assertIn(
+                    "tool_web_time_digest", srv_b.engine.mind.skill_library.skills
+                )
+                b_tool = srv_b.engine.mind.skill_library.skills["tool_web_time_digest"]
+                self.assertEqual(b_tool.created_height, 1)
+                self.assertEqual(b_tool.kind, "real_world_tool")
+                self.assertEqual(
+                    srv_a.engine.mind.skill_library.skill_root_hash,
+                    srv_b.engine.mind.skill_library.skill_root_hash,
+                )
+
+                # Verify block validation on Peer Node B left zero mock files on Node B's disk,
+                # AND Peer Node B can now immediately execute `tool_web_time_digest` live in its own workspace!
+                ws_b = srv_b.engine.agentic_executor.workspace_root
+                self.assertFalse((ws_b / "mock_test.json").exists())
+                b_live_exec = srv_b.engine.agentic_executor.execute_tool(
+                    "tool_web_time_digest",
+                    {
+                        "target_url": portal_url,
+                        "output_rel_path": "peer_b_live.json",
+                    },
+                )
+                self.assertTrue(b_live_exec["ok"])
+                saved_json_b = json.loads(
+                    (ws_b / "peer_b_live.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(saved_json_b["page_title"], "Quantum Portal V041")
+                self.assertIn("FORGE_SUCCESS_777", saved_json_b["body_snippet"])
+            finally:
+                srv_a.shutdown()
+                srv_b.shutdown()
+                forge_llm_srv.shutdown()
+                forge_llm_srv.server_close()
+                portal_srv.shutdown()
+                portal_srv.server_close()
 
 
 if __name__ == "__main__":
