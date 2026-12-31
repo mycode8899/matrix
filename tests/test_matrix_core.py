@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.2")
+        self.assertEqual(__version__, "0.3.3")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.3.2.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.3.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.2.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.3.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -3501,7 +3501,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             'if not auth_gate_state["authenticated"] or not eng.wallet_logged_in:\n                return',
             gui_src,
         )
-        self.assertIn('for t_key in ("overview", "mining", "send", "ledger"):', gui_src)
+        self.assertIn('for t_key in ("overview", "mining", "api", "send", "ledger"):', gui_src)
         self.assertNotIn('for t_key in ("wallet",', gui_src)
         self.assertIn("def enter_authenticated_workspace() -> None:", gui_src)
         self.assertIn("def lock_to_auth_gate() -> None:", gui_src)
@@ -4043,6 +4043,27 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertNotEqual(key1, key2)
             finally:
                 srv.shutdown()
+
+    def test_v033_remove_safe_quit_and_full_width_unclipped_blocks_ledger_tab(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        gui_src = (repo_root / "matrix" / "desktop_gui.py").read_text(encoding="utf-8")
+        web_src = (repo_root / "matrix" / "core_ui.py").read_text(encoding="utf-8")
+
+        # 1. Verify `"安全退出"` / `"Safe Quit"` / `quit_btn` has been completely removed from BOTH Desktop GUI & Web UI!
+        for removed_quit in ("安全退出", "Safe Quit", "quit_btn"):
+            self.assertNotIn(removed_quit, gui_src)
+            self.assertNotIn(removed_quit, web_src)
+
+        # 2. Verify OS window close (`WM_DELETE_WINDOW`) still safely calls `on_quit` to save ledger!
+        self.assertIn('root.protocol("WM_DELETE_WINDOW", on_quit)', gui_src)
+
+        # 3. Verify `nav_frame` is a dedicated full-width horizontal tab strip packed beneath `topbar`
+        #    so all 5 tabs including `"ledger"` (`📜 交易与区块账本`) are ALWAYS visible and never clipped!
+        self.assertIn('nav_frame.pack(fill="x", side="top", after=topbar)', gui_src)
+        for tab_k in ('"overview"', '"mining"', '"api"', '"send"', '"ledger"'):
+            self.assertIn(tab_k, gui_src)
+        self.assertIn('"nav_ledger": "📜 交易与区块账本"', gui_src)
+        self.assertIn('"nav_ledger": "📜 Transactions & Blocks"', gui_src)
 
 
 if __name__ == "__main__":
