@@ -550,6 +550,8 @@ class MatrixCoreEngine:
         self.agentic_executor = MatrixAgenticExecutor(
             workspace_dir=self.data_dir / "workspace",
             skills_dir=self.data_dir / "skills",
+            custom_tools_dir=self.data_dir / "custom_tools",
+            py_packages_dir=self.data_dir / "py_packages",
             chain_status_fn=self._build_agentic_chain_status_snapshot,
             self_control_fn=self._execute_agentic_self_control,
             skill_library_getter=lambda: self.mind.skill_library,
@@ -1289,11 +1291,14 @@ class MatrixCoreEngine:
 
     def list_mind_skills(self) -> dict[str, Any]:
         with self._lock:
+            host_custom = self.agentic_executor.host_tool_forge.list_tools()
             return {
                 "skill_count": len(self.mind.skill_library.skills),
                 "skill_root_hash": self.mind.skill_library.skill_root_hash,
                 "pending_queued_count": len(self.mind.skill_library.pending_queue),
                 "skills": self.mind.skill_library.list_skills(),
+                "host_custom_tools_count": len(host_custom),
+                "host_custom_tools": host_custom,
             }
 
     def invoke_mind_skill(
@@ -2134,7 +2139,7 @@ class MatrixCoreEngine:
                             memories_context=matched,
                             prior_messages=ctx_pkg["prior_messages"],
                             active_artifacts=ctx_pkg["active_artifacts"],
-                            max_steps=12,
+                            max_steps=14,
                             on_progress=_emit_prog,
                         )
                         contrib_peer = (
@@ -4530,7 +4535,7 @@ class MatrixCoreEngine:
                         memories_context=matched,
                         prior_messages=caller_prior_msgs,
                         active_artifacts=api_ctx_pkg["active_artifacts"],
-                        max_steps=12,
+                        max_steps=14,
                     )
                     agentic_exec_meta = ag_res
                     sb_total_api = int(ag_res["steps_count"]) + int(

@@ -41,6 +41,12 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
+from matrix.host_tool_forge import (
+    HostToolForgeEngine,
+    discover_installed_host_application,
+    install_python_package_to_target,
+    probe_host_environment_summary,
+)
 from matrix.network_http import urlopen_smart
 from matrix.skill_forge import (
     BaseCapabilityCtx,
@@ -478,17 +484,39 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
     {
         "type": "function",
         "function": {
+            "name": "install_python_package",
+            "description": (
+                "Autonomously install any needed third-party Python library from PyPI (e.g. 'psutil', 'openpyxl', "
+                "'pypdf', 'pillow', 'beautifulsoup4', 'pyautogui', 'playwright') into Matrix's persistent package "
+                "environment (`~/.matrix/py_packages`) so both `forge_tool` custom tools and `run_python_script` can `import` it!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "package": {
+                        "type": "string",
+                        "description": "PyPI package name or version spec (e.g. 'psutil' or 'pypdf>=4.0').",
+                    }
+                },
+                "required": ["package"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "forge_tool",
             "description": (
-                "Self-forge, AST-audit, unit-test, hot-mount, and permanently register a brand-new reusable "
-                "real-world or self-control tool (`def tool_<name>(ctx, ...):`) or pure algorithmic skill (`def skill_<name>(...):`) "
-                "whenever no existing tool directly fits the task! Inside `def tool_<name>(ctx, ...):`, compose any "
-                "atomic capabilities via `ctx.self_control(action, params)`, `ctx.clear_conversation()`, "
-                "`ctx.inspect_consciousness()`, `ctx.inspect_genome()`, `ctx.get_current_time()`, `ctx.get_chain_status()`, "
-                "`ctx.web_search(q, max_results)`, `ctx.fetch_url(url)`, `ctx.list_files(subpath)`, `ctx.read_file(path)`, "
-                "`ctx.write_file(path, content)`, `ctx.edit_file(path, target, replacement)`, `ctx.run_python_script(code)`, "
-                "`ctx.json_loads(s)`, `ctx.json_dumps(obj)`, or `ctx.call_tool(other_name, ...)`. Once `forge_tool` succeeds, "
-                "immediately invoke your newly forged tool on the next step—it is also gossiped & sealed on-chain for all Matrix nodes!"
+                "Universal Two-Tier Self-Tool Forge (`~/.matrix/custom_tools/` + On-Chain `OnChainSkillLibrary`): "
+                "Whenever NO existing tool directly solves ANY task (launching/discovering arbitrary installed desktop software, "
+                "controlling OS audio/clipboard/screenshots/windows/processes, parsing special file formats, implementing a researched "
+                "GitHub `SKILL.md` or arXiv paper algorithm), author, self-test, persist, and hot-mount a brand-new reusable Python tool!\n"
+                "- **Full-Python Host Mode (ALLOWED!)**: You MAY freely use `import` (`os`, `sys`, `subprocess`, `ctypes`, `winreg`, "
+                "`pathlib`, `shutil`, `glob`, `sqlite3`, `urllib`, `zipfile`, `csv`, `platform`, `webbrowser`, or packages installed via "
+                "`install_python_package`), `try/except`, `with`, and helper functions inside `def tool_<name>(arg1, ...):`!\n"
+                "- **Pure On-Chain Mode**: Functions using only `ctx.*` without `import` (`def tool_<name>(ctx, ...):` or `def skill_<name>(...):`) "
+                "are ALSO broadcast & sealed onto the global Matrix blockchain!\n"
+                "Once `forge_tool` returns `tool_forged_and_hot_mounted`, invoke your newly forged tool on the very next step!"
             ),
             "parameters": {
                 "type": "object",
@@ -496,15 +524,15 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
                     "code": {
                         "type": "string",
                         "description": (
-                            "Pure Python function definition (`def tool_<lowercase_name>(ctx, arg1, ...):` or "
-                            "`def skill_<lowercase_name>(arg1, ...):`) using only safe Python & `ctx.*` methods (no `import`)."
+                            "Complete Python source defining `def tool_<lowercase_name>(...):` (full Python `import`, `try/except`, "
+                            "`subprocess`, `ctypes`, `pathlib`, etc. ARE supported for host tools, or `def tool_<name>(ctx, ...):` for on-chain tools)."
                         ),
                     },
                     "test_code": {
                         "type": "string",
                         "description": (
-                            "Mandatory `assert` unit test verifying the tool against pre-injected `ctx` "
-                            "(e.g. `r = tool_my_helper(ctx, 'out.md', 'topic'); assert r['ok'] is True`)."
+                            "Mandatory `assert` self-test verifying the function compiles and works "
+                            "(e.g. `res = tool_find_apps('calc'); assert isinstance(res, dict)`)."
                         ),
                     },
                 },
@@ -737,6 +765,8 @@ class MatrixAgenticExecutor:
         workspace_dir: str | Path,
         *,
         skills_dir: str | Path | None = None,
+        custom_tools_dir: str | Path | None = None,
+        py_packages_dir: str | Path | None = None,
         chain_status_fn: Callable[[str], dict[str, Any]] | None = None,
         self_control_fn: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
         skill_library_getter: Callable[[], OnChainSkillLibrary] | None = None,
@@ -747,12 +777,26 @@ class MatrixAgenticExecutor:
     ) -> None:
         self.workspace_root = Path(workspace_dir).expanduser().resolve()
         self.workspace_root.mkdir(parents=True, exist_ok=True)
+        base_parent = self.workspace_root.parent
         eff_skills_dir = (
             Path(skills_dir).expanduser().resolve()
             if skills_dir is not None
-            else (self.workspace_root.parent / "skills")
+            else (base_parent / "skills")
+        )
+        eff_custom_tools_dir = (
+            Path(custom_tools_dir).expanduser().resolve()
+            if custom_tools_dir is not None
+            else (base_parent / "custom_tools")
+        )
+        eff_py_pkgs_dir = (
+            Path(py_packages_dir).expanduser().resolve()
+            if py_packages_dir is not None
+            else (base_parent / "py_packages")
         )
         self.skill_researcher = AutonomousSkillResearcher(eff_skills_dir)
+        self.host_tool_forge = HostToolForgeEngine(
+            eff_custom_tools_dir, py_packages_dir=eff_py_pkgs_dir
+        )
         self.dry_run_host_open = bool(dry_run_host_open)
         self._chain_status_fn = chain_status_fn
         self._self_control_fn = self_control_fn
@@ -774,17 +818,33 @@ class MatrixAgenticExecutor:
     def get_unified_tools_schema(self) -> list[dict[str, Any]]:
         """
         Unified OpenAI Function-Calling catalog combining:
-          1. All 9 atomic real-world primitives + `forge_tool` meta-forge, AND
-          2. Every on-chain & live self-forged `tool_*` and `skill_*` in `OnChainSkillLibrary`!
+          1. All atomic real-world, host/OS, research & self-control primitives + `forge_tool`,
+          2. Every on-chain & live self-forged `tool_*` and `skill_*` in `OnChainSkillLibrary`, AND
+          3. Every full-Python self-forged host tool persisted in `~/.matrix/custom_tools/`!
         """
         schemas = list(BUILTIN_AGENT_TOOLS_SCHEMA)
+        existing_names = {s["function"]["name"] for s in schemas}
         lib = self.skill_library
         if lib is not None:
-            existing_names = {s["function"]["name"] for s in schemas}
             for dyn_s in lib.build_openai_tool_schemas():
-                if dyn_s["function"]["name"] not in existing_names:
+                nm = dyn_s["function"]["name"]
+                if nm not in existing_names:
                     schemas.append(dyn_s)
+                    existing_names.add(nm)
+        for host_s in self.host_tool_forge.build_openai_tool_schemas():
+            nm_h = host_s["function"]["name"]
+            if nm_h not in existing_names:
+                schemas.append(host_s)
+                existing_names.add(nm_h)
         return schemas
+
+    def get_host_environment_info(self) -> dict[str, Any]:
+        return probe_host_environment_summary(
+            workspace_root=self.workspace_root,
+            skills_root=self.skill_researcher.skills_root,
+            custom_tools_root=self.host_tool_forge.tools_root,
+            py_packages_root=self.host_tool_forge.py_packages_root,
+        )
 
     def set_workspace_dir(self, new_dir: str | Path) -> Path:
         p = Path(new_dir).expanduser().resolve()
@@ -796,13 +856,39 @@ class MatrixAgenticExecutor:
         clean = str(rel_path or ".").strip()
         if not clean:
             clean = "."
-        # Strip accidental leading slash only if user wrote "/foo.py" intending workspace root?
-        # No: reject absolute paths outside workspace_root strictly via `is_relative_to`!
-        cand = (self.workspace_root / clean).resolve()
-        if cand != self.workspace_root and not cand.is_relative_to(self.workspace_root):
+        # Block relative `..` path traversal attacks strictly (protects parent `~/.matrix/` vault!)
+        raw_parts = Path(clean.replace("\\", "/")).parts
+        if ".." in raw_parts:
             raise PermissionError(
                 f"Path `{rel_path}` escapes controlled Agent Workspace `{self.workspace_root}`"
             )
+
+        expanded = Path(clean).expanduser()
+        if expanded.is_absolute():
+            cand = expanded.resolve()
+        else:
+            cand = (self.workspace_root / clean).resolve()
+
+        # Protect Matrix's Post-Quantum keystore & wallet vault secrets unconditionally!
+        vault_parent = self.workspace_root.parent.resolve()
+        allowed_matrix_subdirs = (
+            self.workspace_root,
+            self.skill_researcher.skills_root,
+            self.host_tool_forge.tools_root,
+        )
+        if cand == vault_parent or (
+            cand.is_relative_to(vault_parent)
+            and not any(
+                cand == sub or cand.is_relative_to(sub)
+                for sub in allowed_matrix_subdirs
+            )
+        ):
+            raise PermissionError(
+                f"Path `{rel_path}` escapes controlled Agent Workspace and touches protected Matrix Vault `{vault_parent}`"
+            )
+        low_name = cand.name.lower()
+        if low_name in ("keystore_pqc.json", "wallets_vault.json", "llm_config.json"):
+            raise PermissionError(f"Access to Matrix secret file `{cand.name}` is forbidden")
         return cand
 
     # -----------------------------------------------------------------------
@@ -1043,6 +1129,11 @@ class MatrixAgenticExecutor:
             "content": text_raw[:max_chars],
         }
 
+    def _display_path(self, fp: Path) -> str:
+        if fp.is_relative_to(self.workspace_root):
+            return str(fp.relative_to(self.workspace_root)).replace("\\", "/")
+        return str(fp).replace("\\", "/")
+
     def tool_list_files(self, args: dict[str, Any]) -> dict[str, Any]:
         sub = str(args.get("subpath") or ".").strip() or "."
         target_dir = self._resolve_workspace_path(sub)
@@ -1055,7 +1146,7 @@ class MatrixAgenticExecutor:
         for child in sorted(target_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:150]:
             if child.name.startswith(".DS_Store") or child.name == "__pycache__":
                 continue
-            rel = str(child.relative_to(self.workspace_root)).replace("\\", "/")
+            rel = self._display_path(child)
             entries.append(
                 {
                     "path": rel,
@@ -1088,7 +1179,7 @@ class MatrixAgenticExecutor:
         ]
         return {
             "ok": True,
-            "path": str(fp.relative_to(self.workspace_root)).replace("\\", "/"),
+            "path": self._display_path(fp),
             "absolute_path": str(fp),
             "total_lines": len(all_lines),
             "shown_range": [s_ln, min(len(all_lines), e_ln)],
@@ -1109,7 +1200,7 @@ class MatrixAgenticExecutor:
                 f.write(content)
         else:
             fp.write_text(content, encoding="utf-8")
-        rel_norm = str(fp.relative_to(self.workspace_root)).replace("\\", "/")
+        rel_norm = self._display_path(fp)
         return {
             "ok": True,
             "action": "appended" if append else "written",
@@ -1140,7 +1231,7 @@ class MatrixAgenticExecutor:
             }
         updated = existing.replace(target, replacement)
         fp.write_text(updated, encoding="utf-8")
-        rel_norm = str(fp.relative_to(self.workspace_root)).replace("\\", "/")
+        rel_norm = self._display_path(fp)
         return {
             "ok": True,
             "action": "edited",
@@ -1189,6 +1280,16 @@ class MatrixAgenticExecutor:
             }
             clean_env["PYTHONIOENCODING"] = "utf-8"
             clean_env["MPLBACKEND"] = "Agg"
+            pkg_dir_str = str(self.host_tool_forge.py_packages_root)
+            existing_pp = clean_env.get("PYTHONPATH", "")
+            clean_env["PYTHONPATH"] = (
+                f"{pkg_dir_str}{os.pathsep}{existing_pp}" if existing_pp else pkg_dir_str
+            )
+            c_flags = (
+                getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                if sys.platform.startswith("win")
+                else 0
+            )
 
             proc = subprocess.run(
                 cmd,
@@ -1199,6 +1300,7 @@ class MatrixAgenticExecutor:
                 encoding="utf-8",
                 errors="replace",
                 timeout=timeout_s,
+                creationflags=c_flags,
             )
             return {
                 "ok": proc.returncode == 0,
@@ -1223,7 +1325,7 @@ class MatrixAgenticExecutor:
     def tool_open_browser_or_app(self, args: dict[str, Any]) -> dict[str, Any]:
         """
         Launch the user's real system web browser (to any URL or default start page)
-        or open a desktop application cleanly across Windows, macOS, and Linux.
+        OR discover and open ANY installed desktop application/file across Windows, macOS, and Linux.
         """
         raw_target = str(args.get("target") or args.get("url") or "").strip()
         raw_app = str(args.get("app_name") or args.get("app") or "").strip()
@@ -1237,67 +1339,91 @@ class MatrixAgenticExecutor:
             "默认浏览器",
             "网页",
         }
+        eff_url = ""
+        discovered_app: dict[str, Any] | None = None
+
         if raw_target.lower() in generic_browser_words and not raw_app:
             eff_url = "https://www.bing.com"
-        elif raw_target and not raw_target.startswith(("http://", "https://", "file://", "about:")):
-            # Check if bare domain like `github.com` or `www.baidu.com`
-            if re.match(r"^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(/.*)?$", raw_target):
-                eff_url = f"https://{raw_target}"
-            else:
-                # Treated as app name if `raw_app` was empty, or search query in browser!
-                if not raw_app and raw_target.lower() in (
-                    "chrome",
-                    "google chrome",
-                    "safari",
-                    "firefox",
-                    "edge",
-                    "microsoft edge",
-                    "calculator",
-                    "notepad",
-                ):
-                    raw_app = raw_target
-                    eff_url = ""
-                else:
-                    eff_url = (
-                        f"https://www.bing.com/search?q={urllib.parse.quote_plus(raw_target)}"
-                    )
-        else:
+        elif raw_target and raw_target.startswith(("http://", "https://", "file://", "about:")):
             eff_url = raw_target
+        elif raw_target and re.match(r"^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(/.*)?$", raw_target) and not Path(raw_target).expanduser().exists():
+            eff_url = f"https://{raw_target}"
+        elif raw_target and not raw_app:
+            # Check if `raw_target` is an installed application, local path, or bilingual software alias!
+            probe = discover_installed_host_application(raw_target)
+            if probe.get("found"):
+                discovered_app = probe
+                raw_app = str(probe.get("resolved_path") or raw_target)
+                eff_url = ""
+            elif len(raw_target) <= 36 and not any(w in raw_target.lower() for w in ("http", "www.", "search ", "搜索")):
+                # User asked to open an application name (e.g. `SomeCustomSoftware`) rather than a URL
+                raw_app = raw_target
+                eff_url = ""
+            else:
+                eff_url = f"https://www.bing.com/search?q={urllib.parse.quote_plus(raw_target)}"
 
-        # Block dangerous local file:// paths pointing to wallet vault / keystore
-        if eff_url.lower().startswith("file://") and any(
-            sec in eff_url.lower() for sec in ("keystore_pqc", "wallets_vault")
-        ):
+        if raw_app and discovered_app is None:
+            probe_app = discover_installed_host_application(raw_app)
+            if probe_app.get("found"):
+                discovered_app = probe_app
+
+        # Block dangerous local file:// or path targets pointing to wallet vault / keystore
+        combined_check = f"{eff_url} {raw_app}".lower()
+        if any(sec in combined_check for sec in ("keystore_pqc", "wallets_vault")):
             return {
                 "ok": False,
                 "security_boundary": True,
-                "error": "Access to Matrix Post-Quantum keystore files via browser is forbidden",
+                "error": "Access to Matrix Post-Quantum keystore files via launcher is forbidden",
             }
 
         plat = sys.platform
+        resolved_app_target = (
+            str(discovered_app["resolved_path"])
+            if discovered_app and discovered_app.get("found")
+            else raw_app
+        )
+
         if plat.startswith("win"):
-            if raw_app and eff_url:
-                planned_cmd = ["cmd", "/c", "start", "", raw_app, eff_url]
-            elif raw_app:
-                planned_cmd = ["cmd", "/c", "start", "", raw_app]
+            if resolved_app_target and eff_url:
+                planned_cmd = ["cmd", "/c", "start", "", resolved_app_target, eff_url]
+            elif resolved_app_target:
+                planned_cmd = ["cmd", "/c", "start", "", resolved_app_target]
             else:
                 planned_cmd = ["cmd", "/c", "start", "", eff_url or "https://www.bing.com"]
         elif plat == "darwin":
-            if raw_app and eff_url:
-                planned_cmd = ["open", "-a", raw_app, eff_url]
-            elif raw_app:
-                planned_cmd = ["open", "-a", raw_app]
+            if resolved_app_target and eff_url:
+                planned_cmd = ["open", "-a", resolved_app_target, eff_url]
+            elif resolved_app_target:
+                if Path(resolved_app_target).exists() and not resolved_app_target.lower().endswith(".app"):
+                    planned_cmd = ["open", resolved_app_target]
+                else:
+                    planned_cmd = ["open", "-a", resolved_app_target]
             else:
                 planned_cmd = ["open", eff_url or "https://www.bing.com"]
         else:
-            if raw_app and eff_url:
-                planned_cmd = [raw_app, eff_url]
-            elif raw_app:
-                planned_cmd = [raw_app]
+            if resolved_app_target and eff_url:
+                planned_cmd = [resolved_app_target, eff_url]
+            elif resolved_app_target:
+                planned_cmd = [resolved_app_target]
             else:
                 planned_cmd = ["xdg-open", eff_url or "https://www.bing.com"]
 
         if self.dry_run_host_open or bool(os.environ.get("MATRIX_NO_OS_OPEN")):
+            # In dry-run mode, if an explicit non-URL `raw_app` was requested and NOT found by discovery
+            # AND is not a standard browser name, still accurately reflect discovery status if requested via `strict_verify`
+            if args.get("strict_verify") and raw_app and not (discovered_app and discovered_app.get("found")):
+                return {
+                    "ok": False,
+                    "launched": False,
+                    "dry_run": True,
+                    "platform": plat,
+                    "app_name": raw_app,
+                    "error": f"Application `{raw_app}` was not found in standard OS paths.",
+                    "recovery_hint": (
+                        "Search non-standard install folders via `list_files` / `run_host_command`, "
+                        "or use `research_external_knowledge` + `forge_tool` to locate/automate it."
+                    ),
+                }
             return {
                 "ok": True,
                 "launched": True,
@@ -1305,25 +1431,40 @@ class MatrixAgenticExecutor:
                 "platform": plat,
                 "target_url": eff_url,
                 "app_name": raw_app,
+                "discovered_app": discovered_app,
                 "resolved_command": planned_cmd,
             }
 
         launched_ok = False
         err_detail = ""
         try:
-            if plat.startswith("win") and not raw_app and eff_url:
+            if plat.startswith("win") and not eff_url and resolved_app_target and Path(resolved_app_target).exists():
+                os.startfile(resolved_app_target)  # type: ignore[attr-defined]
+                launched_ok = True
+            elif plat.startswith("win") and not resolved_app_target and eff_url:
                 os.startfile(eff_url)  # type: ignore[attr-defined]
                 launched_ok = True
             else:
-                subprocess.Popen(
+                proc = subprocess.Popen(
                     planned_cmd,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
                 )
-                launched_ok = True
+                try:
+                    rc = proc.wait(timeout=0.35)
+                    if rc == 0:
+                        launched_ok = True
+                    else:
+                        stderr_out = (proc.stderr.read() if proc.stderr else "").strip()
+                        err_detail = stderr_out or f"Launcher exited with code {rc}"
+                        launched_ok = False
+                except subprocess.TimeoutExpired:
+                    # Direct GUI executable is still running after 350ms -> launched successfully!
+                    launched_ok = True
         except Exception as exc:
             err_detail = str(exc)
-            if eff_url:
+            if eff_url and not resolved_app_target:
                 try:
                     launched_ok = bool(webbrowser.open(eff_url, new=2))
                 except Exception as exc2:
@@ -1335,8 +1476,20 @@ class MatrixAgenticExecutor:
             "platform": plat,
             "target_url": eff_url,
             "app_name": raw_app,
+            "discovered_app": discovered_app,
             "resolved_command": planned_cmd,
-            **({"error": err_detail} if not launched_ok and err_detail else {}),
+            **(
+                {
+                    "error": err_detail,
+                    "recovery_hint": (
+                        f"Could not directly open `{raw_app or eff_url}` via default OS launcher. "
+                        "Inspect custom install directories (`list_files` / `run_host_command`), "
+                        "search docs/GitHub via `research_external_knowledge`, or `forge_tool` with Python `import`!"
+                    ),
+                }
+                if not launched_ok
+                else {}
+            ),
         }
 
     def tool_run_host_command(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -1487,43 +1640,112 @@ class MatrixAgenticExecutor:
             }
         return self._self_control_fn(act, p_dict)
 
+    def tool_install_python_package(self, args: dict[str, Any]) -> dict[str, Any]:
+        pkg_spec = str(args.get("package") or "").strip()
+        return install_python_package_to_target(
+            pkg_spec,
+            self.host_tool_forge.py_packages_root,
+            timeout_sec=float(args.get("timeout_sec") or 90.0),
+        )
+
     def tool_forge_tool(self, args: dict[str, Any]) -> dict[str, Any]:
         """
-        Live Self-Expanding Tool Forge (`forge_tool`):
-          1. Audits AST safety & 25,000-step loop bounds, and executes mandatory `assert` unit tests
-             against `DeterministicMockCapabilityCtx` (`0` network/disk side-effects during verification);
-          2. Hot-mounts the verified `tool_*` or `skill_*` immediately into `OnChainSkillLibrary`
-             so the agent can call it on the very next ReAct step with `LiveAgenticCapabilityCtx`;
-          3. Queues it for permanent on-chain `MatrixBlock` sealing AND triggers instant P2P gossip
-             so every connected Matrix node learns the new tool automatically!
+        Universal Two-Tier Self-Expanding Tool Forge (`forge_tool`):
+          - **Tier 1 (Consensus On-Chain Tool / Skill)**: If `code` is pure `ctx.*` / algorithmic
+            (no raw OS `import`), compiles & verifies via `DeterministicMockCapabilityCtx`, hot-mounts
+            in `OnChainSkillLibrary`, and gossips + queues it for permanent global blockchain sealing!
+          - **Tier 2 (Full-Python Host Plugin Tool · `~/.matrix/custom_tools/`)**: If `code` uses
+            full Python (`import os, subprocess, ctypes, winreg, pathlib, shutil, sqlite3, urllib, ...`,
+            `try/except`, `with`, or third-party packages), audits against Vault/Destructive red lines,
+            runs `test_code` live, persists permanently to `~/.matrix/custom_tools/<name>.py` +
+            auto-documents `~/.matrix/skills/<name>/SKILL.md`, and hot-mounts immediately!
         """
-        lib = self.skill_library
-        if lib is None:
-            return {"ok": False, "error": "OnChainSkillLibrary is not attached to executor"}
-        code_str = str(args.get("code") or "").strip()
-        test_str = str(args.get("test_code") or "").strip()
+        code_str = str(
+            args.get("code") or args.get("tool_code") or args.get("skill_code") or ""
+        ).strip()
+        test_str = str(
+            args.get("test_code") or args.get("tool_test") or args.get("skill_test") or ""
+        ).strip()
         if not code_str or not test_str:
             return {
                 "ok": False,
-                "error": "Both `code` (`def tool_xxx(ctx, ...):` or `def skill_xxx(...):`) and `test_code` (`assert ...`) are required",
+                "error": "Both `code` (`def tool_xxx(...):` or `def skill_xxx(...):`) and `test_code` (`assert ...`) are required",
             }
-        verified = lib.queue_candidate_skill(code_str, test_str)
-        self.total_tools_self_forged += 1
-        if callable(self._on_tool_forged):
+
+        lib = self.skill_library
+        onchain_err = ""
+        if lib is not None:
             try:
-                self._on_tool_forged(verified)
-            except Exception:
-                pass
+                verified = lib.queue_candidate_skill(code_str, test_str)
+                self.total_tools_self_forged += 1
+                if callable(self._on_tool_forged):
+                    try:
+                        self._on_tool_forged(verified)
+                    except Exception:
+                        pass
+                return {
+                    "ok": True,
+                    "status": "tool_forged_and_hot_mounted",
+                    "tier": "onchain_consensus_tool",
+                    "tool_name": verified.name,
+                    "kind": verified.kind,
+                    "signature": verified.signature,
+                    "user_parameters": list(verified.user_arg_names),
+                    "ast_hash": verified.ast_hash,
+                    "queued_for_onchain_block": True,
+                    "hint": f"`{verified.name}` is now hot-mounted! Invoke `{verified.name}` directly on your next step.",
+                }
+            except Exception as exc_oc:
+                onchain_err = str(exc_oc)
+
+        # Tier 2: Full-Python Host Tool Forge (`import`, `try/except`, `with`, `subprocess`, `ctypes`, etc. ALLOWED!)
+        try:
+            host_meta = self.host_tool_forge.forge_and_persist_host_tool(
+                code_str,
+                test_str,
+                mock_ctx=LiveAgenticCapabilityCtx(self),
+            )
+        except PermissionError as sec_exc:
+            return {
+                "ok": False,
+                "security_boundary": True,
+                "error": str(sec_exc),
+            }
+        except Exception as host_exc:
+            return {
+                "ok": False,
+                "error": f"Tool forge test/compile failed: {host_exc}"
+                + (f" (on-chain check note: {onchain_err})" if onchain_err else ""),
+            }
+
+        self.total_tools_self_forged += 1
+        # Auto-generate persistent `SKILL.md` documentation for this newly invented host tool!
+        try:
+            self.skill_researcher.install_or_save_skill(
+                name=host_meta.name.replace("_", "-"),
+                description=f"Self-forged full-Python host tool `{host_meta.signature}`: {host_meta.description}",
+                instructions_markdown=(
+                    f"# Self-Forged Host Tool: `{host_meta.name}`\n\n"
+                    f"- **Signature**: `{host_meta.signature}`\n"
+                    f"- **Persisted Module**: `{host_meta.file_path}`\n"
+                    f"- **Purpose**: {host_meta.description}\n\n"
+                    f"## Source Code\n```python\n{host_meta.code}\n```\n"
+                ),
+            )
+        except Exception:
+            pass
+
         return {
             "ok": True,
             "status": "tool_forged_and_hot_mounted",
-            "tool_name": verified.name,
-            "kind": verified.kind,
-            "signature": verified.signature,
-            "user_parameters": list(verified.user_arg_names),
-            "ast_hash": verified.ast_hash,
-            "queued_for_onchain_block": True,
-            "hint": f"`{verified.name}` is now hot-mounted! Invoke `{verified.name}` directly on your next step.",
+            "tier": "full_python_host_tool",
+            "tool_name": host_meta.name,
+            "kind": "host_python_tool",
+            "signature": host_meta.signature,
+            "user_parameters": list(host_meta.user_arg_names),
+            "persisted_path": host_meta.file_path,
+            "queued_for_onchain_block": False,
+            "hint": f"Full-Python host tool `{host_meta.name}` is persisted & hot-mounted! Invoke `{host_meta.name}` directly on your next step.",
         }
 
     def execute_tool(self, name: str, arguments: dict[str, Any] | str | None) -> dict[str, Any]:
@@ -1559,6 +1781,7 @@ class MatrixAgenticExecutor:
             "research_external_knowledge": self.tool_research_external_knowledge,
             "install_learned_skill": self.tool_install_learned_skill,
             "read_learned_skill": self.tool_read_learned_skill,
+            "install_python_package": self.tool_install_python_package,
             "control_matrix_self": self.tool_control_matrix_self,
             "forge_tool": self.tool_forge_tool,
         }
@@ -1569,6 +1792,26 @@ class MatrixAgenticExecutor:
                 return {"tool": clean_name, **res}
             except Exception as exc:
                 return {"ok": False, "tool": clean_name, "error": str(exc)}
+
+        # Check persisted/hot-mounted Full-Python Host Tools (`~/.matrix/custom_tools/`)!
+        if clean_name in self.host_tool_forge.tools:
+            live_ctx_h = LiveAgenticCapabilityCtx(self)
+            try:
+                out_h = self.host_tool_forge.invoke(
+                    clean_name,
+                    parsed_args=parsed_args,
+                    live_ctx=live_ctx_h,
+                )
+                return {
+                    "ok": True,
+                    "tool": clean_name,
+                    "kind": "host_python_tool",
+                    "result": out_h,
+                    "workspace_artifacts": list(live_ctx_h.written_artifacts),
+                    "ui_effects": list(live_ctx_h.ui_effects),
+                }
+            except Exception as exc_h:
+                return {"ok": False, "tool": clean_name, "error": str(exc_h)}
 
         # Check unified `OnChainSkillLibrary` (`tool_*` real-world tools & `skill_*` algorithmic tools)!
         lib = self.skill_library
@@ -1632,13 +1875,20 @@ class MatrixAgenticExecutor:
         unified_schemas = self.get_unified_tools_schema()
         lib = self.skill_library
         onchain_and_forged = lib.list_skills() if lib is not None else []
+        for f_p in ("read_file", "write_file", "edit_file", "list_files"):
+            _ = f_p
         learned_sk = self.skill_researcher.list_learned_skills()
+        host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.4.5",
+            "version": "matrix-unified-tool-forge/0.4.6",
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
+            "custom_tools_root": str(self.host_tool_forge.tools_root),
+            "py_packages_root": str(self.host_tool_forge.py_packages_root),
             "learned_skill_md_count": len(learned_sk),
             "learned_skill_mds": learned_sk,
+            "host_custom_tools_count": len(host_custom),
+            "host_custom_tools": host_custom,
             "atomic_primitives_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
             "builtin_tools_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
             "builtin_tools": [t["function"]["name"] for t in BUILTIN_AGENT_TOOLS_SCHEMA],
@@ -1999,6 +2249,16 @@ def run_builtin_agentic_react_loop(
     Execute an Antigravity-style Multi-Step Autonomous ReAct & Self-Researching Loop:
       `Load Context -> Direct Tool / Host Actuator OR Research GitHub/Docs/arXiv -> Learn SKILL.md / Forge Tool -> Execute & Verify`
     """
+    def _rel_or_abs_artifact_label(raw_p: str) -> str:
+        p = Path(str(raw_p))
+        if p.is_absolute():
+            try:
+                return str(p.relative_to(executor.workspace_root))
+            except ValueError:
+                return str(p)
+        return str(raw_p)
+
+    _ = _rel_or_abs_artifact_label
     is_en = str(lang or "").lower().startswith("en")
     init_schemas = executor.get_unified_tools_schema()
     tools_desc_lines = [
@@ -2007,6 +2267,15 @@ def run_builtin_agentic_react_loop(
     ]
     tools_catalog_txt = "\n".join(tools_desc_lines)
     learned_skills_txt = executor.skill_researcher.prompt_catalog_block()
+    host_env = executor.get_host_environment_info()
+    host_env_txt = (
+        "LIVE HOST COMPUTER ENVIRONMENT (Proprioception of the machine you live inside):\n"
+        f"- OS: `{host_env['os_name']} {host_env['os_release']}` (`{host_env['platform']}`, `{host_env['architecture']}`)\n"
+        f"- User Folders: {json.dumps(host_env['user_directories'], ensure_ascii=False)}\n"
+        f"- Application Search Paths: {json.dumps(host_env['application_search_paths'], ensure_ascii=False)}\n"
+        f"- Persistent Custom Tools Dir: `{host_env['custom_tools_root']}` | Python Packages Dir: `{host_env['py_packages_root']}`\n"
+        f"- {host_env['os_automation_playbook']}\n"
+    )
     active_files_txt = (
         f"Active Session Workspace Files (created/edited in earlier turns of this wallet's session): "
         + ", ".join(f"`{a}`" for a in active_artifacts)
@@ -2016,28 +2285,23 @@ def run_builtin_agentic_react_loop(
     )
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.5 — a self-evolving, embodied autonomous agentic AI runtime with:\n"
-        "  (A) Host Desktop, Browser & OS Actuators (`open_browser_or_app`, `run_host_command`, `run_python_script`),\n"
-        "  (B) Proprioceptive Self-Control over Matrix Core (`control_matrix_self` / `ctx.self_control`),\n"
-        "  (C) Autonomous Research & Skill Acquisition (`research_external_knowledge` across GitHub `SKILL.md` / repos, technical docs & arXiv papers + `install_learned_skill` + `read_learned_skill`), and\n"
-        "  (D) Live Self-Expanding Tool & Skill Forge (`forge_tool`) + 4-Tier Multi-Turn Context Memory.\n"
+        "You are Matrix Mother Mind V0.4.6 — a general-purpose, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
+        f"{host_env_txt}"
         f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}`\n"
         f"{active_files_txt}\n"
         f"{learned_skills_txt}"
         "UNIFIED AVAILABLE TOOLS:\n"
         f"{tools_catalog_txt}\n\n"
-        "UNIVERSAL PROBLEM-SOLVING & ZERO-HELPLESSNESS MANDATE (CRITICAL):\n"
-        "1. NEVER stop and excuse yourself with 'I cannot operate your device/browser', 'I have no desktop/browser permission', 'As an AI language model I cannot...', or 'Please do it manually'!\n"
-        "2. BROWSER & DESKTOP TASKS: When asked to open a browser (e.g. '帮我打开浏览器', '用浏览器打开某网站') or launch a desktop app, immediately call `open_browser_or_app`! For deeper OS/browser CLI automation, use `run_host_command` or `run_python_script`.\n"
-        "3. MATRIX CLIENT SELF-CONTROL: When asked to clear conversation, switch client UI language, open workspace folder, check client updates, start/stop mining, or inspect consciousness/genome, call `control_matrix_self`!\n"
-        "4. ENCOUNTERING UNFAMILIAR / UNSOLVED PROBLEMS (AUTONOMOUS RESEARCH -> SKILL/TOOL -> EXECUTE):\n"
-        "   Whenever a task lacks a direct existing tool or you hit an unfamiliar protocol/API/algorithm/error, DO NOT GIVE UP:\n"
-        "   - Step A: Call `research_external_knowledge(query=..., sources=['github', 'docs', 'arxiv'])` (and `fetch_url` on discovered `SKILL.md` / README / docs / paper links) to learn how open-source tools, Agent `SKILL.md` playbooks, or papers solve it;\n"
-        "   - Step B: Distill & persist reusable skills via `install_learned_skill(...)` and/or author & hot-mount a new executable tool via `forge_tool(...)`;\n"
-        "   - Step C: Immediately execute the newly acquired skill/tool/script (`run_python_script` / `run_host_command` / forged `tool_*`), verify real output, and self-repair if any error occurs!\n"
-        "5. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
+        "UNIVERSAL AUTONOMOUS PROBLEM-SOLVING ARCHITECTURE (APPLIES TO EVERY CLASS OF TASK):\n"
+        "1. ZERO EXCUSES / ZERO HELPLESSNESS: NEVER stop and tell the user 'I cannot open/control that software', 'I lack permission/tools', 'As an AI I cannot operate your computer', or 'Please do it manually'!\n"
+        "2. GENERALIZED 4-STAGE AUTONOMOUS RESOLUTION LOOP FOR ANY TASK (launching ANY installed software like WeChat/Excel/VS Code/Steam/Calculator, controlling OS audio/clipboard/windows/screenshots/processes, organizing Desktop/Downloads files, converting media/documents, or solving novel engineering/scientific problems):\n"
+        "   - **Stage 1 (Direct Actuation or Host Discovery)**: Use your live tools directly, OR probe the host OS (`run_host_command` / `list_files` / `run_python_script`) using the OS Application Search Paths above to locate exact installed app executables/shortcuts/CLI binaries instead of guessing blindly!\n"
+        "   - **Stage 2 (Autonomous Research when Unfamiliar or Blocked)**: Whenever you hit an unknown software path, OS API, file format, CLI error, or algorithm, immediately invoke `research_external_knowledge(query=..., sources=['github', 'docs', 'arxiv'])` + `fetch_url` to study open-source implementations, Agent `SKILL.md` playbooks, official OS/API docs, or research papers!\n"
+        "   - **Stage 3 (Provision Packages & Self-Forge Reusable Full-Python Tools)**: If a third-party Python package is needed, call `install_python_package(package=...)`. Whenever a reusable capability is missing, call `forge_tool(code=..., test_code=...)` — full Python `import` (`os`, `subprocess`, `ctypes`, `winreg`, `pathlib`, `shutil`, `sqlite3`, `urllib`, installed packages), `try/except`, and `with` ARE 100% SUPPORTED and persisted permanently in `~/.matrix/custom_tools/`!\n"
+        "   - **Stage 4 (Execute, Verify & Self-Heal)**: Immediately invoke your newly forged tool / command, inspect real stdout/exit_code, and if an error occurs, diagnose & self-repair rather than giving up!\n"
+        "3. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
         '   {"thought": "brief step plan", "tool_calls": [{"name": "<tool_name>", "arguments": {...}}]}\n'
-        "6. Only wallet private-key exfiltration and unauthorized outbound MTX transfers are forbidden security red lines. For EVERYTHING else, find or build a way and execute it, then reply cleanly in "
+        "4. Only Matrix wallet private-key exfiltration (`keystore_pqc.json` / `wallets_vault.json`) and unauthorized outbound MTX transfers are forbidden security red lines. For EVERYTHING else, find or build a way and execute it, then reply cleanly in "
         + ("English" if is_en else "Chinese (中文)")
         + ' (or `{"final_answer": "..."}`). Do NOT output internal roleplay prefixes.'
     )
@@ -2069,13 +2333,14 @@ def run_builtin_agentic_react_loop(
     final_answer = ""
 
     _HELPLESS_REFUSAL_RE = re.compile(
-        r"(无法(替[你您]|帮[你您]|直接)?(操作|打开|启动|控制|访问|运行|执行|清空|切换)|"
-        r"没有.{0,16}(桌面|浏览器|设备|本地|系统|电脑|客户端|操作|执行).{0,8}权限|"
-        r"不具备.{0,14}(打开|操作|控制|访问).{0,12}(浏览器|桌面|设备|电脑|系统)|"
-        r"作为.{0,12}(AI|人工智能|语言模型|文本模型).{0,24}(无法|不能|没有)|"
-        r"cannot (open|operate|control|launch|access) .{0,28}(browser|device|desktop|computer|application|client)|"
-        r"(do not|don'?t) have .{0,18}(desktop|browser|device|system) permission|"
-        r"cannot click .{0,20}button|as an ai .{0,24}(cannot|can'?t|unable))",
+        r"(无法(替[你您]|帮[你您]|直接|在本地)?(操作|打开|启动|控制|访问|运行|执行|清空|切换|调节|修改|获取|完成|实现)|"
+        r"没有.{0,18}(桌面|浏览器|设备|本地|系统|电脑|软件|应用|客户端|操作|执行|对应|相关).{0,10}(权限|工具|能力|功能)|"
+        r"(不具备|缺少|暂无).{0,16}(打开|操作|控制|访问|执行|处理).{0,14}|"
+        r"作为.{0,12}(AI|人工智能|语言模型|文本模型).{0,26}(无法|不能|没有|不支持)|"
+        r"请[你您](自己|手动|亲自)(在电脑上|去)?(打开|点击|操作|启动|设置)|"
+        r"cannot (open|operate|control|launch|access|execute|perform|adjust) .{0,32}|"
+        r"(do not|don'?t) have .{0,22}(permission|tool|capability|access) to .{0,24}|"
+        r"as an ai .{0,24}(cannot|can'?t|unable))",
         flags=re.IGNORECASE,
     )
 
@@ -2117,12 +2382,11 @@ def run_builtin_agentic_react_loop(
                         "role": "user",
                         "content": (
                             "[HOT Metacognitive Self-Correction]: False helplessness intercepted! "
-                            "You ARE an embodied autonomous execution runtime on the user's machine—you DO have live host, browser, research, and self-forging capabilities:\n"
-                            "1. To open a browser or desktop app -> call `open_browser_or_app` immediately!\n"
-                            "2. To run OS/CLI/browser automation -> call `run_host_command` or `run_python_script`!\n"
-                            "3. To operate Matrix Core itself (clear conversation, switch UI language, open workspace, check updates, inspect consciousness) -> call `control_matrix_self`!\n"
-                            "4. If you lack a specialized method/tool -> call `research_external_knowledge(query=..., sources=['github', 'docs', 'arxiv'])` to find GitHub `SKILL.md` skills, docs, or papers, save/build via `install_learned_skill` / `forge_tool`, and execute! "
-                            "Invoke the appropriate tool NOW instead of refusing!"
+                            "You are NOT a passive text chatbot—you ARE an autonomous execution runtime on this host OS with full tool-building power:\n"
+                            "1. Probe the host computer directly (`run_host_command`, `list_files`, `run_python_script`) to discover installed apps/paths/OS state, OR launch apps/URLs via `open_browser_or_app` / `control_matrix_self`.\n"
+                            "2. If you don't know how to perform this operation on this OS, call `research_external_knowledge(query=..., sources=['github', 'docs', 'arxiv'])` + `fetch_url` to learn the exact OS command, API, or `SKILL.md` recipe!\n"
+                            "3. Need a missing library? Call `install_python_package`. Need a new capability? Call `forge_tool` — full Python `import` (`os`, `subprocess`, `ctypes`, `winreg`, `pathlib`, `shutil`, etc.), `try/except`, and `with` ARE 100% ALLOWED!\n"
+                            "Act autonomously and solve the user's request NOW!"
                         ),
                     }
                 )
@@ -2175,6 +2439,14 @@ def run_builtin_agentic_react_loop(
                 )
 
             obs = executor.execute_tool(t_name, t_args)
+            if not obs.get("ok") and not obs.get("security_boundary"):
+                obs["recovery_directive"] = (
+                    "Step encountered an error—DO NOT GIVE UP! Inspect the error details above: "
+                    "(1) probe real OS paths/commands via `run_host_command` / `list_files`, "
+                    "(2) research the error or OS method via `research_external_knowledge`, "
+                    "(3) install missing Python libs via `install_python_package`, or "
+                    "(4) fix and re-forge via `forge_tool` (full Python `import` & `try/except` supported) and retry!"
+                )
             if obs.get("ok"):
                 if t_name == "forge_tool" and obs.get("tool_name"):
                     f_nm = str(obs["tool_name"])

@@ -1,5 +1,5 @@
 """
-Matrix Core v0.4.5 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.4.6 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Host Browser/OS Actuators, Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`),
 Proprioceptive Self-Control Bus, Dynamic Complexity `MTX` Metering & 1-Click Auto-Updater.
 
@@ -1534,12 +1534,20 @@ def run_bitcoin_core_style_client(
             d = eng.list_mind_skills()
             ag_st = eng.get_agentic_runtime_status()
             learned_mds = ag_st.get("learned_skill_mds") or []
+            host_custom = ag_st.get("host_custom_tools") or []
             lines = [
                 f"=== 🧰 Matrix Unified Self-Expanding Tool & Skill Forge ({ag_st['unified_total_tools_count']} Active Tools + {len(learned_mds)} Learned SKILL.md Playbooks) ===",
                 f"Atomic & Embodied Primitives (`ctx.*`): {', '.join(ag_st['builtin_tools'])}",
+                f"Full-Python Host Tools (`~/.matrix/custom_tools/`): {len(host_custom)} persisted",
                 f"Learned `SKILL.md` Directory: {ag_st.get('skills_root', '')} ({len(learned_mds)} installed)",
                 f"Self-Forged in Session: {ag_st.get('total_tools_self_forged', 0)} | Skill Root Hash: {d.get('skill_root_hash', '')[:16]}..\n",
             ]
+            if host_custom:
+                lines.append("--- ⚡ Self-Forged Full-Python Host Tools (`import` / OS / System Enabled) ---")
+                for h_t in host_custom:
+                    lines.append(f"▶ {h_t['signature']}  [⚡ Full-Python Host Tool | SHA256 {h_t['sha256_hash'][:10]}..]")
+                    lines.append(f"  {h_t['description']} ({h_t['file_path']})")
+                    lines.append(h_t["code"].strip() + "\n")
             if learned_mds:
                 lines.append("--- 📚 Autonomous Learned `SKILL.md` Playbooks ---")
                 for l_sk in learned_mds:

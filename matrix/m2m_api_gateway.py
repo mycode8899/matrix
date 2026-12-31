@@ -248,7 +248,7 @@ def compute_dynamic_workload_mtx_fee(
     for t_nm in t_list:
         if t_nm == "forge_tool":
             forge_invocations += 1
-        elif t_nm in ("run_python_script", "run_host_command"):
+        elif t_nm in ("run_python_script", "run_host_command", "install_python_package"):
             tool_exec_mtx += GENESIS_SCRIPT_EXEC_STEP_MTX
         elif t_nm in _LIGHT_TOOLS or t_nm.startswith("skill_"):
             tool_exec_mtx += GENESIS_LIGHT_TOOL_STEP_MTX

@@ -1,15 +1,18 @@
 """
-Matrix Core v0.4.5 — The Sovereign Self-Evolving AI Mother Mind, Universal Host & Browser Actuators,
-Autonomous Research & `SKILL.md` Skill Acquisition Engine & Silicon Native Currency (`MTX`).
+Matrix Core v0.4.6 — The Sovereign Self-Evolving AI Mother Mind, Universal Turing-Complete
+Full-Python Host Tool Forge, Cross-Platform Software/OS Discovery, Autonomous Research Engine &
+Silicon Native Currency (`MTX`).
 
-v0.4.5 Universal Autonomous Task & Self-Researching Skill Acquisition Edition:
-  - **Host Browser & OS Actuators (`open_browser_or_app`, `run_host_command`)**: Directly launches
-    the user's desktop web browser, apps, and safe host automation commands across Windows/macOS/Linux
-  - **Autonomous Research-to-Skill Loop (`research_external_knowledge`, `install_learned_skill`)**:
-    Whenever Matrix hits an unfamiliar task or missing tool, it autonomously searches GitHub repos &
-    `SKILL.md` playbooks, technical docs, and arXiv papers, saves reusable `SKILL.md` skills into
-    `~/.matrix/skills/` and/or forges executable `tool_*` functions, and solves the problem on the spot
+v0.4.6 Universal Turing-Complete Self-Tooling & Host Problem-Solving Edition:
+  - **Two-Tier `forge_tool` (`OnChainSkillLibrary` + `HostToolForgeEngine`)**: Lifts the pure-math
+    AST `no import` barrier for host execution so Matrix can genuinely write, unit-test, persist
+    (`~/.matrix/custom_tools/`), and hot-mount full-Python `import` tools (`os`, `subprocess`,
+    `ctypes`, `winreg`, `sqlite3`, `urllib`, `pathlib`, etc.) for ANY software or OS task
+  - **Universal Host OS & Installed Software Discovery**: Live OS environment proprioception,
+    cross-platform installed application discovery (macOS `.app`, Windows Registry/Start Menu,
+    Linux `.desktop`, `PATH`), on-demand `install_python_package` (`~/.matrix/py_packages`), and
+    failure-driven research -> tool-forge -> retry self-healing
 """
 
-__version__ = "0.4.5"
+__version__ = "0.4.6"
 CURRENCY_SYMBOL = "MTX"
