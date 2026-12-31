@@ -13,6 +13,7 @@ Zero Fake Canned Templates:
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 import json
 import re
 import time
@@ -271,6 +272,12 @@ def generate_node_proposal(
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t0 = time.perf_counter()
+    now_loc = datetime.now().astimezone()
+    now_utc = datetime.now(timezone.utc)
+    clock_line = (
+        f"[Live System Clock]: Local {now_loc.strftime('%Y-%m-%d %H:%M:%S %Z (%A)')} | "
+        f"UTC {now_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}\n"
+    )
     relevant_mems = _filter_relevant_memories_for_prompt(query, memories_context)
     mem_lines = [
         f"- [Block #{m.get('height')} | {m.get('role')} | {m.get('agent_model_id')}]: {str(m.get('content', ''))[:240]}"
@@ -303,6 +310,7 @@ def generate_node_proposal(
             f"[Relevant On-Chain Context]\n{mem_block}\n\n" if mem_block else ""
         )
         user_prompt = (
+            f"{clock_line}"
             f"[User Question / Task]\n{query}\n\n"
             f"{sub_section}"
             f"{relay_section}"
@@ -339,6 +347,7 @@ def generate_node_proposal(
         )
         mem_section = f"【相关链上参考背景】\n{mem_block}\n\n" if mem_block else ""
         user_prompt = (
+            f"{clock_line}"
             f"【用户提问 / 任务】\n{query}\n\n"
             f"{sub_section}"
             f"{relay_section}"

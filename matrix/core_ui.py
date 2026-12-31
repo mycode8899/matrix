@@ -1,7 +1,7 @@
 """
-Matrix Core v0.3.9 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+Matrix Core v0.4.0 — Bilingual (`English` / `中文`) Sovereign Mother Mind & Multi-Step Agentic Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
-1-Click Private Key Copy, White API Inputs, Unihemispheric Parallel Kuramoto AI DMN & Auto-Updater.
+Live Clock / Web Search / Workspace File & Script Executor, OpenAI `tools` API & Auto-Updater.
 """
 
 from __future__ import annotations
@@ -476,6 +476,12 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path in ("/api/agentic/status", "/api/v1/m2m/agentic/status"):
+                    self._send_json(
+                        HTTPStatus.OK, eng.get_agentic_runtime_status()
+                    )
+                    return
+
                 if route_path == "/api/wallet/backup":
                     try:
                         self._send_json(HTTPStatus.OK, eng.export_wallet_backup())
@@ -814,11 +820,38 @@ class MatrixCoreServer:
                         return
 
                     if self.path == "/api/brain/query":
+                        raw_ag = data.get("agentic_mode")
                         self._send_json(
                             HTTPStatus.OK,
                             eng.query_matrix_mind(
                                 str(data.get("query", "")),
                                 lang=str(data.get("lang", "")),
+                                agentic_mode=(
+                                    bool(raw_ag) if raw_ag is not None else None
+                                ),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/agentic/workspace":
+                        new_dir = str(data.get("workspace_dir", "")).strip()
+                        if new_dir:
+                            self._send_json(
+                                HTTPStatus.OK,
+                                eng.set_agentic_workspace_dir(new_dir),
+                            )
+                        else:
+                            self._send_json(
+                                HTTPStatus.OK, eng.get_agentic_runtime_status()
+                            )
+                        return
+
+                    if self.path in ("/api/agentic/tool", "/api/v1/m2m/agentic/tool"):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.agentic_executor.execute_tool(
+                                str(data.get("name", "")),
+                                data.get("arguments") or {},
                             ),
                         )
                         return
@@ -2655,17 +2688,25 @@ async function toggleGenomeCode() {
 
 async function askMatrixBrain() {
   const q = document.getElementById('brainQueryInput').value.trim();
-  if (!q) { showToast(currentLang === 'zh' ? '请输入问题' : 'Please enter a question'); return; }
+  if (!q) { showToast(currentLang === 'zh' ? '请输入问题或任务指令' : 'Please enter a question or task'); return; }
   const box = document.getElementById('brainAnswerBox');
   box.style.display = 'block';
   box.style.color = '#7d8da6';
   let dots = 1;
-  const baseThinking = currentLang === 'zh' ? '正在推理' : 'Reasoning';
+  let liveStepMsg = '';
+  const baseThinking = currentLang === 'zh' ? '正在推理与执行任务' : 'Reasoning & executing task';
   box.textContent = baseThinking + '.';
-  const timer = setInterval(() => {
+  const timer = setInterval(async () => {
     dots = (dots % 3) + 1;
-    box.textContent = baseThinking + '.'.repeat(dots);
-  }, 450);
+    try {
+      const pr = await fetch('/api/agentic/status');
+      if (pr.ok) {
+        const pd = await pr.json();
+        if (pd.busy && pd.live_progress_text) liveStepMsg = pd.live_progress_text;
+      }
+    } catch (_) {}
+    box.textContent = (liveStepMsg || baseThinking) + '.'.repeat(dots);
+  }, 420);
   try {
     const r = await fetch('/api/brain/query', {
       method: 'POST',

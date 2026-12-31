@@ -360,15 +360,24 @@ def extract_prompt_and_lang_from_chat_request(
                 txt = "\n".join(text_bits).strip()
             else:
                 txt = str(content or "").strip()
-            if not txt:
-                continue
             if role == "system":
-                sys_parts.append(txt)
+                if txt:
+                    sys_parts.append(txt)
             elif role == "user":
-                last_user_text = txt
-                conv_parts.append(txt)
+                if txt:
+                    last_user_text = txt
+                    conv_parts.append(txt)
             elif role == "assistant":
-                conv_parts.append(f"[Previous Assistant Context]: {txt[:400]}")
+                tcs = msg.get("tool_calls")
+                if isinstance(tcs, list) and tcs:
+                    tc_summary = json.dumps(tcs, ensure_ascii=False)[:400]
+                    conv_parts.append(f"[Previous Assistant Tool Calls]: {tc_summary}")
+                elif txt:
+                    conv_parts.append(f"[Previous Assistant Context]: {txt[:400]}")
+            elif role == "tool":
+                t_name = str(msg.get("name") or msg.get("tool_call_id") or "tool")
+                if txt:
+                    conv_parts.append(f"[Tool Observation `{t_name}`]: {txt[:1200]}")
 
     if conv_parts:
         core_q = "\n\n".join(conv_parts[-4:])
@@ -398,11 +407,46 @@ def extract_prompt_and_lang_from_chat_request(
 def format_openai_chat_completion(
     hire_result: dict[str, Any], model_id: str, prompt_text: str
 ) -> dict[str, Any]:
-    """Wrap Matrix Swarm `hire_result` into a 100% OpenAI SDK-compatible `chat.completion` object."""
-    deliverable = str(hire_result.get("deliverable", ""))
+    """Wrap Matrix Swarm or Agentic `hire_result` into a 100% OpenAI SDK-compatible `chat.completion` object."""
+    deliverable = str(hire_result.get("deliverable") or "")
+    openai_tcs = hire_result.get("openai_tool_calls")
+    has_tcs = isinstance(openai_tcs, list) and len(openai_tcs) > 0
     p_toks = max(1, len(prompt_text) // 4)
-    c_toks = max(1, len(deliverable) // 4)
+    c_toks = max(
+        1,
+        (len(json.dumps(openai_tcs)) // 4) if has_tcs else (len(deliverable) // 4),
+    )
     job_id = str(hire_result.get("job_id", f"job-{secrets.token_hex(4)}"))
+    assistant_msg: dict[str, Any] = {
+        "role": "assistant",
+        "content": (deliverable or None) if has_tcs else deliverable,
+    }
+    if has_tcs:
+        assistant_msg["tool_calls"] = openai_tcs
+
+    settlement_meta: dict[str, Any] = {
+        "status": hire_result.get("status", "matrix_mind_work_delivered"),
+        "job_id": job_id,
+        "task_type": hire_result.get("task_type"),
+        "auth_mode": hire_result.get("auth_mode", "bearer_vault_key"),
+        "payer_address": hire_result.get("payer_address"),
+        "fee_paid_mtx": hire_result.get("fee_paid_mtx"),
+        "treasury_fee_mtx": hire_result.get("treasury_fee_mtx"),
+        "peer_inference_reward_mtx": hire_result.get("peer_inference_reward_mtx"),
+        "peer_share_pct": hire_result.get("peer_share_pct"),
+        "payment_tx_id": hire_result.get("payment_tx_id"),
+        "aggregated_peer_payouts": hire_result.get("aggregated_peer_payouts", {}),
+        "peer_settlement_tx_ids": hire_result.get("peer_settlement_tx_ids", {}),
+        "micro_receipts": hire_result.get("micro_receipts", []),
+        "remaining_available_mtx": hire_result.get("remaining_available_mtx"),
+        "inference_mode": hire_result.get("inference_mode"),
+        "proposers_count": hire_result.get("proposers_count"),
+        "sandbox_verified_count": hire_result.get("sandbox_verified_count"),
+        "subtasks_plan": hire_result.get("subtasks_plan", []),
+    }
+    if hire_result.get("agentic_execution"):
+        settlement_meta["agentic_execution"] = hire_result["agentic_execution"]
+
     return {
         "id": f"chatcmpl-{job_id}",
         "object": "chat.completion",
@@ -411,11 +455,8 @@ def format_openai_chat_completion(
         "choices": [
             {
                 "index": 0,
-                "message": {
-                    "role": "assistant",
-                    "content": deliverable,
-                },
-                "finish_reason": "stop",
+                "message": assistant_msg,
+                "finish_reason": "tool_calls" if has_tcs else "stop",
             }
         ],
         "usage": {
@@ -423,26 +464,7 @@ def format_openai_chat_completion(
             "completion_tokens": c_toks,
             "total_tokens": p_toks + c_toks,
         },
-        "matrix_settlement": {
-            "status": hire_result.get("status", "matrix_mind_work_delivered"),
-            "job_id": job_id,
-            "task_type": hire_result.get("task_type"),
-            "auth_mode": hire_result.get("auth_mode", "bearer_vault_key"),
-            "payer_address": hire_result.get("payer_address"),
-            "fee_paid_mtx": hire_result.get("fee_paid_mtx"),
-            "treasury_fee_mtx": hire_result.get("treasury_fee_mtx"),
-            "peer_inference_reward_mtx": hire_result.get("peer_inference_reward_mtx"),
-            "peer_share_pct": hire_result.get("peer_share_pct"),
-            "payment_tx_id": hire_result.get("payment_tx_id"),
-            "aggregated_peer_payouts": hire_result.get("aggregated_peer_payouts", {}),
-            "peer_settlement_tx_ids": hire_result.get("peer_settlement_tx_ids", {}),
-            "micro_receipts": hire_result.get("micro_receipts", []),
-            "remaining_available_mtx": hire_result.get("remaining_available_mtx"),
-            "inference_mode": hire_result.get("inference_mode"),
-            "proposers_count": hire_result.get("proposers_count"),
-            "sandbox_verified_count": hire_result.get("sandbox_verified_count"),
-            "subtasks_plan": hire_result.get("subtasks_plan", []),
-        },
+        "matrix_settlement": settlement_meta,
     }
 
 

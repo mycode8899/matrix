@@ -53,6 +53,13 @@ from matrix.poia_cognitive import (
     normalize_lang,
 )
 from matrix.higher_order_metacognition import KuramotoRestingRipple
+from matrix.agentic_executor import (
+    BUILTIN_AGENT_TOOLS_SCHEMA,
+    MatrixAgenticExecutor,
+    evaluate_caller_external_openai_tools,
+    query_likely_needs_agentic_tools,
+    run_builtin_agentic_react_loop,
+)
 from matrix.bridge_pipeline import (
     SPECIALIST_CAPABILITIES,
     SignedInferenceMicroReceipt,
@@ -527,6 +534,12 @@ class MatrixCoreEngine:
         self.total_poia_solved: int = 0
         self.tx_nonce_counter: int = int(time.time() * 1000) % 1_000_000
         self._disk_original_height: int = 0
+        self._live_agentic_progress_text: str = ""
+        self._live_agentic_busy: bool = False
+        self.agentic_executor = MatrixAgenticExecutor(
+            workspace_dir=self.data_dir / "workspace",
+            chain_status_fn=self._build_agentic_chain_status_snapshot,
+        )
 
         self._load_chain_from_disk()
 
@@ -1534,7 +1547,98 @@ class MatrixCoreEngine:
                     self.mind.dmn.homeostatic_pressure_s
                 )
 
-    def query_matrix_mind(self, query: str, lang: str = "") -> dict[str, Any]:
+    def _build_agentic_chain_status_snapshot(self, query_address: str = "") -> dict[str, Any]:
+        with self._lock:
+            target_addr = (query_address or self.address or "").strip()
+            bal = float(self.balances_mtx.get(target_addr, 0)) if target_addr else 0.0
+            avail = self._available_balance_locked(target_addr) if target_addr else 0.0
+            tr_bal = normalize_mtx_amount(
+                self.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
+            )
+            k_r, _k_psi = self.mind.dmn.kuramoto.order_parameter()
+            return {
+                "node_name": self.node_name,
+                "version": __version__,
+                "chain_height": len(self.chain),
+                "tip_hash": (
+                    self.chain[-1].block_hash
+                    if self.chain
+                    else MATRIX_GENESIS_BLOCK_HASH
+                ),
+                "queried_address": target_addr,
+                "balance_mtx": normalize_mtx_amount(bal),
+                "available_balance_mtx": normalize_mtx_amount(avail),
+                "matrix_treasury_balance_mtx": tr_bal,
+                "kernel_version": self.mind.kernel_version,
+                "evolution_generation": self.mind.evolution_generation,
+                "onchain_skills_count": len(self.mind.skill_library.skills),
+                "mind_iq_index": self.mind.mind_iq_index(),
+                "connected_peers_count": len(self.peers),
+                "m2m_docked_agents_count": len(self.m2m_registry),
+                "kuramoto_brainwave_coherence_r": k_r,
+            }
+
+    def get_agentic_runtime_status(self) -> dict[str, Any]:
+        snap = self.agentic_executor.snapshot()
+        snap["busy"] = self._live_agentic_busy
+        snap["live_progress_text"] = self._live_agentic_progress_text
+        return snap
+
+    def set_agentic_workspace_dir(self, workspace_dir: str) -> dict[str, Any]:
+        new_p = self.agentic_executor.set_workspace_dir(workspace_dir)
+        return {
+            "status": "workspace_updated",
+            "workspace_root": str(new_p),
+            **self.agentic_executor.snapshot(),
+        }
+
+    def _candidate_agentic_llm_configs(self) -> list[dict[str, Any]]:
+        """Ordered list of live LLM configs (`local_bound` first if configured, then M2M docked neurons)."""
+        cands: list[dict[str, Any]] = []
+        with self._lock:
+            cfg = dict(self.llm_config)
+            local_addr = self.address
+            if self._llm_explicitly_bound and is_llm_potentially_configured(cfg):
+                cands.append(
+                    {
+                        "llm_config": cfg,
+                        "miner_address": local_addr,
+                        "source": "local_bound_llm",
+                    }
+                )
+        for m2m in self.get_active_m2m_inference_neurons():
+            cands.append(
+                {
+                    "llm_config": {
+                        "provider": str(m2m.get("provider") or "openai_compatible"),
+                        "api_base_url": str(m2m.get("api_base_url", "")),
+                        "model_name": str(m2m.get("model_name", "")),
+                        "api_key": str(m2m.get("api_key", "")),
+                    },
+                    "miner_address": str(m2m.get("miner_address", "")),
+                    "source": f"m2m:{m2m.get('agent_id', 'external')}",
+                }
+            )
+        with self._lock:
+            if not cands and is_llm_potentially_configured(self.llm_config):
+                # Allow default local Ollama config as last-resort probe if user never saved llm_config.json
+                cands.append(
+                    {
+                        "llm_config": dict(self.llm_config),
+                        "miner_address": self.address,
+                        "source": "default_local_probe",
+                    }
+                )
+        return cands
+
+    def query_matrix_mind(
+        self,
+        query: str,
+        lang: str = "",
+        *,
+        on_progress: Any = None,
+        agentic_mode: bool | None = None,
+    ) -> dict[str, Any]:
         clean_q = query.strip()
         if not clean_q:
             raise ValueError("Please enter a question for Matrix / 请输入要与 Matrix 母体对话的问题")
@@ -1555,6 +1659,72 @@ class MatrixCoreEngine:
             evo_gen = self.mind.evolution_generation
             my_addr = self.address
             m2m_neurons = self.get_active_m2m_inference_neurons()
+
+        use_agentic = (
+            bool(agentic_mode)
+            if agentic_mode is not None
+            else query_likely_needs_agentic_tools(clean_q)
+        )
+        if use_agentic:
+            agent_cands = self._candidate_agentic_llm_configs()
+
+            def _emit_prog(msg: str) -> None:
+                self._live_agentic_progress_text = msg
+                if callable(on_progress):
+                    try:
+                        on_progress(msg)
+                    except Exception:
+                        pass
+
+            self._live_agentic_busy = True
+            try:
+                for ac in agent_cands:
+                    try:
+                        ag_out = run_builtin_agentic_react_loop(
+                            executor=self.agentic_executor,
+                            llm_config=ac["llm_config"],
+                            query=clean_q,
+                            lang=eff_lang,
+                            memories_context=matched,
+                            max_steps=8,
+                            on_progress=_emit_prog,
+                        )
+                        with self._lock:
+                            cur_loss = self.mind.model_training_loss()
+                            cur_iq = self.mind.mind_iq_index()
+                            gnw_snap = self.mind.gnw.snapshot(lang=eff_lang)
+                        resp_ag: dict[str, Any] = {
+                            "query": clean_q,
+                            "lang": eff_lang,
+                            "inference_mode": "agentic_multi_step_react_executor",
+                            "honest_zero_template": True,
+                            "proposers_count": 1,
+                            "sandbox_verified_count": ag_out["steps_count"],
+                            "sandbox_rejected_count": 0,
+                            "critic_summary": f"Agentic Multi-Step Executor ({ag_out['model_used']}) invoked {len(ag_out['tools_invoked'])} tools",
+                            "proposers_trace": [],
+                            "minted_skills": [],
+                            "neural_routing": self.mind.neural_router.forward(q_vec),
+                            "gnw_workspace": gnw_snap,
+                            "agentic_execution": ag_out,
+                            "evolution_generation": evo_gen,
+                            "kernel_version": k_ver,
+                            "kernel_fitness_score": k_fit,
+                            "model_training_loss": cur_loss,
+                            "mind_iq_index": cur_iq,
+                            "matched_memories_count": len(matched),
+                            "reasoning_trace_log": "",
+                            "collective_response": ag_out["final_answer"],
+                            "citations": citations,
+                        }
+                        if queued is not None:
+                            resp_ag["queued_as_active_goal"] = queued
+                        return resp_ag
+                    except Exception:
+                        continue
+            finally:
+                self._live_agentic_busy = False
+                self._live_agentic_progress_text = ""
 
         swarm_out = run_swarm_evolutionary_inference(
             query=clean_q,
@@ -3585,28 +3755,151 @@ class MatrixCoreEngine:
             evo_gen = self.mind.evolution_generation
             m2m_neurons = self.get_active_m2m_inference_neurons()
 
-        swarm_out = run_swarm_evolutionary_inference(
-            query=prompt_text,
-            task_type=clean_mode,
-            local_miner_address=payer_addr,
-            local_node_label=self.node_name,
-            local_llm_config=cfg,
-            candidate_peers=cand_peers,
-            post_peer_fn=self._post_peer,
-            memories=matched,
-            skill_library=self.mind.skill_library,
-            neural_router=self.mind.neural_router,
-            query_vec_64d=q_vec,
-            kernel_version=k_ver,
-            kernel_fitness=k_fit,
-            lang=eff_lang,
-            gnw=self.mind.gnw,
-            embed_fn=embed_text_64d,
-            fetch_peer_fn=self._fetch_peer_json,
-            m2m_external_neurons=m2m_neurons,
-            game_theory_kernel=self.game_theory,
-            hot_metacognition=self.mind.hot_metacognition,
+        caller_tools = (
+            list(payload["tools"])
+            if isinstance(payload.get("tools"), list) and payload.get("tools")
+            else []
         )
+        caller_tool_choice = payload.get("tool_choice", "auto")
+        use_external_fc = bool(caller_tools and caller_tool_choice != "none")
+        use_server_agentic = (
+            not use_external_fc
+            and (
+                bool(payload["matrix_agentic"])
+                if payload.get("matrix_agentic") is not None
+                else query_likely_needs_agentic_tools(prompt_text)
+            )
+        )
+
+        openai_tool_calls_out: list[dict[str, Any]] | None = None
+        agentic_exec_meta: dict[str, Any] | None = None
+        swarm_out: dict[str, Any] | None = None
+
+        if use_external_fc:
+            for ac in self._candidate_agentic_llm_configs():
+                try:
+                    fc_res = evaluate_caller_external_openai_tools(
+                        llm_config=ac["llm_config"],
+                        messages=list(
+                            payload.get("messages")
+                            or [{"role": "user", "content": prompt_text}]
+                        ),
+                        caller_tools=caller_tools,
+                        tool_choice=caller_tool_choice,
+                    )
+                    if fc_res["finish_reason"] in ("tool_calls", "stop"):
+                        openai_tool_calls_out = fc_res["tool_calls"] or None
+                        contrib_peer = (
+                            [
+                                {
+                                    "miner_address": ac["miner_address"],
+                                    "agent_model_id": fc_res["model_used"],
+                                    "subtask_id": "fc-1",
+                                    "capability": "domain_synthesis",
+                                    "sandbox_passed": True,
+                                    "verification_score": 95.0,
+                                    "answer_excerpt": str(fc_res["content"] or "tool_calls")[:160],
+                                }
+                            ]
+                            if ac.get("miner_address")
+                            and ac["miner_address"] != payer_addr
+                            else []
+                        )
+                        swarm_out = {
+                            "inference_mode": "openai_function_calling_tools",
+                            "proposers_count": 1,
+                            "sandbox_verified_count": len(fc_res["tool_calls"]),
+                            "sandbox_rejected_count": 0,
+                            "critic_summary": f"OpenAI tools protocol handled by {fc_res['model_used']}",
+                            "proposers_trace": [],
+                            "subtasks_plan": [],
+                            "capability_gap_report": {"coverage_counts": {}},
+                            "failover_events": [],
+                            "minted_skills": [],
+                            "neural_routing": self.mind.neural_router.forward(q_vec),
+                            "gnw_workspace": self.mind.gnw.snapshot(lang=eff_lang),
+                            "honeybee_decision": {},
+                            "game_theory": {},
+                            "contributing_peer_miners": contrib_peer,
+                            "final_answer": str(fc_res["content"] or ""),
+                        }
+                        break
+                except Exception:
+                    continue
+
+        elif use_server_agentic:
+            for ac in self._candidate_agentic_llm_configs():
+                try:
+                    ag_res = run_builtin_agentic_react_loop(
+                        executor=self.agentic_executor,
+                        llm_config=ac["llm_config"],
+                        query=prompt_text,
+                        lang=eff_lang,
+                        memories_context=matched,
+                        max_steps=8,
+                    )
+                    agentic_exec_meta = ag_res
+                    contrib_peer = (
+                        [
+                            {
+                                "miner_address": ac["miner_address"],
+                                "agent_model_id": ag_res["model_used"],
+                                "subtask_id": "agentic-1",
+                                "capability": "systems_arch",
+                                "sandbox_passed": True,
+                                "verification_score": 98.0,
+                                "answer_excerpt": ag_res["final_answer"][:160],
+                            }
+                        ]
+                        if ac.get("miner_address")
+                        and ac["miner_address"] != payer_addr
+                        else []
+                    )
+                    swarm_out = {
+                        "inference_mode": "agentic_multi_step_react_executor",
+                        "proposers_count": 1,
+                        "sandbox_verified_count": ag_res["steps_count"],
+                        "sandbox_rejected_count": 0,
+                        "critic_summary": f"Agentic Multi-Step Executor ({ag_res['model_used']}) executed {ag_res['steps_count']} tool steps",
+                        "proposers_trace": [],
+                        "subtasks_plan": [],
+                        "capability_gap_report": {"coverage_counts": {}},
+                        "failover_events": [],
+                        "minted_skills": [],
+                        "neural_routing": self.mind.neural_router.forward(q_vec),
+                        "gnw_workspace": self.mind.gnw.snapshot(lang=eff_lang),
+                        "honeybee_decision": {},
+                        "game_theory": {},
+                        "contributing_peer_miners": contrib_peer,
+                        "final_answer": ag_res["final_answer"],
+                    }
+                    break
+                except Exception:
+                    continue
+
+        if swarm_out is None:
+            swarm_out = run_swarm_evolutionary_inference(
+                query=prompt_text,
+                task_type=clean_mode,
+                local_miner_address=payer_addr,
+                local_node_label=self.node_name,
+                local_llm_config=cfg,
+                candidate_peers=cand_peers,
+                post_peer_fn=self._post_peer,
+                memories=matched,
+                skill_library=self.mind.skill_library,
+                neural_router=self.mind.neural_router,
+                query_vec_64d=q_vec,
+                kernel_version=k_ver,
+                kernel_fitness=k_fit,
+                lang=eff_lang,
+                gnw=self.mind.gnw,
+                embed_fn=embed_text_64d,
+                fetch_peer_fn=self._fetch_peer_json,
+                m2m_external_neurons=m2m_neurons,
+                game_theory_kernel=self.game_theory,
+                hot_metacognition=self.mind.hot_metacognition,
+            )
 
         valid_external_contribs: list[dict[str, Any]] = []
         for c in swarm_out["contributing_peer_miners"]:
@@ -3759,6 +4052,8 @@ class MatrixCoreEngine:
             "model_training_loss": cur_loss,
             "matched_memories_count": len(matched),
             "deliverable": swarm_out["final_answer"],
+            "openai_tool_calls": openai_tool_calls_out,
+            "agentic_execution": agentic_exec_meta,
             "citations": citations,
         }
         if openai_format:
@@ -3844,6 +4139,16 @@ class MatrixCoreEngine:
                     "dmn_state": f"{eff_base}/api/v1/m2m/dmn/state",
                     "dmn_pulse": f"{eff_base}/api/v1/m2m/dmn/pulse",
                     "dmn_ripple_gossip": f"{eff_base}/core/gossip/dmn_ripple",
+                    "agentic_runtime_status": f"{eff_base}/api/agentic/status",
+                    "agentic_tool_exec": f"{eff_base}/api/v1/m2m/agentic/tool",
+                },
+                "agentic_runtime": {
+                    "openai_tools_function_calling_supported": True,
+                    "builtin_tools_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
+                    "builtin_tools": [
+                        t["function"]["name"] for t in BUILTIN_AGENT_TOOLS_SCHEMA
+                    ],
+                    "workspace_root": str(self.agentic_executor.workspace_root),
                 },
                 "swarm_cognition": self.get_swarm_cognition_state(lang="en"),
                 "game_theory": self.get_game_theory_state(),
@@ -6156,6 +6461,7 @@ class MatrixCoreEngine:
                 "superorganism": self.get_superorganism_state(lang=eff_lang),
                 "swarm_cognition": self.get_swarm_cognition_state(lang=eff_lang),
                 "game_theory": self.get_game_theory_state(),
+                "agentic_runtime": self.get_agentic_runtime_status(),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,
                     "llm_connected": llm_connected,

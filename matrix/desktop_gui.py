@@ -1,7 +1,7 @@
 """
-Matrix Core v0.3.9 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
-1-Click Private Key Copy, White API Inputs, Unihemispheric Parallel Kuramoto AI DMN & 1-Click Auto-Updater.
+Matrix Core v0.4.0 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Antigravity-Style Multi-Step Agentic Executor (Live Clock, Web Search, URL Fetch & Workspace Runner),
+Electrum-Style Launch Wallet Wizard, OpenAI `tools` API & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -21,8 +21,10 @@ Key Architecture Guarantees:
 from __future__ import annotations
 
 import json
+import os
 import queue
 import secrets
+import subprocess
 import sys
 import threading
 from typing import Any, Callable
@@ -66,12 +68,13 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_scarce": "🎯 Urgent Scarcest Need:",
         "k_treasury": "🏛️ Treasury & Vitality:",
         "recent_tx_title": "Recent Wallet Transactions",
-        "qa_box_title": "💬 Ask Matrix Mother Mind (Live P2P Swarm Reasoning & On-Chain Sandbox)",
-        "thinking_gray_msg": "Reasoning",
-        "btn_ask": "🧠 Run Swarm Reasoning",
+        "qa_box_title": "💬 Matrix Agentic Mother Mind (Multi-Step Tasks · Time · Web Search · Workspace Files & Code)",
+        "thinking_gray_msg": "Reasoning & executing",
+        "btn_ask": "🚀 Execute / Ask Matrix",
         "btn_gnw": "🔥 Inspect GNW Workspace",
         "btn_skills": "🧰 Inspect On-Chain Skills",
         "btn_genome": "🧬 Inspect Kernel & Weights",
+        "btn_workspace": "📂 Open Agent Workspace",
         "llm_box_title": "[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix & Earn 50–65 MTX/Block",
         "f_provider": "LLM Protocol:",
         "f_base_url": "API Base URL:",
@@ -173,12 +176,13 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_scarce": "🎯 母体当前最急需:",
         "k_treasury": "🏛️ 母体金库 & 存活率:",
         "recent_tx_title": "最近钱包收支记录 (Recent Transactions)",
-        "qa_box_title": "💬 与 Matrix 母体协同推理对话（原生沙箱实测验真 · 无需打开浏览器）",
-        "thinking_gray_msg": "正在推理",
-        "btn_ask": "🧠 启动多节点进化推理",
+        "qa_box_title": "💬 Matrix 母体多步自主干活与对话（实时时间 · 联网搜索 · 工作区写代码/运行脚本）",
+        "thinking_gray_msg": "正在推理与执行",
+        "btn_ask": "🚀 执行任务 / 提问母体",
         "btn_gnw": "🔥 查看 GNW 工作空间",
         "btn_skills": "🧰 查看链上工具箱源码",
         "btn_genome": "🧬 查看自修改内核与权重",
+        "btn_workspace": "📂 打开母体工作区目录",
         "llm_box_title": "【方法 1】🤖 接入本地 Ollama 或云端大模型 API 挖矿（每块赚取 50–65 MTX）",
         "f_provider": "大模型接口协议:",
         "f_base_url": "API 地址 (Base URL):",
@@ -1219,13 +1223,19 @@ def run_bitcoin_core_style_client(
             highlightthickness=1,
             highlightbackground=BORDER,
         )
-        qa_entry.insert(0, "call skill_mtx_halving_projection(1, 20, 25)")
+        qa_entry.insert(
+            0,
+            "现在几点了？并在工作区创建 hello_matrix.py 脚本运行验证"
+            if lang_state["lang"] == "zh"
+            else "What time is it right now? Also write & run hello_matrix.py in workspace",
+        )
         qa_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
 
         btn_ask_var = tk.StringVar(value=T("btn_ask"))
         btn_gnw_var = tk.StringVar(value=T("btn_gnw"))
         btn_skills_var = tk.StringVar(value=T("btn_skills"))
         btn_genome_var = tk.StringVar(value=T("btn_genome"))
+        btn_workspace_var = tk.StringVar(value=T("btn_workspace"))
 
         qa_out_frame = tk.Frame(c_qa, bg=BG_INPUT)
         qa_out_frame.pack(fill="both", expand=True)
@@ -1247,10 +1257,16 @@ def run_bitcoin_core_style_client(
         qa_scroll.config(command=qa_text.yview)
         qa_text.tag_configure("thinking_gray", foreground="#7d8da6")
         qa_text.tag_configure("final_answer", foreground=TEXT)
-        thinking_anim_state: dict[str, Any] = {"active": False, "dots": 1, "job": None}
+        thinking_anim_state: dict[str, Any] = {
+            "active": False,
+            "dots": 1,
+            "job": None,
+            "live_step": "",
+        }
 
         def _stop_thinking_anim() -> None:
             thinking_anim_state["active"] = False
+            thinking_anim_state["live_step"] = ""
             if thinking_anim_state.get("job") is not None:
                 try:
                     root.after_cancel(thinking_anim_state["job"])
@@ -1271,7 +1287,8 @@ def run_bitcoin_core_style_client(
             if not thinking_anim_state["active"]:
                 return
             dots = "." * int(thinking_anim_state["dots"])
-            write_console(f"{T('thinking_gray_msg')}{dots}", is_thinking=True)
+            base_msg = thinking_anim_state.get("live_step") or T("thinking_gray_msg")
+            write_console(f"{base_msg}{dots}", is_thinking=True)
             thinking_anim_state["dots"] = (int(thinking_anim_state["dots"]) % 3) + 1
             thinking_anim_state["job"] = root.after(450, _tick_thinking_gray)
 
@@ -1283,13 +1300,22 @@ def run_bitcoin_core_style_client(
             _stop_thinking_anim()
             thinking_anim_state["active"] = True
             thinking_anim_state["dots"] = 1
+            thinking_anim_state["live_step"] = ""
             _tick_thinking_gray()
+
+            def _on_step(step_txt: str) -> None:
+                def _upd() -> None:
+                    if thinking_anim_state["active"]:
+                        thinking_anim_state["live_step"] = step_txt
+                        write_console(step_txt, is_thinking=True)
+
+                post_ui(_upd)
 
             def _work() -> None:
                 try:
-                    res = eng.query_matrix_mind(q, lang=cur_l)
+                    res = eng.query_matrix_mind(q, lang=cur_l, on_progress=_on_step)
                     out = res.get("collective_response", "")
-                    # Once reasoning completes, hide the gray reasoning indicator & internal trace, showing ONLY the clean answer
+                    # Once reasoning/tool execution completes, hide all gray intermediate steps and show ONLY the clean final deliverable
                     post_ui(lambda: (write_console(out, is_thinking=False), refresh_all()))
                 except Exception as exc:
                     post_ui(lambda m=str(exc): (_stop_thinking_anim(), write_console(""), set_status(m, is_error=True)))
@@ -1359,6 +1385,33 @@ def run_bitcoin_core_style_client(
             )
             write_console(txt)
 
+        def on_open_agent_workspace() -> None:
+            st = eng.get_agentic_runtime_status()
+            ws_root = str(st["workspace_root"])
+            files = st.get("workspace_files") or []
+            lines = [
+                f"=== 📂 Matrix Agentic Workspace ({st['version']}) ===",
+                f"Workspace Path: {ws_root}",
+                f"Built-In Real-World Tools ({st['builtin_tools_count']}): {', '.join(st['builtin_tools'])}",
+                f"Tasks Executed: {st['total_tasks_executed']} | Tool Calls Executed: {st['total_tool_calls_executed']}",
+                "",
+                "[Workspace Files]:",
+                *(
+                    [f"  • [{f['type']}] {f['path']} ({f['size_bytes']} B)" for f in files]
+                    or ["  (Workspace is currently empty — ask Matrix to create or run a project!)"]
+                ),
+            ]
+            write_console("\n".join(lines))
+            try:
+                if sys.platform.startswith("win"):
+                    os.startfile(ws_root)  # type: ignore[attr-defined]
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", ws_root])
+                else:
+                    subprocess.Popen(["xdg-open", ws_root])
+            except Exception:
+                pass
+
         mk_btn(qa_row, btn_ask_var, on_ask_mind, bg=EMERALD, fg="#03160d", bold=True).pack(
             side="left"
         )
@@ -1366,7 +1419,8 @@ def run_bitcoin_core_style_client(
         insp_row.pack(fill="x", pady=(6, 0))
         mk_btn(insp_row, btn_gnw_var, on_inspect_gnw).pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_skills_var, on_inspect_skills).pack(side="left", padx=(0, 6))
-        mk_btn(insp_row, btn_genome_var, on_inspect_genome).pack(side="left")
+        mk_btn(insp_row, btn_genome_var, on_inspect_genome).pack(side="left", padx=(0, 6))
+        mk_btn(insp_row, btn_workspace_var, on_open_agent_workspace, bg="#153243", fg=CYAN).pack(side="left")
 
         # ===================================================================
         # PANE 2: Connect AI Agent & Mine MTX
@@ -2983,6 +3037,7 @@ def run_bitcoin_core_style_client(
             btn_gnw_var.set(T("btn_gnw"))
             btn_skills_var.set(T("btn_skills"))
             btn_genome_var.set(T("btn_genome"))
+            btn_workspace_var.set(T("btn_workspace"))
             t_llm_box.set(T("llm_box_title"))
             lbl_prov_var.set(T("f_provider"))
             lbl_url_var.set(T("f_base_url"))
