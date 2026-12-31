@@ -1,7 +1,7 @@
 """
-Matrix Core v0.4.0 — Bilingual (`English` / `中文`) Sovereign Mother Mind & Multi-Step Agentic Console
+Matrix Core v0.4.1 — Bilingual (`English` / `中文`) Sovereign Mother Mind & Unified Self-Forging Tool Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
-Live Clock / Web Search / Workspace File & Script Executor, OpenAI `tools` API & Auto-Updater.
+Unified `forge_tool` Real-World & On-Chain Tool Engine, OpenAI `tools` API & Auto-Updater.
 """
 
 from __future__ import annotations

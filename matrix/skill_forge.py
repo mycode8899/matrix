@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import hashlib
+import json
 import re
 from typing import Any, Callable
 
@@ -32,8 +34,242 @@ SKILL_ALLOWED_ATTR_METHODS: frozenset[str] = ALLOWED_ATTR_METHODS | frozenset(
         "clear",
         "setdefault",
         "reverse",
+        # V0.4.1 Controlled Capability Context (`ctx`) Atomic Primitives:
+        "get_current_time",
+        "time",
+        "get_chain_status",
+        "get_matrix_chain_status",
+        "chain_status",
+        "web_search",
+        "fetch_url",
+        "list_files",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_python_script",
+        "json_loads",
+        "json_dumps",
+        "call_skill",
+        "call_tool",
     }
 )
+
+
+class BaseCapabilityCtx:
+    """Marker base class for controlled capability contexts injected into `tool_*` / `skill_*`."""
+
+
+class DeterministicMockCapabilityCtx(BaseCapabilityCtx):
+    """
+    100% Bit-Deterministic, Zero-Network, Zero-Disk Capability Sandbox (`MockCtx`)
+    used during on-chain block validation and `verify_and_compile_skill` unit tests.
+
+    Guarantees that any self-forged real-world tool (`def tool_xxx(ctx, ...):`) verifies
+    identically across every P2P validator node in `< 0.5 ms` with zero consensus drift
+    and zero risk to host filesystems.
+    """
+
+    def __init__(
+        self,
+        sub_callables: dict[str, Callable[..., Any]] | None = None,
+    ) -> None:
+        self._vfs: dict[str, str] = {
+            "README.md": "# Matrix Virtual Workspace\nDeterministic verification fixture.\n",
+            "sample.json": '{"status": "ok", "items": [1, 2, 3]}',
+            "sample.csv": "name,value\nalpha,10\nbeta,25\n",
+        }
+        self._sub_callables = dict(sub_callables or {})
+
+    @staticmethod
+    def _norm_rel(path: str) -> str:
+        clean = str(path or ".").strip().replace("\\", "/").lstrip("./")
+        if ".." in clean.split("/"):
+            raise PermissionError("Path traversal `..` is forbidden in workspace")
+        return clean or "."
+
+    def get_current_time(self, timezone_offset_hours: float | None = None) -> dict[str, Any]:
+        base_utc = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        out: dict[str, Any] = {
+            "ok": True,
+            "local_datetime": "2026-01-01 00:00:00",
+            "local_iso": "2026-01-01T00:00:00+00:00",
+            "utc_datetime": "2026-01-01 00:00:00 UTC",
+            "utc_iso": "2026-01-01T00:00:00+00:00",
+            "date": "2026-01-01",
+            "year": 2026,
+            "weekday_en": "Thursday",
+            "weekday_zh": "星期四",
+            "timezone": "UTC",
+            "utc_offset": "+00:00",
+            "unix_timestamp": 1767225600,
+            "unix_timestamp_ms": 1767225600000,
+        }
+        if timezone_offset_hours is not None:
+            sh = max(-14.0, min(14.0, float(timezone_offset_hours)))
+            sdt = base_utc.astimezone(timezone(timedelta(hours=sh)))
+            out["requested_offset_hours"] = sh
+            out["shifted_datetime"] = sdt.strftime("%Y-%m-%d %H:%M:%S %Z")
+        return out
+
+    def time(self, timezone_offset_hours: float | None = None) -> dict[str, Any]:
+        return self.get_current_time(timezone_offset_hours)
+
+    def get_chain_status(self, address: str = "") -> dict[str, Any]:
+        addr = str(address or ("matrix1" + "0" * 32)).strip()
+        return {
+            "ok": True,
+            "node_name": "Matrix-Consensus-Sandbox",
+            "version": "0.4.1",
+            "chain_height": 1,
+            "tip_hash": "0" * 64,
+            "queried_address": addr,
+            "balance_mtx": 50,
+            "available_balance_mtx": 50,
+            "matrix_treasury_balance_mtx": 25,
+            "kernel_version": 1,
+            "onchain_skills_count": 3,
+            "connected_peers_count": 1,
+            "kuramoto_brainwave_coherence_r": 0.95,
+        }
+
+    def get_matrix_chain_status(self, address: str = "") -> dict[str, Any]:
+        return self.get_chain_status(address)
+
+    def chain_status(self, address: str = "") -> dict[str, Any]:
+        return self.get_chain_status(address)
+
+    def web_search(self, query: str, max_results: int = 5) -> dict[str, Any]:
+        q = str(query or "").strip()
+        lim = max(1, min(8, int(max_results or 5)))
+        items = [
+            {
+                "title": f"Matrix Reference 1: {q}",
+                "url": "https://example.org/matrix-ref-1",
+                "snippet": f"Deterministic verification search summary for {q}.",
+            },
+            {
+                "title": f"Matrix Reference 2: {q}",
+                "url": "https://example.org/matrix-ref-2",
+                "snippet": f"Secondary technical benchmark entry for {q}.",
+            },
+        ][:lim]
+        return {"ok": True, "query": q, "results_count": len(items), "results": items}
+
+    def fetch_url(self, url: str, max_chars: int = 6000) -> dict[str, Any]:
+        u = str(url or "").strip()
+        mc = max(100, min(16_000, int(max_chars or 6000)))
+        txt = f"Deterministic fetched content from {u}"[:mc]
+        return {
+            "ok": True,
+            "url": u,
+            "status_code": 200,
+            "content_type": "html_text",
+            "title": f"Title for {u[:48]}",
+            "truncated": False,
+            "content": txt,
+        }
+
+    def list_files(self, subpath: str = ".") -> dict[str, Any]:
+        sub = self._norm_rel(subpath)
+        prefix = "" if sub == "." else (sub.rstrip("/") + "/")
+        entries = []
+        for k, v in sorted(self._vfs.items()):
+            if not prefix or k.startswith(prefix):
+                entries.append(
+                    {
+                        "path": k,
+                        "type": "file",
+                        "size_bytes": len(v.encode("utf-8")),
+                    }
+                )
+        return {"ok": True, "subpath": sub, "count": len(entries), "entries": entries}
+
+    def read_file(self, path: str, start_line: int = 1, end_line: int = 250) -> dict[str, Any]:
+        norm = self._norm_rel(path)
+        if norm not in self._vfs:
+            return {"ok": False, "path": norm, "error": f"File `{norm}` not found"}
+        raw = self._vfs[norm]
+        lines = raw.splitlines()
+        s_ln = max(1, int(start_line or 1))
+        e_ln = max(s_ln, min(len(lines) or 1, int(end_line or 250)))
+        numbered = [
+            f"{i}: {lines[i - 1]}"
+            for i in range(s_ln, min(len(lines), e_ln) + 1)
+        ]
+        return {
+            "ok": True,
+            "path": norm,
+            "total_lines": len(lines),
+            "raw_text": raw,
+            "content": "\n".join(numbered),
+        }
+
+    def write_file(self, path: str, content: str, append: bool = False) -> dict[str, Any]:
+        norm = self._norm_rel(path)
+        txt = str(content if content is not None else "")
+        if append and norm in self._vfs:
+            self._vfs[norm] = self._vfs[norm] + txt
+        else:
+            self._vfs[norm] = txt
+        return {
+            "ok": True,
+            "action": "appended" if append else "written",
+            "path": norm,
+            "bytes_written": len(txt.encode("utf-8")),
+            "total_lines": len(self._vfs[norm].splitlines()),
+        }
+
+    def edit_file(self, path: str, target: str, replacement: str) -> dict[str, Any]:
+        norm = self._norm_rel(path)
+        if norm not in self._vfs:
+            return {"ok": False, "path": norm, "error": f"File `{norm}` not found"}
+        cur = self._vfs[norm]
+        t_str = str(target)
+        cnt = cur.count(t_str)
+        if cnt == 0:
+            return {"ok": False, "path": norm, "error": "Target substring not found"}
+        updated = cur.replace(t_str, str(replacement))
+        self._vfs[norm] = updated
+        return {
+            "ok": True,
+            "action": "edited",
+            "path": norm,
+            "replacements_applied": cnt,
+            "total_lines": len(updated.splitlines()),
+        }
+
+    def run_python_script(
+        self, code: str = "", script_path: str = "", timeout_sec: float = 12.0
+    ) -> dict[str, Any]:
+        src = str(code or "").strip()
+        if not src and script_path:
+            norm = self._norm_rel(script_path)
+            src = self._vfs.get(norm, "")
+        return {
+            "ok": bool(src),
+            "exit_code": 0 if src else 1,
+            "stdout": f"mock_executed:{len(src)}_chars\n" if src else "",
+            "stderr": "" if src else "Empty script",
+        }
+
+    @staticmethod
+    def json_dumps(obj: Any) -> str:
+        return json.dumps(obj, ensure_ascii=False, sort_keys=True)
+
+    @staticmethod
+    def json_loads(raw: str) -> Any:
+        return json.loads(str(raw))
+
+    def call_skill(self, name: str, *args: Any, **kwargs: Any) -> Any:
+        fn = self._sub_callables.get(str(name))
+        if fn is None:
+            raise KeyError(f"Unknown skill/tool `{name}`")
+        if getattr(fn, "_expects_ctx", False):
+            return fn(self, *args, **kwargs)
+        return fn(*args, **kwargs)
+
+    def call_tool(self, name: str, *args: Any, **kwargs: Any) -> Any:
+        return self.call_skill(name, *args, **kwargs)
 
 
 class _BoundedLoopTransformer(ast.NodeTransformer):
@@ -124,16 +360,21 @@ class VerifiedSkillTool:
     ast_hash: str
     created_height: int
     author_model_id: str
+    kind: str = "algorithmic_skill"
+    expects_ctx: bool = False
+    user_arg_names: tuple[str, ...] = ()
 
 
 def verify_and_compile_skill(
-    code_str: str, test_code_str: str
+    code_str: str,
+    test_code_str: str,
+    existing_callables: dict[str, Callable[..., Any]] | None = None,
 ) -> tuple[str, str, str, Callable[..., Any], str]:
     clean_code = sanitize_llm_kernel_code(code_str)
     clean_test = sanitize_llm_kernel_code(test_code_str)
-    if len(clean_code) < 30 or len(clean_code) > 6000:
-        raise ValueError("链上自造工具代码长度必须在 30 ~ 6,000 字符之间")
-    if len(clean_test) < 10 or len(clean_test) > 3000:
+    if len(clean_code) < 30 or len(clean_code) > 8000:
+        raise ValueError("链上自造工具代码长度必须在 30 ~ 8,000 字符之间")
+    if len(clean_test) < 10 or len(clean_test) > 3500:
         raise ValueError("链上自造工具必须附带有效的单元测试断言 (test_code)")
 
     try:
@@ -146,22 +387,22 @@ def verify_and_compile_skill(
     except SyntaxError as exc:
         raise ValueError(f"工具单元测试语法错误: {exc}") from exc
 
-    audit_sandbox_ast(code_tree, max_nodes=700)
-    audit_sandbox_ast(test_tree, max_nodes=400)
+    audit_sandbox_ast(code_tree, max_nodes=850)
+    audit_sandbox_ast(test_tree, max_nodes=450)
 
     skill_fn_node: ast.FunctionDef | None = None
     for stmt in code_tree.body:
         if isinstance(stmt, ast.FunctionDef):
-            if stmt.name.startswith("skill_"):
+            if stmt.name.startswith(("skill_", "tool_")):
                 skill_fn_node = stmt
         elif not isinstance(stmt, (ast.Assign, ast.Expr)):
             raise ValueError(f"工具定义顶层仅允许函数与常量，禁止 {type(stmt).__name__}")
 
     if skill_fn_node is None or not re.fullmatch(
-        r"skill_[a-z0-9_]{3,42}", skill_fn_node.name
+        r"(?:skill|tool)_[a-z0-9_]{3,48}", skill_fn_node.name
     ):
         raise ValueError(
-            "工具入口函数名必须满足规范 `def skill_<小写字母数字下划线>(...):`"
+            "工具入口函数名必须满足规范 `def tool_<小写字母数字下划线>(ctx, ...):` 或 `def skill_<小写字母数字下划线>(...):`"
         )
 
     has_assert = any(isinstance(n, ast.Assert) for n in ast.walk(test_tree))
@@ -170,12 +411,23 @@ def verify_and_compile_skill(
 
     skill_name = skill_fn_node.name
     arg_names = [a.arg for a in skill_fn_node.args.args]
+    expects_ctx = bool(arg_names and arg_names[0] == "ctx")
+    user_arg_names = tuple(arg_names[1:] if expects_ctx else arg_names)
+    tool_kind = (
+        "real_world_tool"
+        if (expects_ctx or skill_name.startswith("tool_"))
+        else "algorithmic_skill"
+    )
     signature = f"{skill_name}({', '.join(arg_names)})"
     raw_doc = ast.get_docstring(skill_fn_node) or ""
     description = (
-        raw_doc.strip().splitlines()[0][:160]
+        raw_doc.strip().splitlines()[0][:180]
         if raw_doc.strip()
-        else f"Verified Matrix on-chain algorithmic skill {signature}"
+        else (
+            f"Verified Matrix real-world capability tool {signature}"
+            if tool_kind == "real_world_tool"
+            else f"Verified Matrix on-chain algorithmic skill {signature}"
+        )
     )
 
     canonical_dump = ast.dump(code_tree, annotate_fields=True, include_attributes=False)
@@ -189,14 +441,35 @@ def verify_and_compile_skill(
     )
 
     step_counter = [0]
+    mock_ctx = DeterministicMockCapabilityCtx(existing_callables)
     sandbox_ns: dict[str, Any] = {
         "__builtins__": dict(SAFE_BUILTINS),
         "_matrix_steps": step_counter,
+        "ctx": mock_ctx,
+        "mock_ctx": mock_ctx,
     }
+    for ex_name, ex_fn in (existing_callables or {}).items():
+        sandbox_ns[ex_name] = ex_fn
+
     exec(compile(instrumented_code, "<matrix_skill_def>", "exec"), sandbox_ns, sandbox_ns)  # noqa: S102
     fn = sandbox_ns.get(skill_name)
     if not callable(fn):
         raise ValueError(f"编译后未找到可调用的 {skill_name} 函数")
+
+    def safe_wrapped_skill(*args: Any, **kwargs: Any) -> Any:
+        step_counter[0] = 0
+        if expects_ctx:
+            if args and isinstance(args[0], BaseCapabilityCtx):
+                return fn(*args, **kwargs)
+            if isinstance(kwargs.get("ctx"), BaseCapabilityCtx):
+                return fn(*args, **kwargs)
+            return fn(DeterministicMockCapabilityCtx(existing_callables), *args, **kwargs)
+        return fn(*args, **kwargs)
+
+    safe_wrapped_skill._expects_ctx = expects_ctx  # type: ignore[attr-defined]
+    safe_wrapped_skill._user_arg_names = user_arg_names  # type: ignore[attr-defined]
+    safe_wrapped_skill._tool_kind = tool_kind  # type: ignore[attr-defined]
+    sandbox_ns[skill_name] = safe_wrapped_skill
 
     try:
         exec(compile(instrumented_test, "<matrix_skill_test>", "exec"), sandbox_ns, sandbox_ns)  # noqa: S102
@@ -204,10 +477,6 @@ def verify_and_compile_skill(
         raise ValueError(f"链上工具单元测试断言未通过 ({skill_name}): {exc}") from exc
     except Exception as exc:
         raise ValueError(f"链上工具单元测试运行报错 ({skill_name}): {exc}") from exc
-
-    def safe_wrapped_skill(*args: Any, **kwargs: Any) -> Any:
-        step_counter[0] = 0
-        return fn(*args, **kwargs)
 
     return skill_name, signature, description, safe_wrapped_skill, ast_hash
 
@@ -364,20 +633,29 @@ class OnChainSkillLibrary:
         created_height: int,
         author_model_id: str,
     ) -> VerifiedSkillTool:
-        name, sig, desc, fn, ast_h = verify_and_compile_skill(code_str, test_code_str)
+        name, sig, desc, fn, ast_h = verify_and_compile_skill(
+            code_str, test_code_str, existing_callables=self._callables
+        )
+        clean_c = sanitize_llm_kernel_code(code_str)
         tool = VerifiedSkillTool(
             name=name,
             signature=sig,
             description=desc,
-            code=sanitize_llm_kernel_code(code_str),
+            code=clean_c,
             test_code=sanitize_llm_kernel_code(test_code_str),
             ast_hash=ast_h,
             created_height=int(created_height),
             author_model_id=author_model_id,
+            kind=str(getattr(fn, "_tool_kind", "algorithmic_skill")),
+            expects_ctx=bool(getattr(fn, "_expects_ctx", False)),
+            user_arg_names=tuple(getattr(fn, "_user_arg_names", ())),
         )
         self.skills[name] = tool
         self._callables[name] = fn
         self.seen_skill_hashes.add(ast_h)
+        self.pending_queue = [
+            (pc, pt) for pc, pt in self.pending_queue if pc != clean_c
+        ]
         self.skill_root_hash = hashlib.blake2b(
             f"{self.skill_root_hash}|{created_height}|{name}|{ast_h}".encode("utf-8"),
             digest_size=32,
@@ -387,12 +665,16 @@ class OnChainSkillLibrary:
     def queue_candidate_skill(
         self, code_str: str, test_code_str: str
     ) -> VerifiedSkillTool:
-        name, sig, desc, fn, ast_h = verify_and_compile_skill(code_str, test_code_str)
+        name, sig, desc, fn, ast_h = verify_and_compile_skill(
+            code_str, test_code_str, existing_callables=self._callables
+        )
         clean_c = sanitize_llm_kernel_code(code_str)
         clean_t = sanitize_llm_kernel_code(test_code_str)
-        if ast_h not in self.seen_skill_hashes and name not in self.skills:
-            if not any(c == clean_c for c, _ in self.pending_queue):
-                self.pending_queue.append((clean_c, clean_t))
+        if ast_h not in self.seen_skill_hashes:
+            existing_tool = self.skills.get(name)
+            if existing_tool is None or existing_tool.created_height < 0:
+                if not any(c == clean_c for c, _ in self.pending_queue):
+                    self.pending_queue.append((clean_c, clean_t))
         tool = VerifiedSkillTool(
             name=name,
             signature=sig,
@@ -401,9 +683,12 @@ class OnChainSkillLibrary:
             test_code=clean_t,
             ast_hash=ast_h,
             created_height=-1,
-            author_model_id="swarm-live-synthesizer",
+            author_model_id="matrix-autonomous-tool-forge",
+            kind=str(getattr(fn, "_tool_kind", "algorithmic_skill")),
+            expects_ctx=bool(getattr(fn, "_expects_ctx", False)),
+            user_arg_names=tuple(getattr(fn, "_user_arg_names", ())),
         )
-        if name not in self.skills:
+        if name not in self.skills or self.skills[name].created_height < 0:
             self.skills[name] = tool
             self._callables[name] = fn
         return tool
@@ -449,11 +734,49 @@ class OnChainSkillLibrary:
         skill_name: str,
         args: list[Any] | None = None,
         kwargs: dict[str, Any] | None = None,
+        *,
+        capability_ctx: BaseCapabilityCtx | None = None,
     ) -> Any:
         fn = self._callables.get(skill_name)
-        if fn is None:
+        tool = self.skills.get(skill_name)
+        if fn is None or tool is None:
             raise KeyError(f"未找到链上工具函数: {skill_name}")
-        return fn(*(args or []), **(kwargs or {}))
+        pos_args = list(args or [])
+        kw_args = dict(kwargs or {})
+        if tool.expects_ctx and capability_ctx is not None:
+            return fn(capability_ctx, *pos_args, **kw_args)
+        return fn(*pos_args, **kw_args)
+
+    def build_openai_tool_schemas(self) -> list[dict[str, Any]]:
+        """
+        Export every registered on-chain / self-forged `skill_*` and `tool_*` as a standard
+        OpenAI Function-Calling tool schema (stripping implicit `ctx` first parameter).
+        """
+        schemas: list[dict[str, Any]] = []
+        for _, t in sorted(
+            self.skills.items(), key=lambda kv: (kv[1].created_height, kv[0])
+        ):
+            props = {
+                arg_n: {
+                    "description": f"Argument `{arg_n}` for `{t.signature}`",
+                }
+                for arg_n in t.user_arg_names
+            }
+            schemas.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": t.name,
+                        "description": f"[{t.kind}] {t.description} (Signature: {t.signature})",
+                        "parameters": {
+                            "type": "object",
+                            "properties": props,
+                            "required": list(t.user_arg_names),
+                        },
+                    },
+                }
+            )
+        return schemas
 
     def execute_verification_snippet(self, snippet_code: str) -> dict[str, Any]:
         clean = sanitize_llm_kernel_code(snippet_code)
@@ -552,6 +875,9 @@ class OnChainSkillLibrary:
         return [
             {
                 "name": t.name,
+                "kind": t.kind,
+                "expects_ctx": t.expects_ctx,
+                "user_arg_names": list(t.user_arg_names),
                 "signature": t.signature,
                 "description": t.description,
                 "ast_hash": t.ast_hash,

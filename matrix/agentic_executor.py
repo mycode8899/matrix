@@ -41,6 +41,11 @@ import urllib.parse
 import urllib.request
 
 from matrix.network_http import urlopen_smart
+from matrix.skill_forge import (
+    BaseCapabilityCtx,
+    OnChainSkillLibrary,
+    VerifiedSkillTool,
+)
 
 WEEKDAY_EN = (
     "Monday",
@@ -277,6 +282,42 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "forge_tool",
+            "description": (
+                "Self-forge, AST-audit, unit-test, hot-mount, and permanently register a brand-new reusable "
+                "real-world tool (`def tool_<name>(ctx, ...):`) or pure algorithmic skill (`def skill_<name>(...):`) "
+                "whenever no existing tool directly fits the task! Inside `def tool_<name>(ctx, ...):`, compose any "
+                "atomic capabilities via `ctx.get_current_time()`, `ctx.get_chain_status()`, `ctx.web_search(q, max_results)`, "
+                "`ctx.fetch_url(url)`, `ctx.list_files(subpath)`, `ctx.read_file(path)`, `ctx.write_file(path, content)`, "
+                "`ctx.edit_file(path, target, replacement)`, `ctx.run_python_script(code)`, `ctx.json_loads(s)`, "
+                "`ctx.json_dumps(obj)`, or `ctx.call_tool(other_name, ...)`. Once `forge_tool` succeeds, immediately "
+                "invoke your newly forged tool on the next step—it is also gossiped & sealed on-chain for all Matrix nodes!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": (
+                            "Pure Python function definition (`def tool_<lowercase_name>(ctx, arg1, ...):` or "
+                            "`def skill_<lowercase_name>(arg1, ...):`) using only safe Python & `ctx.*` methods (no `import`)."
+                        ),
+                    },
+                    "test_code": {
+                        "type": "string",
+                        "description": (
+                            "Mandatory `assert` unit test verifying the tool against pre-injected `ctx` "
+                            "(e.g. `r = tool_my_helper(ctx, 'out.md', 'topic'); assert r['ok'] is True`)."
+                        ),
+                    },
+                },
+                "required": ["code", "test_code"],
+            },
+        },
+    },
 )
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
@@ -329,9 +370,102 @@ def _is_blocked_ssrf_url(url: str, *, allow_loopback: bool = False) -> str | Non
     return None
 
 
+class LiveAgenticCapabilityCtx(BaseCapabilityCtx):
+    """
+    Live Real-World Capability Context (`LiveCtx`) injected at task-execution time into
+    self-forged `def tool_<name>(ctx, ...):` functions—connecting the exact same AST-verified
+    on-chain tool code to the real system clock, live web search, HTTP fetch, and controlled
+    Agent Workspace (`~/.matrix/workspace`)!
+    """
+
+    def __init__(self, executor: MatrixAgenticExecutor) -> None:
+        self._exec = executor
+        self.written_artifacts: list[str] = []
+
+    def get_current_time(self, timezone_offset_hours: float | None = None) -> dict[str, Any]:
+        args = (
+            {"timezone_offset_hours": timezone_offset_hours}
+            if timezone_offset_hours is not None
+            else {}
+        )
+        return self._exec.tool_get_current_time(args)
+
+    def time(self, timezone_offset_hours: float | None = None) -> dict[str, Any]:
+        return self.get_current_time(timezone_offset_hours)
+
+    def get_chain_status(self, address: str = "") -> dict[str, Any]:
+        return self._exec.tool_get_matrix_chain_status({"address": address})
+
+    def get_matrix_chain_status(self, address: str = "") -> dict[str, Any]:
+        return self.get_chain_status(address)
+
+    def chain_status(self, address: str = "") -> dict[str, Any]:
+        return self.get_chain_status(address)
+
+    def web_search(self, query: str, max_results: int = 5) -> dict[str, Any]:
+        return self._exec.tool_web_search({"query": query, "max_results": max_results})
+
+    def fetch_url(self, url: str, max_chars: int = 6000) -> dict[str, Any]:
+        return self._exec.tool_fetch_url({"url": url, "max_chars": max_chars})
+
+    def list_files(self, subpath: str = ".") -> dict[str, Any]:
+        return self._exec.tool_list_files({"subpath": subpath})
+
+    def read_file(self, path: str, start_line: int = 1, end_line: int = 250) -> dict[str, Any]:
+        return self._exec.tool_read_file(
+            {"path": path, "start_line": start_line, "end_line": end_line}
+        )
+
+    def write_file(self, path: str, content: str, append: bool = False) -> dict[str, Any]:
+        res = self._exec.tool_write_file(
+            {"path": path, "content": content, "append": append}
+        )
+        if res.get("ok") and res.get("path"):
+            p_rel = str(res["path"])
+            if p_rel not in self.written_artifacts:
+                self.written_artifacts.append(p_rel)
+        return res
+
+    def edit_file(self, path: str, target: str, replacement: str) -> dict[str, Any]:
+        res = self._exec.tool_edit_file(
+            {"path": path, "target": target, "replacement": replacement}
+        )
+        if res.get("ok") and res.get("path"):
+            p_rel = str(res["path"])
+            if p_rel not in self.written_artifacts:
+                self.written_artifacts.append(p_rel)
+        return res
+
+    def run_python_script(
+        self, code: str = "", script_path: str = "", timeout_sec: float = 12.0
+    ) -> dict[str, Any]:
+        return self._exec.tool_run_python_script(
+            {"code": code, "script_path": script_path, "timeout_sec": timeout_sec}
+        )
+
+    @staticmethod
+    def json_dumps(obj: Any) -> str:
+        return json.dumps(obj, ensure_ascii=False, sort_keys=True)
+
+    @staticmethod
+    def json_loads(raw: str) -> Any:
+        return json.loads(str(raw))
+
+    def call_skill(self, name: str, *args: Any, **kwargs: Any) -> Any:
+        lib = self._exec.skill_library
+        if lib is None:
+            raise RuntimeError("OnChainSkillLibrary not attached")
+        return lib.invoke_skill(
+            str(name), args=list(args), kwargs=kwargs, capability_ctx=self
+        )
+
+    def call_tool(self, name: str, *args: Any, **kwargs: Any) -> Any:
+        return self.call_skill(name, *args, **kwargs)
+
+
 class MatrixAgenticExecutor:
     """
-    Sandboxed Real-World Tool Executor & Multi-Step ReAct Runtime attached to `MatrixCoreEngine`.
+    Unified Sandboxed Real-World Tool Executor, Self-Forging Tool Engine & Multi-Step ReAct Runtime.
     """
 
     def __init__(
@@ -339,17 +473,43 @@ class MatrixAgenticExecutor:
         workspace_dir: str | Path,
         *,
         chain_status_fn: Callable[[str], dict[str, Any]] | None = None,
+        skill_library_getter: Callable[[], OnChainSkillLibrary] | None = None,
+        on_tool_forged: Callable[[VerifiedSkillTool], None] | None = None,
         allow_loopback_fetch: bool = False,
         web_search_endpoint_override: str = "",
     ) -> None:
         self.workspace_root = Path(workspace_dir).expanduser().resolve()
         self.workspace_root.mkdir(parents=True, exist_ok=True)
         self._chain_status_fn = chain_status_fn
+        self._skill_library_getter = skill_library_getter
+        self._on_tool_forged = on_tool_forged
         self.allow_loopback_fetch = bool(allow_loopback_fetch)
         self.web_search_endpoint_override = str(web_search_endpoint_override or "").strip()
         self.total_tasks_executed: int = 0
         self.total_tool_calls_executed: int = 0
+        self.total_tools_self_forged: int = 0
         self.recent_executions: list[dict[str, Any]] = []
+
+    @property
+    def skill_library(self) -> OnChainSkillLibrary | None:
+        if callable(self._skill_library_getter):
+            return self._skill_library_getter()
+        return None
+
+    def get_unified_tools_schema(self) -> list[dict[str, Any]]:
+        """
+        Unified OpenAI Function-Calling catalog combining:
+          1. All 9 atomic real-world primitives + `forge_tool` meta-forge, AND
+          2. Every on-chain & live self-forged `tool_*` and `skill_*` in `OnChainSkillLibrary`!
+        """
+        schemas = list(BUILTIN_AGENT_TOOLS_SCHEMA)
+        lib = self.skill_library
+        if lib is not None:
+            existing_names = {s["function"]["name"] for s in schemas}
+            for dyn_s in lib.build_openai_tool_schemas():
+                if dyn_s["function"]["name"] not in existing_names:
+                    schemas.append(dyn_s)
+        return schemas
 
     def set_workspace_dir(self, new_dir: str | Path) -> Path:
         p = Path(new_dir).expanduser().resolve()
@@ -657,6 +817,7 @@ class MatrixAgenticExecutor:
             "absolute_path": str(fp),
             "total_lines": len(all_lines),
             "shown_range": [s_ln, min(len(all_lines), e_ln)],
+            "raw_text": raw[:16_000],
             "content": "\n".join(sliced)[:16_000],
         }
 
@@ -784,6 +945,45 @@ class MatrixAgenticExecutor:
                 except Exception:
                     pass
 
+    def tool_forge_tool(self, args: dict[str, Any]) -> dict[str, Any]:
+        """
+        Live Self-Expanding Tool Forge (`forge_tool`):
+          1. Audits AST safety & 25,000-step loop bounds, and executes mandatory `assert` unit tests
+             against `DeterministicMockCapabilityCtx` (`0` network/disk side-effects during verification);
+          2. Hot-mounts the verified `tool_*` or `skill_*` immediately into `OnChainSkillLibrary`
+             so the agent can call it on the very next ReAct step with `LiveAgenticCapabilityCtx`;
+          3. Queues it for permanent on-chain `MatrixBlock` sealing AND triggers instant P2P gossip
+             so every connected Matrix node learns the new tool automatically!
+        """
+        lib = self.skill_library
+        if lib is None:
+            return {"ok": False, "error": "OnChainSkillLibrary is not attached to executor"}
+        code_str = str(args.get("code") or "").strip()
+        test_str = str(args.get("test_code") or "").strip()
+        if not code_str or not test_str:
+            return {
+                "ok": False,
+                "error": "Both `code` (`def tool_xxx(ctx, ...):` or `def skill_xxx(...):`) and `test_code` (`assert ...`) are required",
+            }
+        verified = lib.queue_candidate_skill(code_str, test_str)
+        self.total_tools_self_forged += 1
+        if callable(self._on_tool_forged):
+            try:
+                self._on_tool_forged(verified)
+            except Exception:
+                pass
+        return {
+            "ok": True,
+            "status": "tool_forged_and_hot_mounted",
+            "tool_name": verified.name,
+            "kind": verified.kind,
+            "signature": verified.signature,
+            "user_parameters": list(verified.user_arg_names),
+            "ast_hash": verified.ast_hash,
+            "queued_for_onchain_block": True,
+            "hint": f"`{verified.name}` is now hot-mounted! Invoke `{verified.name}` directly on your next step.",
+        }
+
     def execute_tool(self, name: str, arguments: dict[str, Any] | str | None) -> dict[str, Any]:
         clean_name = str(name or "").strip()
         parsed_args: dict[str, Any] = {}
@@ -812,27 +1012,87 @@ class MatrixAgenticExecutor:
             "write_file": self.tool_write_file,
             "edit_file": self.tool_edit_file,
             "run_python_script": self.tool_run_python_script,
+            "forge_tool": self.tool_forge_tool,
         }
         fn = dispatch.get(clean_name)
-        if fn is None:
-            return {
-                "ok": False,
-                "tool": clean_name,
-                "error": f"Unknown tool `{clean_name}`. Available tools: {sorted(BUILTIN_TOOL_NAMES)}",
-            }
-        try:
-            res = fn(parsed_args)
-            return {"tool": clean_name, **res}
-        except Exception as exc:
-            return {"ok": False, "tool": clean_name, "error": str(exc)}
+        if fn is not None:
+            try:
+                res = fn(parsed_args)
+                return {"tool": clean_name, **res}
+            except Exception as exc:
+                return {"ok": False, "tool": clean_name, "error": str(exc)}
+
+        # Check unified `OnChainSkillLibrary` (`tool_*` real-world tools & `skill_*` algorithmic tools)!
+        lib = self.skill_library
+        if lib is not None and clean_name in lib.skills:
+            tool_meta = lib.skills[clean_name]
+            live_ctx = LiveAgenticCapabilityCtx(self)
+            try:
+                if "args" in parsed_args and isinstance(parsed_args["args"], list) and len(parsed_args) == 1:
+                    out_val = lib.invoke_skill(
+                        clean_name,
+                        args=list(parsed_args["args"]),
+                        capability_ctx=live_ctx,
+                    )
+                else:
+                    filtered_kw = (
+                        {k: v for k, v in parsed_args.items() if k in tool_meta.user_arg_names}
+                        if tool_meta.user_arg_names
+                        else {}
+                    )
+                    if len(filtered_kw) == len(tool_meta.user_arg_names):
+                        out_val = lib.invoke_skill(
+                            clean_name,
+                            kwargs=filtered_kw,
+                            capability_ctx=live_ctx,
+                        )
+                    else:
+                        # Positional fallback in declared parameter order
+                        pos_vals = [
+                            parsed_args[a]
+                            for a in tool_meta.user_arg_names
+                            if a in parsed_args
+                        ]
+                        out_val = lib.invoke_skill(
+                            clean_name,
+                            args=pos_vals,
+                            capability_ctx=live_ctx,
+                        )
+                return {
+                    "ok": True,
+                    "tool": clean_name,
+                    "kind": tool_meta.kind,
+                    "result": out_val,
+                    "workspace_artifacts": list(live_ctx.written_artifacts),
+                }
+            except Exception as exc:
+                return {"ok": False, "tool": clean_name, "error": str(exc)}
+
+        avail = [s["function"]["name"] for s in self.get_unified_tools_schema()]
+        return {
+            "ok": False,
+            "tool": clean_name,
+            "error": (
+                f"Tool `{clean_name}` does not exist yet. Either choose from {avail} "
+                f"or call `forge_tool` to author and hot-mount `{clean_name}`!"
+            ),
+        }
 
     def snapshot(self) -> dict[str, Any]:
         files_preview = self.tool_list_files({"subpath": "."}).get("entries", [])[:25]
+        unified_schemas = self.get_unified_tools_schema()
+        lib = self.skill_library
+        onchain_and_forged = lib.list_skills() if lib is not None else []
         return {
-            "version": "matrix-agentic-runtime/0.4.0",
+            "version": "matrix-unified-tool-forge/0.4.1",
             "workspace_root": str(self.workspace_root),
+            "atomic_primitives_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
             "builtin_tools_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
             "builtin_tools": [t["function"]["name"] for t in BUILTIN_AGENT_TOOLS_SCHEMA],
+            "onchain_and_forged_tools_count": len(onchain_and_forged),
+            "unified_total_tools_count": len(unified_schemas),
+            "unified_tool_names": [t["function"]["name"] for t in unified_schemas],
+            "total_tools_self_forged": self.total_tools_self_forged,
             "total_tasks_executed": self.total_tasks_executed,
             "total_tool_calls_executed": self.total_tool_calls_executed,
             "workspace_files_count": len(files_preview),
@@ -949,7 +1209,10 @@ def _parse_agentic_turn_output(
                     str(parsed_json.get("thought") or think_txt).strip(),
                 )
 
-        if isinstance(parsed_json.get("action"), str) and parsed_json["action"] in BUILTIN_TOOL_NAMES:
+        if isinstance(parsed_json.get("action"), str) and (
+            parsed_json["action"] in BUILTIN_TOOL_NAMES
+            or parsed_json["action"].startswith(("tool_", "skill_"))
+        ):
             t_name = parsed_json["action"]
             raw_in = parsed_json.get("action_input") or {}
             arg_dict = raw_in if isinstance(raw_in, dict) else {}
@@ -1122,6 +1385,7 @@ def query_likely_needs_agentic_tools(query: str) -> bool:
         r"工作区|工作目录|写个文件|创建文件|新建文件|保存.{0,10}文件|修改文件|读取文件|查看文件|列出文件|运行脚本|执行代码|写一个.{0,16}\.(py|html|js|css|md|json|txt|csv)",
         r"\b(workspace|write_file|read_file|edit_file|list_files|run_python_script|create a file|save to file|write a script and run)\b",
         r"区块高度|母体状态|我的余额|钱包余额|链上状态|\b(get_matrix_chain_status|chain height|wallet balance)\b",
+        r"自造工具|造个工具|造一个工具|编写新工具|锻造.{0,8}工具|\b(forge_tool|self-forge|forge a new tool|tool_[a-z0-9_]+)\b",
     )
     return any(re.search(pat, q, flags=re.IGNORECASE) for pat in patterns)
 
@@ -1141,24 +1405,26 @@ def run_builtin_agentic_react_loop(
       `Plan -> Invoke Tool(s) -> Inspect Real Observation -> Self-Correct if Error -> Final Answer`
     """
     is_en = str(lang or "").lower().startswith("en")
+    init_schemas = executor.get_unified_tools_schema()
     tools_desc_lines = [
         f"- `{t['function']['name']}`: {t['function']['description']} | params={json.dumps(t['function']['parameters']['properties'])}"
-        for t in BUILTIN_AGENT_TOOLS_SCHEMA
+        for t in init_schemas
     ]
     tools_catalog_txt = "\n".join(tools_desc_lines)
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.0 — an autonomous agentic AI assistant capable of real-world "
-        "perception and hands-on execution inside the user's controlled Agent Workspace.\n"
+        "You are Matrix Mother Mind V0.4.1 — an autonomous self-expanding agentic AI assistant with a UNIFIED "
+        "Tool & Skill Forge inside the user's controlled Agent Workspace.\n"
         f"Controlled Workspace Directory: `{executor.workspace_root}`\n\n"
-        "AVAILABLE REAL-WORLD TOOLS:\n"
+        "UNIFIED AVAILABLE TOOLS (Atomic Primitives + Self-Forged Real-World `tool_*` & On-Chain `skill_*`):\n"
         f"{tools_catalog_txt}\n\n"
-        "EXECUTION RULES:\n"
-        "1. NEVER guess or claim you cannot check the current time, search the web, fetch URLs, or read/write/run files—CALL THE TOOLS!\n"
-        "2. To invoke one or more tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
+        "EXECUTION & SELF-FORGING RULES:\n"
+        "1. NEVER claim you lack a tool! If an existing tool fits, call it directly; if NO existing tool fits a specialized workflow, call `forge_tool` FIRST to author & unit-test a reusable `def tool_<name>(ctx, ...):` (composing `ctx.get_current_time()`, `ctx.web_search(...)`, `ctx.fetch_url(...)`, `ctx.read_file(...)`, `ctx.write_file(...)`, `ctx.edit_file(...)`, `ctx.json_loads(...)`, `ctx.json_dumps(...)`, `ctx.call_tool(...)`) or `def skill_<name>(...):`!\n"
+        "2. As soon as `forge_tool` returns `tool_forged_and_hot_mounted`, your new tool is LIVE—invoke that newly forged tool on your very next step to solve the task!\n"
+        "3. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
         '   {"thought": "brief step plan", "tool_calls": [{"name": "<tool_name>", "arguments": {...}}]}\n'
-        "3. After writing code/scripts into the workspace, proactively run `run_python_script` to verify correctness; if an error occurs, inspect `stderr`, fix it with `edit_file`/`write_file`, and re-test!\n"
-        "4. Once all steps are verified, reply directly with the clean, helpful final answer in "
+        "4. After writing standalone scripts, run `run_python_script` to verify; if any tool or forge test fails, inspect the error, fix it, and retry.\n"
+        "5. Once all steps are verified, reply directly with the clean, helpful final answer in "
         + ("English" if is_en else "Chinese (中文)")
         + ' (or `{"final_answer": "..."}`). Do NOT output internal roleplay prefixes.'
     )
@@ -1178,6 +1444,7 @@ def run_builtin_agentic_react_loop(
 
     steps_trace: list[dict[str, Any]] = []
     tools_invoked: list[str] = []
+    forged_tools: list[str] = []
     workspace_artifacts: list[str] = []
     model_used = f"{llm_config.get('provider', 'ollama')}:{llm_config.get('model_name', '')}"
     final_answer = ""
@@ -1190,10 +1457,13 @@ def run_builtin_agentic_react_loop(
                 else f"正在思考与规划任务（第 {step_idx} 步）..."
             )
 
+        # Re-query unified tool schemas on EVERY step so any tool hot-mounted via `forge_tool`
+        # on Step k is immediately exposed in `tools_schema` on Step k + 1!
+        live_schemas = executor.get_unified_tools_schema()
         msg_obj, raw_txt, model_used = _call_llm_messages_with_optional_tools(
             llm_config,
             messages,
-            tools_schema=list(BUILTIN_AGENT_TOOLS_SCHEMA),
+            tools_schema=live_schemas,
             temperature=0.15,
             timeout=30.0,
         )
@@ -1239,10 +1509,18 @@ def run_builtin_agentic_react_loop(
                 )
 
             obs = executor.execute_tool(t_name, t_args)
-            if obs.get("ok") and t_name in ("write_file", "edit_file") and obs.get("path"):
-                p_rel = str(obs["path"])
-                if p_rel not in workspace_artifacts:
-                    workspace_artifacts.append(p_rel)
+            if obs.get("ok"):
+                if t_name == "forge_tool" and obs.get("tool_name"):
+                    f_nm = str(obs["tool_name"])
+                    if f_nm not in forged_tools:
+                        forged_tools.append(f_nm)
+                if t_name in ("write_file", "edit_file") and obs.get("path"):
+                    p_rel = str(obs["path"])
+                    if p_rel not in workspace_artifacts:
+                        workspace_artifacts.append(p_rel)
+                for sub_art in obs.get("workspace_artifacts") or []:
+                    if str(sub_art) not in workspace_artifacts:
+                        workspace_artifacts.append(str(sub_art))
 
             obs_json = json.dumps(obs, ensure_ascii=False)
             steps_trace.append(
@@ -1308,6 +1586,7 @@ def run_builtin_agentic_react_loop(
         "model_used": model_used,
         "steps_executed": len(steps_trace),
         "tools_invoked": list(tools_invoked),
+        "forged_tools": list(forged_tools),
         "workspace_artifacts": list(workspace_artifacts),
     }
     executor.recent_executions.append(exec_summary)
@@ -1319,6 +1598,7 @@ def run_builtin_agentic_react_loop(
         "model_used": model_used,
         "steps_count": len(steps_trace),
         "tools_invoked": tools_invoked,
+        "forged_tools": forged_tools,
         "workspace_root": str(executor.workspace_root),
         "workspace_artifacts": workspace_artifacts,
         "steps_trace": steps_trace,

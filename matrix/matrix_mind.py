@@ -618,7 +618,11 @@ class MatrixMind:
         elif not cand_skill_code and self.skill_library.pending_queue:
             q_code, q_test = self.skill_library.pending_queue.pop(0)
             try:
-                _sn, _sg, _sd, _sf, q_h = verify_and_compile_skill(q_code, q_test)
+                _sn, _sg, _sd, _sf, q_h = verify_and_compile_skill(
+                    q_code,
+                    q_test,
+                    existing_callables=self.skill_library._callables,
+                )
                 if q_h not in self.skill_library.seen_skill_hashes:
                     cand_skill_code, cand_skill_test = q_code, q_test
             except Exception:
@@ -626,7 +630,9 @@ class MatrixMind:
 
         if cand_skill_code:
             s_name, _s_sig, _s_desc, _s_fn, s_hash = verify_and_compile_skill(
-                cand_skill_code, cand_skill_test
+                cand_skill_code,
+                cand_skill_test,
+                existing_callables=self.skill_library._callables,
             )
             if s_hash in self.skill_library.seen_skill_hashes:
                 raise ValueError(f"链上工具 {s_name} 的 AST 已存在于母体工具箱中！")
@@ -773,7 +779,9 @@ class MatrixMind:
 
         if c.synthesized_skill_code.strip():
             s_name, _s_sig, _s_desc, _s_fn, s_hash = verify_and_compile_skill(
-                c.synthesized_skill_code, c.synthesized_skill_test
+                c.synthesized_skill_code,
+                c.synthesized_skill_test,
+                existing_callables=self.skill_library._callables,
             )
             if (
                 s_name != c.synthesized_skill_name

@@ -539,6 +539,8 @@ class MatrixCoreEngine:
         self.agentic_executor = MatrixAgenticExecutor(
             workspace_dir=self.data_dir / "workspace",
             chain_status_fn=self._build_agentic_chain_status_snapshot,
+            skill_library_getter=lambda: self.mind.skill_library,
+            on_tool_forged=self._on_agentic_tool_forged,
         )
 
         self._load_chain_from_disk()
@@ -1547,6 +1549,36 @@ class MatrixCoreEngine:
                     self.mind.dmn.homeostatic_pressure_s
                 )
 
+    def _on_agentic_tool_forged(self, verified_tool: Any) -> None:
+        """
+        Propagate a live self-forged `tool_*` or `skill_*` immediately across the P2P
+        continuous thought stream (`ThoughtStreamPulse.salvaged_skills`) so all connected
+        Matrix peers hot-mount the newly forged tool in milliseconds, even before the next
+        mined block permanently seals it into `MatrixBlock.mind_contribution`!
+        """
+        try:
+            with self._lock:
+                self.swarm_cognition.salvaged_skills_registry[verified_tool.name] = {
+                    "name": verified_tool.name,
+                    "code": verified_tool.code,
+                    "test_code": verified_tool.test_code,
+                }
+                has_peers = bool(self.peers)
+            if has_peers:
+                self.broadcast_sub_block_thought_pulse(
+                    focus_question=f"Self-forged unified capability tool `{verified_tool.signature}`",
+                    salvaged_skills=[
+                        {
+                            "name": verified_tool.name,
+                            "code": verified_tool.code,
+                            "test_code": verified_tool.test_code,
+                        }
+                    ],
+                    async_gossip=True,
+                )
+        except Exception:
+            pass
+
     def _build_agentic_chain_status_snapshot(self, query_address: str = "") -> dict[str, Any]:
         with self._lock:
             target_addr = (query_address or self.address or "").strip()
@@ -1703,7 +1735,7 @@ class MatrixCoreEngine:
                             "sandbox_rejected_count": 0,
                             "critic_summary": f"Agentic Multi-Step Executor ({ag_out['model_used']}) invoked {len(ag_out['tools_invoked'])} tools",
                             "proposers_trace": [],
-                            "minted_skills": [],
+                            "minted_skills": list(ag_out.get("forged_tools") or []),
                             "neural_routing": self.mind.neural_router.forward(q_vec),
                             "gnw_workspace": gnw_snap,
                             "agentic_execution": ag_out,
@@ -3865,7 +3897,7 @@ class MatrixCoreEngine:
                         "subtasks_plan": [],
                         "capability_gap_report": {"coverage_counts": {}},
                         "failover_events": [],
-                        "minted_skills": [],
+                        "minted_skills": list(ag_res.get("forged_tools") or []),
                         "neural_routing": self.mind.neural_router.forward(q_vec),
                         "gnw_workspace": self.mind.gnw.snapshot(lang=eff_lang),
                         "honeybee_decision": {},

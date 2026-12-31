@@ -1,6 +1,6 @@
 """
-Matrix Core v0.4.0 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Antigravity-Style Multi-Step Agentic Executor (Live Clock, Web Search, URL Fetch & Workspace Runner),
+Matrix Core v0.4.1 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Unified Self-Forging Real-World & On-Chain Tool Engine (`forge_tool` + `MockCtx`/`LiveCtx`),
 Electrum-Style Launch Wallet Wizard, OpenAI `tools` API & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
@@ -1366,11 +1366,15 @@ def run_bitcoin_core_style_client(
 
         def on_inspect_skills() -> None:
             d = eng.list_mind_skills()
+            ag_st = eng.get_agentic_runtime_status()
             lines = [
-                f"=== 🧰 Matrix On-Chain Python Skill Library ({d['skill_count']} Verified Tools) ===\n"
+                f"=== 🧰 Matrix Unified Self-Expanding Tool & Skill Forge ({ag_st['unified_total_tools_count']} Total Tools: {ag_st['atomic_primitives_count']} Atomic Primitives + {d['skill_count']} On-Chain / Self-Forged Tools) ===",
+                f"Atomic Capability Primitives (`ctx.*`): {', '.join(ag_st['builtin_tools'])}",
+                f"Self-Forged in Session: {ag_st.get('total_tools_self_forged', 0)} | Skill Root Hash: {d.get('skill_root_hash', '')[:16]}..\n",
             ]
             for sk in d.get("skills", []):
-                lines.append(f"▶ {sk['signature']}  [AST {sk['ast_hash'][:10]}..]")
+                k_tag = "🌍 Real-World Tool (ctx)" if sk.get("kind") == "real_world_tool" else "🧮 Algorithmic Skill"
+                lines.append(f"▶ {sk['signature']}  [{k_tag} | AST {sk['ast_hash'][:10]}..]")
                 lines.append(f"  {sk['description']}")
                 lines.append(sk["code"].strip() + "\n")
             write_console("\n".join(lines))
