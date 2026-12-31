@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.4.5)'
+        description: 'Release tag to create or update (e.g. v0.4.6)'
         required: false
-        default: 'v0.4.5'
+        default: 'v0.4.6'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Host/Browser Execution & Autonomous GitHub SKILL.md / Paper Research Engine (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Full-Python Self-Tooling, Host Software/OS Discovery & Failure-Driven Self-Healing Engine (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,18 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Host/Browser Execution & Autonomous GitHub `SKILL.md` / Docs / Paper Research Engine (`MTX`)
-            ### 全能宿主执行与遇障自研破局版：直控本机浏览器与应用、遇到未知任务自主检索 GitHub `SKILL.md` / 技术文档 / arXiv 论文、自动习得新技能并自造工具破局
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Turing-Complete Self-Tooling, Host Software/OS Discovery & Failure-Driven Self-Healing Engine (`MTX`)
+            ### 通用图灵完备自治破局版：解禁全功能 Python `import` 自造工具引擎、全盘宿主软件与文件生态感知、按需自装第三方库与失败驱动自主检索破局闭环
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.4`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.5`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.5`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.6`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🌐 Embodied Host Browser & Desktop OS Actuators (`open_browser_or_app` + `run_host_command`) / 直控本机浏览器与桌面系统命令**：
-               - 输入*“帮我打开浏览器”*、*“用浏览器打开某网站”*或桌面应用指令时，母体跨平台原生调起 Windows / macOS / Linux 真实浏览器与应用，并支持通过受控宿主命令行（自动隔离保护抗量子私钥与拦截破坏性磁盘指令）执行深度系统自动化任务！
-            2. **🔬 Autonomous Research-to-Skill Loop (`research_external_knowledge` + `install_learned_skill` + `~/.matrix/skills/`) / 遇到未知问题自主查 GitHub `SKILL.md`、技术文档与 arXiv 论文**：
-               - 当母体遇到没有现成工具的陌生任务或复杂问题时，不再停止或推脱，而是自动检索 **GitHub 开源仓库与智能体 `SKILL.md` 技能手册**、**技术文档**及 **arXiv 学术论文**，将学到的方法永久安装为本地 `~/.matrix/skills/<name>/SKILL.md` 技能与 `forge_tool` 可执行新工具，并当场调用完成任务！
-            3. **🛡️ Expanded HOT Anti-Helplessness Reflex / 全场景反权限借口纠偏**：
-               - 全面拦截*“无法操作你设备的浏览器”*、*“没有桌面或浏览器权限”*等大模型预训练惯性推脱，强制切入「宿主执行 → 自主检索学习 → 自造工具实操」破局闭环。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级（彻底解决“一整类未知软件与任意系统任务”而非单一特判）
+            1. **⚡ Unlocked Full-Python Two-Tier `forge_tool` (`~/.matrix/custom_tools/`) / 解禁全功能 Python `import` 自造宿主工具引擎**：
+               - 彻底打破旧版链上纯数学沙箱禁止 `import`、`try/except`、`with` 的限制！现在当母体遇到**任何没有现成工具的软件操作、桌面控制、系统自动化、数据库/文档解析或硬件交互**时，可直接现场编写带 `import`（`os`, `subprocess`, `ctypes`, `winreg`, `pathlib`, `sqlite3`, `urllib`, `zipfile` 等）的完整 Python 工具函数并通过 `assert` 自测，热挂载到当前会话且永久固化至 `~/.matrix/custom_tools/`（重启客户端依然保有，且严格红线隔离保护 `keystore_pqc.json` 私钥）。
+            2. **🖥️ Cross-Platform Installed Software Discovery & Host File Ecosystem Access / 全盘宿主软件生态自动寻址与桌面文件直达**：
+               - 自动感知宿主操作系统环境并跨平台检索任意已安装软件（Windows 注册表 `App Paths` / 开始菜单 `.lnk` / `Program Files`、macOS `/Applications` `.app` 包、Linux `.desktop` 与中英文常用软件别名），无论打开浏览器还是打开任意第三方软件、读写桌面/下载目录文件均可自主定位执行。
+            3. **📦 On-Demand Third-Party Package Self-Installer (`install_python_package`) & Failure-Driven Self-Healing / 按需自装第三方库与失败驱动自愈闭环**：
+               - 当任务需要专门的 Python 生态库（如 `playwright`, `pyautogui`, `openpyxl`, `pypdf`, `psutil` 等）时，母体可自主安装至 `~/.matrix/py_packages` 并立即在自造工具中 `import` 调用；任何工具首次尝试报错时自动注入自愈指令，驱动「报错诊断 → 检索文档/GitHub/论文 → 现场自造新工具 → 重试攻克」完整闭环！
 
             ---
 
