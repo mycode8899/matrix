@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.3.2"
-description = "Matrix Core v0.3.2: Clean 'Call Mother Mind API' Panel (OpenAI/DeepSeek-Compatible URL & Key Copy), Gray Live Thinking UX & Post-Quantum MTX Currency"
+version = "0.3.3"
+description = "Matrix Core v0.3.3: Full-Width Unclipped Blocks Explorer Tab, Removed Redundant Safe-Quit Button, Clean Mother Mind API Panel & Post-Quantum MTX Currency"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
