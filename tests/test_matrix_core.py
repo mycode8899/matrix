@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.3")
+        self.assertEqual(__version__, "0.4.4")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -5975,6 +5975,232 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 m_srv.shutdown()
                 m_srv.server_close()
+
+    def test_v044_always_on_agentic_cortex_proprioceptive_self_control_clear_conversation_and_anti_helplessness(
+        self,
+    ) -> None:
+        from http.server import BaseHTTPRequestHandler
+
+        seen_tools_each_call: list[list[str]] = []
+
+        class EmbodiedSelfControlMockLLM(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                msgs = body.get("messages") or []
+                t_names = [
+                    str((t.get("function") or {}).get("name", ""))
+                    for t in (body.get("tools") or [])
+                ]
+                seen_tools_each_call.append(t_names)
+
+                last_role = msgs[-1].get("role", "") if msgs else ""
+                last_txt = str(msgs[-1].get("content", "")) if msgs else ""
+                blob = json.dumps(msgs, ensure_ascii=False)
+
+                if last_role == "tool" or "[Tool Observation" in last_txt:
+                    if '"tool_forged_and_hot_mounted"' in last_txt:
+                        reply = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_run_forged_sc",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "tool_switch_lang_and_introspect",
+                                        "arguments": json.dumps({"target_lang": "en"}),
+                                    },
+                                }
+                            ],
+                        }
+                    elif '"conversation_cleared": true' in last_txt.lower():
+                        reply = {
+                            "role": "assistant",
+                            "content": "已为您直接清空当前钱包的对话上下文记忆。",
+                        }
+                    else:
+                        reply = {
+                            "role": "assistant",
+                            "content": "Switched Matrix Core UI language to English and verified GNW/HOT consciousness telemetry.",
+                        }
+                elif "[HOT Metacognitive Self-Correction]" in last_txt:
+                    # Step 2 after HOT anti-helplessness reflex caught Step 1's false refusal!
+                    reply = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_sc_clear",
+                                "type": "function",
+                                "function": {
+                                    "name": "control_matrix_self",
+                                    "arguments": json.dumps(
+                                        {"action": "clear_conversation"}
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                elif "清空对话" in last_txt:
+                    # Simulate a stubborn RLHF-conditioned LLM trying on Step 1 to claim it can't click UI buttons!
+                    reply = {
+                        "role": "assistant",
+                        "content": "抱歉，作为AI语言模型，我无法替你操作界面上的清空按钮，请您自己手动点击按钮。",
+                    }
+                elif "复合自控工具" in last_txt:
+                    forged_sc_code = (
+                        "def tool_switch_lang_and_introspect(ctx, target_lang):\n"
+                        '    """Switch Matrix Core UI language and introspect consciousness metrics."""\n'
+                        "    r_lang = ctx.self_control('set_ui_language', {'lang': target_lang})\n"
+                        "    r_cons = ctx.inspect_consciousness()\n"
+                        "    return {'ok': True, 'lang': r_lang['lang'], 'cons_ok': r_cons['ok']}\n"
+                    )
+                    forged_sc_test = (
+                        "res = tool_switch_lang_and_introspect(ctx, 'en')\n"
+                        "assert res['ok'] is True\n"
+                        "assert res['lang'] == 'en'\n"
+                        "assert res['cons_ok'] is True\n"
+                    )
+                    reply = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_forge_sc",
+                                "type": "function",
+                                "function": {
+                                    "name": "forge_tool",
+                                    "arguments": json.dumps(
+                                        {
+                                            "code": forged_sc_code,
+                                            "test_code": forged_sc_test,
+                                        }
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                else:
+                    reply = {
+                        "role": "assistant",
+                        "content": "已记录第一轮对话内容：暗号 MATRIX-999。",
+                    }
+
+                raw = json.dumps(
+                    {"choices": [{"message": reply}]}, ensure_ascii=False
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        sc_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), EmbodiedSelfControlMockLLM)
+        threading.Thread(target=sc_llm_srv.serve_forever, daemon=True).start()
+        sc_llm_url = f"http://127.0.0.1:{sc_llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_v044:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_v044,
+                node_name="Matrix-V044-Embodied",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            _ = srv.start_background()
+            try:
+                eng = srv.engine
+                eng.save_llm_config("openai_compatible", sc_llm_url, "deepseek-v044", api_key="k-v044")
+                _solve_for_engine(
+                    eng,
+                    model_id="v044-miner",
+                    cortex_role="data",
+                    cortex_content="Funding wallet for V0.4.4 always-on proprioceptive self-control test.",
+                )
+
+                # 1. Security Boundary Check: private key export & outbound MTX transfers are strictly blocked!
+                sec_pk = eng.agentic_executor.execute_tool(
+                    "control_matrix_self", {"action": "export_private_key"}
+                )
+                sec_tx = eng.agentic_executor.execute_tool(
+                    "control_matrix_self", {"action": "transfer_mtx"}
+                )
+                self.assertFalse(sec_pk["ok"])
+                self.assertTrue(sec_pk["security_boundary"])
+                self.assertFalse(sec_tx["ok"])
+                self.assertTrue(sec_tx["security_boundary"])
+
+                # 2. Turn 1 (plain message with ZERO legacy keywords) STILL receives the full unified tools schema!
+                seen_tools_each_call.clear()
+                r1 = eng.query_matrix_mind("请帮我记住暗号 MATRIX-999", lang="zh")
+                self.assertIn("control_matrix_self", seen_tools_each_call[0])
+                self.assertIn("forge_tool", seen_tools_each_call[0])
+                self.assertEqual(eng.get_active_wallet_conversation()["total_turns"], 1)
+
+                # 3. User asks "帮我清空对话":
+                #    - Step 1 LLM tries to refuse ("抱歉，作为AI语言模型，我无法替你操作界面上的清空按钮...")
+                #    - HOT Metacognitive Anti-Helplessness Reflex intercepts it, forces `control_matrix_self("clear_conversation")`
+                #    - Conversation memory is wiped to 0 turns (NOT re-polluted!), and `conversation_cleared=True` is returned!
+                r_clear = eng.query_matrix_mind("帮我清空对话", lang="zh")
+                self.assertTrue(r_clear["conversation_cleared"])
+                self.assertTrue(
+                    r_clear["agentic_execution"]["helpless_reflex_corrected"]
+                )
+                self.assertIn(
+                    "control_matrix_self",
+                    r_clear["agentic_execution"]["tools_invoked"],
+                )
+                self.assertIn(
+                    {"type": "conversation_cleared"}, r_clear["ui_effects"]
+                )
+                self.assertEqual(eng.get_active_wallet_conversation()["total_turns"], 0)
+                self.assertNotIn("无法替你操作", r_clear["collective_response"])
+
+                # 4. Self-Forging a Composite Proprioceptive Tool (`ctx.self_control` + `ctx.inspect_consciousness`)
+                #    via `forge_tool`, hot-mounting & switching UI language live, AND sealing on-chain!
+                eng.set_ui_lang("zh")
+                r_forge_sc = eng.query_matrix_mind(
+                    "请现场编写一个复合自控工具把界面改成英文并内省自身意识状态",
+                    lang="zh",
+                )
+                self.assertEqual(eng.ui_lang, "en")
+                self.assertIn(
+                    "tool_switch_lang_and_introspect",
+                    r_forge_sc["agentic_execution"]["forged_tools"],
+                )
+                self.assertIn(
+                    {"type": "ui_language_changed", "lang": "en"},
+                    r_forge_sc["ui_effects"],
+                )
+
+                # Mine next block -> verify `tool_switch_lang_and_introspect` seals cleanly on-chain via `MockCtx`!
+                _solve_for_engine(
+                    eng,
+                    model_id="v044-sealer",
+                    cortex_role="compute",
+                    cortex_content="Sealing forged proprioceptive self-control tool onto Matrix blockchain.",
+                )
+                self.assertIn(
+                    "tool_switch_lang_and_introspect",
+                    eng.mind.skill_library.skills,
+                )
+                self.assertGreater(
+                    eng.mind.skill_library.skills[
+                        "tool_switch_lang_and_introspect"
+                    ].created_height,
+                    0,
+                )
+            finally:
+                srv.shutdown()
+                sc_llm_srv.shutdown()
+                sc_llm_srv.server_close()
 
 
 if __name__ == "__main__":
