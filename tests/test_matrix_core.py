@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.9")
+        self.assertEqual(__version__, "0.4.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -4738,6 +4738,360 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             finally:
                 solo_ai_srv.shutdown()
                 solo_ai_srv.server_close()
+
+    def test_v040_multi_step_agentic_executor_clock_web_workspace_self_repair_and_openai_tools(self) -> None:
+        # End-to-end verification of Matrix Core V0.4.0 Multi-Step Autonomous Agentic Engine:
+        #   1. Built-in `get_current_time`, `get_matrix_chain_status`, workspace path-traversal guard (`../` blocked),
+        #      `web_search`, `fetch_url`, `write_file`, `edit_file`, `read_file`, `list_files`, and `run_python_script`;
+        #   2. Multi-step ReAct loop (`Plan -> Tool Call -> Observe Error -> Self-Fix via edit_file -> Re-Test -> Final Answer`):
+        #      writes a buggy script (`1 // 0`), catches real `ZeroDivisionError` from `run_python_script`, fixes it with
+        #      `edit_file`, re-verifies `exit_code == 0`, searches & fetches live URL data, and emits live step progress;
+        #   3. OpenAI `tools` / `tool_calls` Function-Calling compatibility on `POST /v1/chat/completions` (`finish_reason == "tool_calls"`
+        #      followed by `role == "tool"` synthesis -> `finish_reason == "stop"`), billed cleanly in `MTX`!
+
+        class MockWebAndSearchServer(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_GET(self):
+                if self.path.startswith("/search"):
+                    body = json.dumps(
+                        {
+                            "results": [
+                                {
+                                    "title": "Matrix V0.4.0 Agentic Spec",
+                                    "url": f"http://127.0.0.1:{self.server.server_address[1]}/doc",
+                                    "snippet": "Multi-step ReAct loop with real-time clock and workspace tools.",
+                                }
+                            ]
+                        }
+                    ).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                html_doc = (
+                    "<html><head><title>Matrix Live Doc</title></head>"
+                    "<body><h1>Agentic Magic Token: MATRIX_LIVE_4042</h1></body></html>"
+                ).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html_doc)))
+                self.end_headers()
+                self.wfile.write(html_doc)
+
+        web_srv = FastThreadingHTTPServer(("127.0.0.1", 0), MockWebAndSearchServer)
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_base = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        class MultiStepAgenticMockLLM(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                req = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                msgs = req.get("messages") or []
+                req_tools = req.get("tools") or []
+                tool_names = {
+                    str((t.get("function") or {}).get("name", ""))
+                    for t in req_tools
+                    if isinstance(t, dict)
+                }
+
+                # Branch A: External OpenAI Function-Calling test (`deploy_cloud_worker` tool)
+                if "deploy_cloud_worker" in tool_names:
+                    has_tool_obs = any(
+                        m.get("role") == "tool"
+                        or "Tool Observation" in str(m.get("content", ""))
+                        for m in msgs
+                    )
+                    if not has_tool_obs:
+                        msg_out = {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_deploy_01",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "deploy_cloud_worker",
+                                        "arguments": json.dumps(
+                                            {"region": "ap-east-1", "replicas": 3}
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    else:
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "Deployment confirmed in ap-east-1 with 3 active replicas (worker-ok-99).",
+                        }
+                    raw = json.dumps({"choices": [{"message": msg_out}]}).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+
+                # Branch B: Built-in Multi-Step ReAct Agentic Loop (4 turns with bug self-fix!)
+                tool_msgs = [
+                    m
+                    for m in msgs
+                    if m.get("role") == "tool"
+                    or "[Tool Observation" in str(m.get("content", ""))
+                ]
+                n_obs = len(tool_msgs)
+                if n_obs == 0:
+                    # Step 1: Check real current time + write initial buggy script to workspace
+                    reply_obj = {
+                        "thought": "Get live system time and write initial fib_check.py script.",
+                        "tool_calls": [
+                            {
+                                "name": "get_current_time",
+                                "arguments": {"timezone_offset_hours": 8},
+                            },
+                            {
+                                "name": "write_file",
+                                "arguments": {
+                                    "path": "project/fib_check.py",
+                                    "content": "val = 144 // 0\nprint('FIB_OK:', val)\n",
+                                },
+                            },
+                        ],
+                    }
+                elif n_obs <= 2:
+                    # Step 2: Run script -> will hit real ZeroDivisionError!
+                    reply_obj = {
+                        "thought": "Run project/fib_check.py to test it.",
+                        "tool_calls": [
+                            {
+                                "name": "run_python_script",
+                                "arguments": {"script_path": "project/fib_check.py"},
+                            }
+                        ],
+                    }
+                elif n_obs == 3:
+                    # Step 3: Saw ZeroDivisionError -> fix file with edit_file, re-run script, search web & fetch doc!
+                    last_obs_txt = str(tool_msgs[-1].get("content", ""))
+                    assert "ZeroDivisionError" in last_obs_txt
+                    reply_obj = {
+                        "thought": "Fix ZeroDivisionError via edit_file, re-run script, and fetch live web doc.",
+                        "tool_calls": [
+                            {
+                                "name": "edit_file",
+                                "arguments": {
+                                    "path": "project/fib_check.py",
+                                    "target": "144 // 0",
+                                    "replacement": "144 // 12",
+                                },
+                            },
+                            {
+                                "name": "run_python_script",
+                                "arguments": {"script_path": "project/fib_check.py"},
+                            },
+                            {
+                                "name": "web_search",
+                                "arguments": {"query": "Matrix V0.4.0 Agentic Spec"},
+                            },
+                            {
+                                "name": "fetch_url",
+                                "arguments": {"url": f"{web_base}/doc"},
+                            },
+                        ],
+                    }
+                else:
+                    all_obs_blob = "\n".join(str(m.get("content", "")) for m in tool_msgs)
+                    assert "FIB_OK: 12" in all_obs_blob
+                    assert "MATRIX_LIVE_4042" in all_obs_blob
+                    t_first = json.loads(str(tool_msgs[0].get("content", "{}")))
+                    cur_dt = t_first.get("local_datetime", "")
+                    reply_obj = {
+                        "final_answer": (
+                            f"当前系统时间：{cur_dt}。已在工作区创建并自动修复验证 `project/fib_check.py` "
+                            f"(实测输出 `FIB_OK: 12`)，且联网抓取验证标记 `MATRIX_LIVE_4042`。"
+                        )
+                    }
+
+                raw = json.dumps(
+                    {"choices": [{"message": {"content": json.dumps(reply_obj, ensure_ascii=False)}}]}
+                ).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        agent_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), MultiStepAgenticMockLLM)
+        threading.Thread(target=agent_llm_srv.serve_forever, daemon=True).start()
+        agent_llm_url = f"http://127.0.0.1:{agent_llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_v040:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_v040,
+                node_name="Matrix-Agentic-V040",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                eng = srv.engine
+                eng.agentic_executor.allow_loopback_fetch = True
+                eng.agentic_executor.web_search_endpoint_override = f"{web_base}/search"
+                eng.save_llm_config(
+                    "openai_compatible",
+                    agent_llm_url,
+                    "deepseek-agentic-v040",
+                    api_key="k-v040",
+                )
+
+                # 1. Verify workspace sandbox path-traversal defense (`../escape.txt` strictly blocked!)
+                esc = eng.agentic_executor.execute_tool(
+                    "write_file", {"path": "../escape.txt", "content": "nope"}
+                )
+                self.assertFalse(esc["ok"])
+                self.assertIn("escapes controlled Agent Workspace", esc["error"])
+
+                # 2. Run Multi-Step ReAct Task (Clock + Write Buggy File + Run & Catch Error + Edit Fix + Re-Run + Web Search + Fetch URL!)
+                progress_events: list[str] = []
+                res = eng.query_matrix_mind(
+                    "现在几点了？请联网搜索资料并在工作区写一个 project/fib_check.py 脚本运行验证",
+                    lang="zh",
+                    on_progress=progress_events.append,
+                )
+                self.assertEqual(
+                    res["inference_mode"], "agentic_multi_step_react_executor"
+                )
+                ag_meta = res["agentic_execution"]
+                self.assertTrue(ag_meta["agentic_used"])
+                self.assertEqual(
+                    ag_meta["tools_invoked"],
+                    [
+                        "get_current_time",
+                        "write_file",
+                        "run_python_script",
+                        "edit_file",
+                        "run_python_script",
+                        "web_search",
+                        "fetch_url",
+                    ],
+                )
+                self.assertIn("project/fib_check.py", ag_meta["workspace_artifacts"])
+                self.assertIn("FIB_OK: 12", res["collective_response"])
+                self.assertIn("MATRIX_LIVE_4042", res["collective_response"])
+                self.assertGreaterEqual(len(progress_events), 4)
+                saved_py = (
+                    eng.agentic_executor.workspace_root / "project" / "fib_check.py"
+                ).read_text(encoding="utf-8")
+                self.assertIn("144 // 12", saved_py)
+
+                # 3. Verify OpenAI `tools` / `tool_calls` Function-Calling Protocol on `POST /v1/chat/completions`!
+                _solve_for_engine(
+                    eng,
+                    model_id="v040-funder",
+                    cortex_role="compute",
+                    cortex_content="Funding wallet with MTX to invoke OpenAI function-calling endpoint.",
+                )
+                w_api_key = eng.get_active_wallet_api_key()
+                ext_tools = [
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "deploy_cloud_worker",
+                            "description": "Deploy worker replicas to a cloud region",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "region": {"type": "string"},
+                                    "replicas": {"type": "integer"},
+                                },
+                                "required": ["region", "replicas"],
+                            },
+                        },
+                    }
+                ]
+                fc_req_1 = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-audit",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": "Deploy 3 worker replicas in ap-east-1.",
+                                }
+                            ],
+                            "tools": ext_tools,
+                            "tool_choice": "auto",
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {w_api_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(fc_req_1, timeout=10.0) as r1:
+                    d1 = json.loads(r1.read().decode("utf-8"))
+                ch1 = d1["choices"][0]
+                self.assertEqual(ch1["finish_reason"], "tool_calls")
+                tcs_1 = ch1["message"]["tool_calls"]
+                self.assertEqual(len(tcs_1), 1)
+                self.assertEqual(tcs_1[0]["function"]["name"], "deploy_cloud_worker")
+                self.assertEqual(
+                    json.loads(tcs_1[0]["function"]["arguments"]),
+                    {"region": "ap-east-1", "replicas": 3},
+                )
+
+                # Turn 2: Return `role: "tool"` observation -> receives `finish_reason == "stop"`!
+                fc_req_2 = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-audit",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": "Deploy 3 worker replicas in ap-east-1.",
+                                },
+                                ch1["message"],
+                                {
+                                    "role": "tool",
+                                    "tool_call_id": tcs_1[0]["id"],
+                                    "name": "deploy_cloud_worker",
+                                    "content": json.dumps(
+                                        {"status": "deployed", "cluster_id": "worker-ok-99"}
+                                    ),
+                                },
+                            ],
+                            "tools": ext_tools,
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {w_api_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(fc_req_2, timeout=10.0) as r2:
+                    d2 = json.loads(r2.read().decode("utf-8"))
+                ch2 = d2["choices"][0]
+                self.assertEqual(ch2["finish_reason"], "stop")
+                self.assertIn("worker-ok-99", ch2["message"]["content"])
+            finally:
+                srv.shutdown()
+                agent_llm_srv.shutdown()
+                agent_llm_srv.server_close()
+                web_srv.shutdown()
+                web_srv.server_close()
 
 
 if __name__ == "__main__":
