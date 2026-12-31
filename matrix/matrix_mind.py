@@ -21,7 +21,10 @@ import re
 from typing import Any
 
 from matrix.global_workspace import GlobalNeuronalWorkspace
-from matrix.higher_order_metacognition import HigherOrderMetacognitionLayer
+from matrix.higher_order_metacognition import (
+    DefaultModeNetworkEngine,
+    HigherOrderMetacognitionLayer,
+)
 from matrix.neural_router import OnChainNeuralRouter, _fold_target_16d
 from matrix.self_evolution import (
     GENESIS_KERNEL_V1_CODE,
@@ -244,6 +247,7 @@ class MatrixMind:
         self.skill_library = OnChainSkillLibrary()
         self.gnw = GlobalNeuronalWorkspace()
         self.hot_metacognition = HigherOrderMetacognitionLayer()
+        self.dmn = DefaultModeNetworkEngine()
         self.reset()
 
     def reset(self) -> None:
@@ -284,6 +288,7 @@ class MatrixMind:
         self.skill_library = OnChainSkillLibrary()
         self.gnw = GlobalNeuronalWorkspace()
         self.hot_metacognition = HigherOrderMetacognitionLayer()
+        self.dmn = DefaultModeNetworkEngine()
         self.dao_boosted_organ: str = ""
 
     def recommended_scarce_role(self) -> str:
@@ -992,6 +997,29 @@ class MatrixMind:
         ).hexdigest()
         return gnw_event
 
+    def run_dmn_resting_pulse(
+        self, *, now_ms: int | None = None, force: bool = False
+    ) -> dict[str, Any]:
+        all_memories = [
+            *self.data_corpus,
+            *self.compute_steps,
+            *self.code_evolutions,
+            *self.storage_proofs,
+            *self.survival_heartbeats,
+        ]
+        return self.dmn.run_resting_reflection_pulse(
+            all_memories=all_memories,
+            neural_router=self.neural_router,
+            active_kernel_fn=self._active_kernel_fn,
+            hot_layer=self.hot_metacognition,
+            fold_target_16d_fn=_fold_target_16d,
+            embed_64d_fn=embed_text_64d,
+            kernel_version=self.kernel_version,
+            evolution_generation=self.evolution_generation,
+            now_ms=now_ms,
+            force=force,
+        )
+
     def select_memories_via_active_kernel(
         self, query_text: str, top_k: int = 5
     ) -> list[dict[str, Any]]:
@@ -1171,6 +1199,7 @@ class MatrixMind:
                 gnw_ema_confidence=self.gnw.ema_confidence,
                 lang=lang,
             ),
+            "dmn_resting_network": self.dmn.snapshot(lang=lang),
             "skill_count": len(self.skill_library.skills),
             "skill_root_hash": self.skill_library.skill_root_hash,
             "recent_skills": self.skill_library.list_skills()[-6:],

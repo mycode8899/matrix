@@ -1460,6 +1460,7 @@ class MatrixCoreEngine:
 
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
+            self.mind.dmn.notify_task_positive_activity()
             matched = self._select_memories_with_reintegrated_locked(clean_q, top_k=5)
             citations = self.mind.format_citations(matched)
             queued = (
@@ -1548,7 +1549,7 @@ class MatrixCoreEngine:
     def get_hot_metacognition_state(self, lang: str = "") -> dict[str, Any]:
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
-            return self.mind.hot_metacognition.snapshot(
+            snap = self.mind.hot_metacognition.snapshot(
                 kernel_version=self.mind.kernel_version,
                 evolution_generation=self.mind.evolution_generation,
                 skill_count=len(self.mind.skill_library.skills),
@@ -1556,6 +1557,19 @@ class MatrixCoreEngine:
                 gnw_ema_confidence=self.mind.gnw.ema_confidence,
                 lang=eff_lang,
             )
+            snap["dmn_resting_network"] = self.mind.dmn.snapshot(lang=eff_lang)
+            return snap
+
+    def get_dmn_state(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            return self.mind.dmn.snapshot(lang=eff_lang)
+
+    def run_dmn_resting_self_reflection_pulse(
+        self, *, now_ms: int | None = None, force: bool = False
+    ) -> dict[str, Any]:
+        with self._lock:
+            return self.mind.run_dmn_resting_pulse(now_ms=now_ms, force=force)
 
     def _select_memories_with_reintegrated_locked(
         self, query_text: str, top_k: int = 5
@@ -2382,6 +2396,7 @@ class MatrixCoreEngine:
 
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
+            self.mind.dmn.notify_task_positive_activity()
             payer_kp = self._require_logged_in_locked()
             payer_addr = self.address
             avail = self._available_balance_locked(payer_addr)
@@ -4254,6 +4269,7 @@ class MatrixCoreEngine:
                 self.tx_mempool.pop(tx.tx_id, None)
 
             if persist:
+                self.mind.dmn.notify_task_positive_activity()
                 self._save_chain_to_disk_locked()
             gnw_ignited_now = bool(gnw_ev.get("ignited", False))
             gnw_gt_decision: dict[str, Any] | None = None
