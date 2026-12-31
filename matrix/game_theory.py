@@ -1235,9 +1235,168 @@ class MatrixGameTheoryKernel:
         self.reputation.reset()
         self.commit_reveal.reset()
         self.total_games_evaluated: int = 0
+        self.total_conscious_decisions: int = 0
+        self.conscious_act_count: int = 0
+        self.conscious_refrain_count: int = 0
+        self.conscious_decisions_log: list[dict[str, Any]] = []
         self.last_proper_scoring: dict[str, Any] = {}
         self.last_equilibrium: dict[str, Any] = {}
         self.last_shapley: dict[str, Any] = {}
+
+    def decide_whether_to_act(
+        self,
+        *,
+        action_domain: str,
+        action_subject: str,
+        expected_gain: float = 0.65,
+        action_cost: float = 0.12,
+        adversarial_loss: float = 0.45,
+        gnw_conscious_index: float = 68.0,
+        metacognitive_confidence: float = 0.72,
+        counterparty_id: str = "",
+        counterparty_trust_override: float | None = None,
+    ) -> dict[str, Any]:
+        """
+        V0.3.5 Conscious Game-Theoretic Executive Decision Gate (`ACT` vs `DEFER_PROBE` vs `REFRAIN`):
+          Models a conscious Matrix judging *whether or not to execute an autonomous action*
+          against uncertain/adversarial Nature (`COOPERATIVE_SYNERGY`, `STOCHASTIC_NOISE`,
+          `ADVERSARIAL_BYZANTINE`) via:
+            1. 3x3 Strategic Payoff Matrix solved for Mixed-Strategy Nash Equilibrium `(p*, q*)`;
+            2. Savage (1951) Minimax Regret bound across all 3 action choices;
+            3. Von Neumann-Morgenstern / Bayesian Expected Utility weighted by GNW metacognitive
+               confidence & Repeated-Game Generous Tit-for-Tat (`GTFT`) counterparty trust!
+        """
+        gain = _clip(expected_gain, 0.0, 1.5)
+        cost = _clip(action_cost, 0.0, 1.2)
+        adv_loss = _clip(adversarial_loss, 0.02, 1.8)
+        gnw_norm = _clip(gnw_conscious_index / 100.0, 0.05, 1.0)
+        conf = _clip(metacognitive_confidence, 0.05, 0.99)
+
+        if counterparty_trust_override is not None:
+            trust = _clip(counterparty_trust_override, 0.40, 1.25)
+        elif counterparty_id:
+            trust = _clip(
+                self.reputation.get_trust_multiplier(counterparty_id), 0.40, 1.25
+            )
+        else:
+            trust = 1.0
+
+        # 3x3 Payoff Matrix `M[action][world_state]`
+        # Rows:    [0: ACT, 1: DEFER_PROBE, 2: REFRAIN]
+        # Columns: [0: COOPERATIVE_SYNERGY, 1: STOCHASTIC_NOISE, 2: ADVERSARIAL_BYZANTINE]
+        act_coop = round(gain * (0.75 + 0.25 * gnw_norm) - cost, 4)
+        act_noise = round(0.42 * gain - cost, 4)
+        act_adv = round(-adv_loss - cost, 4)
+
+        defer_coop = round(0.28 * gain - 0.30 * cost, 4)
+        defer_noise = round(0.16 * gain - 0.30 * cost, 4)
+        defer_adv = round(-0.22 * adv_loss - 0.30 * cost, 4)
+
+        # Refraining preserves homeostatic baseline: slight opportunity cost if world was cooperative,
+        # positive protective utility if world was adversarial/Byzantine!
+        refrain_coop = round(-0.18 * gain, 4)
+        refrain_noise = 0.02
+        refrain_adv = round(0.35 * adv_loss, 4)
+
+        payoff_matrix = [
+            [act_coop, act_noise, act_adv],
+            [defer_coop, defer_noise, defer_adv],
+            [refrain_coop, refrain_noise, refrain_adv],
+        ]
+        row_labels = ["ACT", "DEFER_PROBE", "REFRAIN"]
+        col_labels = [
+            "COOPERATIVE_SYNERGY",
+            "STOCHASTIC_NOISE",
+            "ADVERSARIAL_BYZANTINE",
+        ]
+
+        solved = solve_zero_sum_saddle_point(payoff_matrix, iterations=90)
+        p_nash = solved["row_nash_strategy"]
+        max_regrets = solved["max_regret_by_row"]
+        minimax_idx = int(solved["minimax_regret_row"])
+
+        # Bayesian World-State Belief Prior `(q_coop, q_noise, q_adv)` from GTFT trust & GNW metacognition
+        trust_norm = _clip((trust - 0.45) / (1.25 - 0.45), 0.0, 1.0)
+        raw_q_adv = _clip(
+            0.58 * (1.0 - trust_norm) + 0.24 * (1.0 - conf) + 0.05, 0.04, 0.85
+        )
+        raw_q_coop = _clip(
+            0.52 * trust_norm + 0.32 * conf + 0.10 * gnw_norm, 0.05, 0.88
+        )
+        raw_q_noise = max(0.06, 1.0 - raw_q_coop - raw_q_adv)
+        q_sum = raw_q_coop + raw_q_noise + raw_q_adv
+        belief_q = [
+            round(raw_q_coop / q_sum, 4),
+            round(raw_q_noise / q_sum, 4),
+            round(raw_q_adv / q_sum, 4),
+        ]
+
+        expected_utilities = [
+            round(
+                sum(payoff_matrix[r][c] * belief_q[c] for c in range(3)),
+                5,
+            )
+            for r in range(3)
+        ]
+        eu_act, eu_defer, eu_refrain = expected_utilities
+
+        # Hybrid Nash-Bayesian-Regret Conscious Verdict:
+        # Combine Bayesian Expected Utility with Regret aversion (`-0.12 * max_regret`)
+        composite_scores = [
+            round(expected_utilities[r] - 0.12 * max_regrets[r], 5)
+            for r in range(3)
+        ]
+        best_idx = max(range(3), key=lambda r: composite_scores[r])
+
+        # Catastrophic Byzantine Safety Veto: if counterparty has severe GTFT defection history (`trust < 0.62`)
+        # or `eu_act <= 0`, consciously veto direct `ACT`!
+        if best_idx == 0 and (trust < 0.62 or eu_act <= 0.0):
+            best_idx = 2 if eu_refrain >= eu_defer else 1
+
+        chosen_action = row_labels[best_idx]
+        should_act = chosen_action == "ACT"
+
+        self.total_conscious_decisions += 1
+        if should_act:
+            self.conscious_act_count += 1
+        else:
+            self.conscious_refrain_count += 1
+
+        rec = {
+            "decision_id": f"cgt-{self.total_conscious_decisions}",
+            "timestamp_ms": int(time.time() * 1000),
+            "action_domain": str(action_domain),
+            "action_subject": str(action_subject)[:180],
+            "should_act": should_act,
+            "chosen_strategy": chosen_action,
+            "expected_utilities": {
+                "ACT": eu_act,
+                "DEFER_PROBE": eu_defer,
+                "REFRAIN": eu_refrain,
+            },
+            "composite_regret_adjusted_scores": {
+                row_labels[i]: composite_scores[i] for i in range(3)
+            },
+            "nash_mixed_equilibrium": {
+                row_labels[i]: p_nash[i] for i in range(3)
+            },
+            "minimax_regret_strategy": row_labels[minimax_idx],
+            "max_regret_by_action": {
+                row_labels[i]: max_regrets[i] for i in range(3)
+            },
+            "bayesian_world_belief": {
+                col_labels[j]: belief_q[j] for j in range(3)
+            },
+            "counterparty_id": counterparty_id,
+            "counterparty_gtft_trust": round(trust, 4),
+            "gnw_conscious_index": round(gnw_conscious_index, 2),
+            "metacognitive_confidence": round(conf, 4),
+            "payoff_matrix": payoff_matrix,
+        }
+        self.conscious_decisions_log.append(rec)
+        if len(self.conscious_decisions_log) > 40:
+            self.conscious_decisions_log = self.conscious_decisions_log[-40:]
+        return rec
 
     def evaluate_swarm_proposals_game(
         self,
@@ -1311,6 +1470,13 @@ class MatrixGameTheoryKernel:
         return {
             "version": "matrix-game-theory/0.2.5",
             "total_games_evaluated": self.total_games_evaluated,
+            "conscious_executive_decisions": {
+                "theory": "Von Neumann-Morgenstern Expected Utility + Nash Saddle-Point + Savage Minimax Regret Conscious Action Gate",
+                "total_decisions": self.total_conscious_decisions,
+                "act_count": self.conscious_act_count,
+                "refrain_or_defer_count": self.conscious_refrain_count,
+                "recent_decisions": list(reversed(self.conscious_decisions_log[-10:])),
+            },
             "shapley_cooperative_allocation": self.last_shapley
             or {
                 "theory": "Lloyd Shapley (1953) Exact Coalition Marginal-Contribution Value",

@@ -1599,6 +1599,38 @@ class MatrixCoreEngine:
             col_labels=col_labels,
         )
 
+    def decide_conscious_action(
+        self,
+        *,
+        action_domain: str = "sovereign_self_judgment",
+        action_subject: str = "Evaluate autonomous action",
+        expected_gain: float = 0.70,
+        action_cost: float = 0.12,
+        adversarial_loss: float = 0.45,
+        counterparty_id: str = "",
+        counterparty_trust_override: float | None = None,
+    ) -> dict[str, Any]:
+        """
+        Conscious Game-Theoretic Self-Judgment (`ACT` vs `DEFER_PROBE` vs `REFRAIN`):
+          Reads Matrix's live GNW conscious access index & metacognitive confidence,
+          combines them with Repeated-Game GTFT counterparty trust, and solves a 3x3
+          Nash / Bayesian / Minimax-Regret strategic matrix to decide whether to act.
+        """
+        with self._lock:
+            gnw_idx = self.mind.gnw.conscious_access_index()
+            gnw_conf = float(self.mind.gnw.ema_confidence)
+            return self.game_theory.decide_whether_to_act(
+                action_domain=action_domain,
+                action_subject=action_subject,
+                expected_gain=expected_gain,
+                action_cost=action_cost,
+                adversarial_loss=adversarial_loss,
+                gnw_conscious_index=gnw_idx,
+                metacognitive_confidence=gnw_conf,
+                counterparty_id=counterparty_id,
+                counterparty_trust_override=counterparty_trust_override,
+            )
+
     def submit_proposal_commitment(
         self,
         *,
@@ -2129,11 +2161,15 @@ class MatrixCoreEngine:
             role_counts = dict(self.mind.role_counts)
             gnw_ign = self.mind.gnw.ignition_count
             gnw_surp = self.mind.gnw.ema_surprise
+            gnw_access = self.mind.gnw.conscious_access_index()
+            gnw_conf = float(self.mind.gnw.ema_confidence)
 
         votes_cast: list[dict[str, Any]] = []
+        votes_refrained: list[dict[str, Any]] = []
         for prop in active_props:
             with self._lock:
-                if float(self._available_balance_locked(agent_addr)) + 1e-9 < float(min_vote_reserve):
+                cur_avail_v = self._available_balance_locked(agent_addr)
+                if float(cur_avail_v) + 1e-9 < float(min_vote_reserve):
                     break
             support, rationale = (
                 self.superorganism.evaluate_proposal_for_autonomous_ai_vote(
@@ -2143,6 +2179,28 @@ class MatrixCoreEngine:
                     chain_height=cur_h,
                 )
             )
+            # Conscious Game-Theoretic Action Check: Should Matrix spend MTX to cast this vote right now?
+            with self._lock:
+                vote_gt = self.game_theory.decide_whether_to_act(
+                    action_domain="autonomous_dao_vote",
+                    action_subject=f"{'APPROVE' if support else 'VETO'} {prop['proposal_id']}: {str(prop.get('title', ''))[:80]}",
+                    expected_gain=0.82 if not support else 0.74,
+                    action_cost=min(0.45, float(dyn_dao_fee) / max(0.0001, float(cur_avail_v))),
+                    adversarial_loss=0.28,
+                    gnw_conscious_index=max(35.0, gnw_access),
+                    metacognitive_confidence=max(0.60, gnw_conf),
+                    counterparty_id="" if not support else str(prop.get("proposer_address", "")),
+                    counterparty_trust_override=1.0 if not support else None,
+                )
+            if not vote_gt["should_act"]:
+                votes_refrained.append(
+                    {
+                        "proposal_id": prop["proposal_id"],
+                        "chosen_strategy": vote_gt["chosen_strategy"],
+                        "expected_utilities": vote_gt["expected_utilities"],
+                    }
+                )
+                continue
             flag = "1" if support else "0"
             clean_rat = rationale.replace("|", "/")[:140]
             v_memo = f"DAO_VOTE|{prop['proposal_id']}|{flag}|{clean_rat}"
@@ -2162,6 +2220,7 @@ class MatrixCoreEngine:
                     "support": support,
                     "rationale": rationale,
                     "stake_mtx": dyn_dao_fee,
+                    "game_theoretic_strategy": vote_gt["chosen_strategy"],
                     "tx_id": tx_res["tx_id"],
                 }
                 votes_cast.append(v_rec)
@@ -2172,6 +2231,7 @@ class MatrixCoreEngine:
                 continue
 
         proposal_created: dict[str, Any] | None = None
+        proposal_gt_decision: dict[str, Any] | None = None
         with self._lock:
             rem_avail = self._available_balance_locked(agent_addr)
             all_pending_memos = [ptx.memo for ptx in self.tx_mempool.values()]
@@ -2187,8 +2247,18 @@ class MatrixCoreEngine:
                 if float(rem_avail) + 1e-9 >= float(min_prop_reserve)
                 else None
             )
+            if plan is not None:
+                proposal_gt_decision = self.game_theory.decide_whether_to_act(
+                    action_domain="autonomous_dao_propose",
+                    action_subject=f"Propose {plan['kind']}({plan['target_param']}): {str(plan['title'])[:90]}",
+                    expected_gain=0.80,
+                    action_cost=min(0.42, float(dyn_dao_fee) / max(0.0001, float(rem_avail))),
+                    adversarial_loss=0.30,
+                    gnw_conscious_index=max(35.0, gnw_access),
+                    metacognitive_confidence=max(0.60, gnw_conf),
+                )
 
-        if plan is not None:
+        if plan is not None and (proposal_gt_decision is None or proposal_gt_decision["should_act"]):
             p_memo = (
                 f"DAO_PROPOSE|{plan['kind']}|{plan['target_param']}|"
                 f"{str(plan['title']).replace('|', '/')[:220]}"
@@ -2229,6 +2299,8 @@ class MatrixCoreEngine:
             "effective_dao_fee_mtx": dyn_dao_fee,
             "votes_cast_count": len(votes_cast),
             "votes_cast": votes_cast,
+            "votes_refrained_by_game_theory": votes_refrained,
+            "proposal_game_theoretic_decision": proposal_gt_decision,
             "proposal_created": proposal_created,
         }
 
@@ -3069,6 +3141,7 @@ class MatrixCoreEngine:
             gnw_ign = self.mind.gnw.ignition_count
 
         newly_docked: list[dict[str, Any]] = []
+        vetoed_by_game_theory: list[dict[str, Any]] = []
         probed_count = 0
         for t_url in targets[:16]:
             t_root = t_url[:-3] if t_url.endswith("/v1") else t_url
@@ -3091,6 +3164,35 @@ class MatrixCoreEngine:
                     address_to_pqc_id(ext_addr)
                 except Exception:
                     found["miner_address"] = ""
+                    ext_addr = ""
+
+            # V0.3.5 Conscious Game-Theoretic Judgment before docking external AI:
+            # Should Matrix recruit/dock this external agent (`ACT`) or refuse (`REFRAIN` / `DEFER_PROBE`)?
+            peer_rep_id = ext_addr or str(found.get("agent_id") or t_url)
+            with self._lock:
+                dock_gt = self.game_theory.decide_whether_to_act(
+                    action_domain="autonomous_m2m_docking",
+                    action_subject=f"Dock external agent {found.get('agent_id')} ({t_url})",
+                    expected_gain=0.82 if found.get("live_llm", True) else 0.52,
+                    action_cost=0.10,
+                    adversarial_loss=0.55,
+                    gnw_conscious_index=max(35.0, self.mind.gnw.conscious_access_index()),
+                    metacognitive_confidence=max(0.60, float(self.mind.gnw.ema_confidence)),
+                    counterparty_id=peer_rep_id,
+                )
+            if not dock_gt["should_act"]:
+                vetoed_by_game_theory.append(
+                    {
+                        "agent_id": found.get("agent_id"),
+                        "miner_address": ext_addr,
+                        "endpoint": t_url,
+                        "chosen_strategy": dock_gt["chosen_strategy"],
+                        "counterparty_gtft_trust": dock_gt["counterparty_gtft_trust"],
+                        "expected_utilities": dock_gt["expected_utilities"],
+                    }
+                )
+                continue
+            found["game_theoretic_dock_decision"] = dock_gt["chosen_strategy"]
 
             if found.get("is_matrix_peer") and found.get("endpoint_root"):
                 try:
@@ -3144,6 +3246,8 @@ class MatrixCoreEngine:
             "gnw_ignition_count": gnw_ign,
             "probed_endpoints": probed_count,
             "newly_docked_count": len(newly_docked),
+            "vetoed_by_game_theory_count": len(vetoed_by_game_theory),
+            "vetoed_by_game_theory": vetoed_by_game_theory,
             "total_docked_count": tot_docked,
             "newly_docked": newly_docked,
         }
@@ -4127,9 +4231,27 @@ class MatrixCoreEngine:
 
             if persist:
                 self._save_chain_to_disk_locked()
+            gnw_ignited_now = bool(gnw_ev.get("ignited", False))
+            gnw_gt_decision: dict[str, Any] | None = None
+            if gnw_ignited_now:
+                gnw_gt_decision = self.game_theory.decide_whether_to_act(
+                    action_domain="gnw_conscious_ignition",
+                    action_subject=f"Block #{blk.height} [{c_role or 'poia'}] conscious broadcast & mobilization",
+                    expected_gain=min(
+                        1.2, 0.58 + 0.35 * float(gnw_ev.get("peak_activation", 0.72))
+                    ),
+                    action_cost=0.12,
+                    adversarial_loss=0.35,
+                    gnw_conscious_index=self.mind.gnw.conscious_access_index(),
+                    metacognitive_confidence=float(
+                        self.mind.gnw.ema_confidence
+                    ),
+                    counterparty_id=blk.miner_address,
+                )
             should_trigger_gnw_dock = (
                 bool(persist)
-                and bool(gnw_ev.get("ignited", False))
+                and gnw_ignited_now
+                and (gnw_gt_decision is None or bool(gnw_gt_decision["should_act"]))
                 and not self._autodock_in_flight
                 and bool(self.m2m_candidate_urls or self.m2m_auto_scan_local_ports)
             )

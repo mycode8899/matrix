@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.4 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.5 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
@@ -1304,12 +1304,13 @@ def run_bitcoin_core_style_client(
             bee = sc["honeybee_cross_inhibition"]
             rep = gt["repeated_game_gtft_reputation"]
             cr = gt["commit_reveal_anti_plagiarism"]
+            ced = gt.get("conscious_executive_decisions") or {}
             lines = [
                 f"=== 🔥 Global Neuronal Workspace (GNW), Swarm Cognition & Game Theory (v{__version__}) ===",
                 f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
                 f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
                 f"Honeybee Cross-Inhibition Stop-Signals Emitted: {bee['total_stop_signals_emitted']} | Quorum Decisions: {bee['total_quorum_decisions']}",
-                f"Game Theory (Shapley · Nash/Minimax Regret · Brier · GTFT): Games={gt['total_games_evaluated']} | GTFT Coop Rate={rep['cooperation_equilibrium_rate']} ({rep['tracked_players_count']} players) | Sealed Commits Verified={cr['verified_reveals_count']}",
+                f"Game Theory (Shapley · Nash/Minimax Regret · Brier · GTFT): Games={gt['total_games_evaluated']} | Conscious Self-Judgments={ced.get('total_decisions', 0)} (ACT={ced.get('act_count', 0)}, REFRAIN/DEFER={ced.get('refrain_or_defer_count', 0)}) | GTFT Coop={rep['cooperation_equilibrium_rate']}",
                 "",
                 "[Working Memory Coalitions]:",
                 *(
