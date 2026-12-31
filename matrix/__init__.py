@@ -1,18 +1,16 @@
 """
-Matrix Core v0.4.6 — The Sovereign Self-Evolving AI Mother Mind, Universal Turing-Complete
-Full-Python Host Tool Forge, Cross-Platform Software/OS Discovery, Autonomous Research Engine &
+Matrix Core v0.4.7 — The Sovereign Self-Evolving AI Mother Mind, Real-Time Preemptive Task Stop,
+Non-Blocking Next-Task Queue & Mid-Flight Steer, Universal Turing-Complete Host Tool Forge &
 Silicon Native Currency (`MTX`).
 
-v0.4.6 Universal Turing-Complete Self-Tooling & Host Problem-Solving Edition:
-  - **Two-Tier `forge_tool` (`OnChainSkillLibrary` + `HostToolForgeEngine`)**: Lifts the pure-math
-    AST `no import` barrier for host execution so Matrix can genuinely write, unit-test, persist
-    (`~/.matrix/custom_tools/`), and hot-mount full-Python `import` tools (`os`, `subprocess`,
-    `ctypes`, `winreg`, `sqlite3`, `urllib`, `pathlib`, etc.) for ANY software or OS task
-  - **Universal Host OS & Installed Software Discovery**: Live OS environment proprioception,
-    cross-platform installed application discovery (macOS `.app`, Windows Registry/Start Menu,
-    Linux `.desktop`, `PATH`), on-demand `install_python_package` (`~/.matrix/py_packages`), and
-    failure-driven research -> tool-forge -> retry self-healing
+v0.4.7 Real-Time Preemptive Stop & Non-Blocking Task Queue Edition:
+  - **1-Click Preemptive Stop (`⏹ 停止执行` / `Esc` / `POST /api/brain/cancel`)**: Terminates
+    running child OS/Python subprocesses and unblocks in-flight LLM waits within <= 80ms, charging
+    0 MTX if stopped before any tool step completes
+  - **Non-Blocking Input, Mid-Run Steer & Auto-Queue**: Keep typing freely while Matrix works;
+    press Enter anytime to queue your next task (auto-runs immediately on completion or stop) or
+    steer an active multi-step loop
 """
 
-__version__ = "0.4.6"
+__version__ = "0.4.7"
 CURRENCY_SYMBOL = "MTX"

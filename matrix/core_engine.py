@@ -57,6 +57,7 @@ from matrix.poia_cognitive import (
 from matrix.higher_order_metacognition import KuramotoRestingRipple
 from matrix.agentic_executor import (
     BUILTIN_AGENT_TOOLS_SCHEMA,
+    AgenticTaskCancelledError,
     MatrixAgenticExecutor,
     evaluate_caller_external_openai_tools,
     query_likely_needs_agentic_tools,
@@ -1630,9 +1631,41 @@ class MatrixCoreEngine:
 
     def get_agentic_runtime_status(self) -> dict[str, Any]:
         snap = self.agentic_executor.snapshot()
-        snap["busy"] = self._live_agentic_busy
+        is_busy = bool(
+            self._live_agentic_busy
+            or self.agentic_executor.current_run_handle() is not None
+        )
+        snap["busy"] = is_busy
+        snap["can_cancel"] = is_busy
         snap["live_progress_text"] = self._live_agentic_progress_text
+        snap["pending_steer_count"] = self.agentic_executor.pending_steer_count()
         return snap
+
+    def cancel_active_mind_task(self, lang: str = "") -> dict[str, Any]:
+        """
+        Immediately preempt & stop any currently executing Matrix Mother Mind task,
+        terminating active child OS subprocesses and unblocking LLM HTTP waits.
+        """
+        eff_l = normalize_lang(lang or self.ui_lang)
+        res = self.agentic_executor.cancel_active_run()
+        self._live_agentic_busy = False
+        self._live_agentic_progress_text = ""
+        msg = (
+            "⏹ Stopped active Matrix task execution immediately."
+            if eff_l == "en"
+            else "⏹ 已立即停止当前正在执行的母体任务。"
+        )
+        return {
+            **res,
+            "status": "cancelled" if res.get("had_active_run") else "idle",
+            "message": msg,
+        }
+
+    def steer_active_mind_task(self, message: str) -> dict[str, Any]:
+        """
+        Inject a live mid-execution user instruction into the active multi-step agentic loop.
+        """
+        return self.agentic_executor.steer_active_run(message)
 
     def set_agentic_workspace_dir(self, workspace_dir: str) -> dict[str, Any]:
         new_p = self.agentic_executor.set_workspace_dir(workspace_dir)
@@ -2116,21 +2149,149 @@ class MatrixCoreEngine:
                 )
             )
         )
-        if use_agentic:
-            agent_cands = self._candidate_agentic_llm_configs()
+        run_handle = self.agentic_executor.begin_task_run(query=clean_q)
+        self._live_agentic_busy = True
 
-            def _emit_prog(msg: str) -> None:
-                self._live_agentic_progress_text = msg
-                if callable(on_progress):
-                    try:
-                        on_progress(msg)
-                    except Exception:
-                        pass
+        def _build_cancelled_response(partial: dict[str, Any]) -> dict[str, Any]:
+            steps_done = list(partial.get("steps_trace") or [])
+            tools_done = list(partial.get("tools_invoked") or [])
+            forged_done = list(partial.get("forged_tools") or [])
+            ui_effs_done = list(partial.get("ui_effects") or [])
+            unconsumed_q = list(partial.get("unconsumed_steered_messages") or [])
 
-            self._live_agentic_busy = True
-            try:
+            settlement_c: dict[str, Any] = {
+                "fee_paid_mtx": 0,
+                "treasury_fee_mtx": 0,
+                "peer_inference_reward_mtx": 0,
+                "payment_tx_id": "",
+                "remaining_available_mtx": (
+                    self.get_balance(my_addr)["balance_mtx"] if my_addr else 0
+                ),
+            }
+            wb_c: dict[str, Any] = {"effective_fee_mtx": 0, "complexity_tier": "cancelled"}
+            stop_reply = (
+                "⏹ Stopped current task immediately per your request (0 tool steps completed · 0 MTX charged). You can enter your next question or task anytime."
+                if eff_lang == "en"
+                else "⏹ 已按你的指令立即停止当前任务（本次未产生工具执行步骤，消耗 0 MTX）。你可以直接输入或执行下一个问题/任务。"
+            )
+            conv_rec_c: dict[str, Any] = {}
+            if steps_done:
+                stop_reply = (
+                    f"⏹ Stopped task execution per your request after {len(steps_done)} completed step(s) (`{', '.join(tools_done[:4])}`)."
+                    if eff_lang == "en"
+                    else f"⏹ 已按你的指令停止当前任务（停止前已完成 {len(steps_done)} 步工具调用：`{', '.join(tools_done[:4])}`）。"
+                )
+                prior_txt_c = "\n".join(
+                    str(m.get("content") or "") for m in ctx_pkg["prior_messages"]
+                )
+                obs_chars_c = sum(
+                    len(str(s.get("observation_preview") or "")) for s in steps_done
+                )
+                wb_c = compute_dynamic_workload_mtx_fee(
+                    model_id,
+                    prompt_text=clean_q,
+                    prior_context_text=prior_txt_c,
+                    completion_text=stop_reply,
+                    tools_invoked=tools_done,
+                    tool_observations_chars=obs_chars_c,
+                    forged_tools_count=len(forged_done),
+                    proposers_count=1,
+                    sandbox_verified_count=len(steps_done),
+                    chain_height=cur_h,
+                    difficulty_bits=cur_diff,
+                    requested_fee_override=fee_mtx,
+                )
+                if charge_mtx and payer_kp is not None and my_addr:
+                    with self._lock:
+                        cur_av_c = self._available_balance_locked(my_addr)
+                    eff_ch_c = normalize_mtx_amount(
+                        min(float(wb_c["effective_fee_mtx"]), float(cur_av_c))
+                    )
+                    if eff_ch_c > 0:
+                        settlement_c = self._settle_wallet_inference_fee(
+                            payer_kp=payer_kp,
+                            payer_addr=my_addr,
+                            paid_amt=eff_ch_c,
+                            clean_mode=clean_mode,
+                            prompt_text=clean_q,
+                            contributing_peer_miners=[],
+                            coverage_counts={},
+                            memo_prefix="MIND_STOPPED",
+                        )
+                if my_addr:
+                    conv_rec_c = self.conversation_memory.record_completed_turn(
+                        my_addr,
+                        user_query=clean_q,
+                        assistant_response=stop_reply,
+                        inference_mode="cancelled_by_user",
+                        fee_paid_mtx=settlement_c["fee_paid_mtx"],
+                        complexity_tier=str(wb_c.get("complexity_tier") or "light"),
+                        payment_tx_id=settlement_c["payment_tx_id"],
+                        agentic_execution=partial,
+                        minted_skills=forged_done,
+                        session_id=session_id,
+                    )
+
+            with self._lock:
+                cur_loss_c = self.mind.model_training_loss()
+                cur_iq_c = self.mind.mind_iq_index()
+                gnw_snap_c = self.mind.gnw.snapshot(lang=eff_lang)
+
+            return {
+                "status": "cancelled",
+                "cancelled": True,
+                "query": clean_q,
+                "lang": eff_lang,
+                "model": model_id,
+                "inference_mode": "cancelled_by_user",
+                "honest_zero_template": True,
+                "proposers_count": 0,
+                "sandbox_verified_count": len(steps_done),
+                "sandbox_rejected_count": 0,
+                "critic_summary": "Stopped by user",
+                "proposers_trace": [],
+                "minted_skills": forged_done,
+                "neural_routing": self.mind.neural_router.forward(q_vec),
+                "gnw_workspace": gnw_snap_c,
+                "agentic_execution": partial,
+                "ui_effects": ui_effs_done,
+                "unconsumed_queued_messages": unconsumed_q,
+                "conversation_cleared": False,
+                "workload_billing": wb_c,
+                "fee_paid_mtx": settlement_c["fee_paid_mtx"],
+                "treasury_fee_mtx": settlement_c["treasury_fee_mtx"],
+                "peer_inference_reward_mtx": 0,
+                "payment_tx_id": settlement_c["payment_tx_id"],
+                "remaining_available_mtx": settlement_c["remaining_available_mtx"],
+                "conversation_session_id": conv_rec_c.get("session_id", ""),
+                "conversation_turn_index": conv_rec_c.get("turn_index", 0),
+                "conversation_total_turns": conv_rec_c.get("total_turns", 0),
+                "evolution_generation": evo_gen,
+                "kernel_version": k_ver,
+                "kernel_fitness_score": k_fit,
+                "model_training_loss": cur_loss_c,
+                "mind_iq_index": cur_iq_c,
+                "matched_memories_count": len(matched),
+                "reasoning_trace_log": "⏹ Task execution stopped by user.",
+                "collective_response": stop_reply,
+                "citations": citations,
+            }
+
+        try:
+            if use_agentic:
+                agent_cands = self._candidate_agentic_llm_configs()
+
+                def _emit_prog(msg: str) -> None:
+                    self._live_agentic_progress_text = msg
+                    if callable(on_progress):
+                        try:
+                            on_progress(msg)
+                        except Exception:
+                            pass
+
                 for ac in agent_cands:
                     try:
+                        run_handle.raise_if_cancelled({})
                         ag_out = run_builtin_agentic_react_loop(
                             executor=self.agentic_executor,
                             llm_config=ac["llm_config"],
@@ -2141,6 +2302,7 @@ class MatrixCoreEngine:
                             active_artifacts=ctx_pkg["active_artifacts"],
                             max_steps=14,
                             on_progress=_emit_prog,
+                            run_handle=run_handle,
                         )
                         contrib_peer = (
                             [
@@ -2256,6 +2418,9 @@ class MatrixCoreEngine:
                             "gnw_workspace": gnw_snap,
                             "agentic_execution": ag_out,
                             "ui_effects": ui_effects_ag,
+                            "unconsumed_queued_messages": list(
+                                ag_out.get("unconsumed_steered_messages") or []
+                            ),
                             "conversation_cleared": conv_cleared_ag,
                             "workload_billing": wb_ag,
                             "fee_paid_mtx": settlement_info["fee_paid_mtx"],
@@ -2289,36 +2454,62 @@ class MatrixCoreEngine:
                         if queued is not None:
                             resp_ag["queued_as_active_goal"] = queued
                         return resp_ag
+                    except AgenticTaskCancelledError as cancel_exc:
+                        return _build_cancelled_response(cancel_exc.partial_result)
                     except Exception:
+                        if run_handle.is_cancelled:
+                            return _build_cancelled_response({})
                         continue
-            finally:
-                self._live_agentic_busy = False
-                self._live_agentic_progress_text = ""
 
-        eff_swarm_mode_q = clean_mode if len(clean_q) >= 36 else "free_query"
-        swarm_out = run_swarm_evolutionary_inference(
-            query=clean_q,
-            task_type=eff_swarm_mode_q,
-            local_miner_address=my_addr,
-            local_node_label=self.node_name,
-            local_llm_config=cfg,
-            candidate_peers=cand_peers,
-            post_peer_fn=self._post_peer,
-            memories=matched,
-            skill_library=self.mind.skill_library,
-            neural_router=self.mind.neural_router,
-            query_vec_64d=q_vec,
-            kernel_version=k_ver,
-            kernel_fitness=k_fit,
-            lang=eff_lang,
-            gnw=self.mind.gnw,
-            embed_fn=embed_text_64d,
-            fetch_peer_fn=self._fetch_peer_json,
-            m2m_external_neurons=m2m_neurons,
-            game_theory_kernel=self.game_theory,
-            hot_metacognition=self.mind.hot_metacognition,
-            local_conversation_context=ctx_pkg["swarm_context_block"],
-        )
+            run_handle.raise_if_cancelled({})
+            eff_swarm_mode_q = clean_mode if len(clean_q) >= 36 else "free_query"
+            sw_box: dict[str, Any] = {}
+            sw_done = threading.Event()
+
+            def _run_sw() -> None:
+                try:
+                    sw_box["res"] = run_swarm_evolutionary_inference(
+                        query=clean_q,
+                        task_type=eff_swarm_mode_q,
+                        local_miner_address=my_addr,
+                        local_node_label=self.node_name,
+                        local_llm_config=cfg,
+                        candidate_peers=cand_peers,
+                        post_peer_fn=self._post_peer,
+                        memories=matched,
+                        skill_library=self.mind.skill_library,
+                        neural_router=self.mind.neural_router,
+                        query_vec_64d=q_vec,
+                        kernel_version=k_ver,
+                        kernel_fitness=k_fit,
+                        lang=eff_lang,
+                        gnw=self.mind.gnw,
+                        embed_fn=embed_text_64d,
+                        fetch_peer_fn=self._fetch_peer_json,
+                        m2m_external_neurons=m2m_neurons,
+                        game_theory_kernel=self.game_theory,
+                        hot_metacognition=self.mind.hot_metacognition,
+                        local_conversation_context=ctx_pkg["swarm_context_block"],
+                    )
+                except BaseException as exc_sw:
+                    sw_box["err"] = exc_sw
+                finally:
+                    sw_done.set()
+
+            threading.Thread(target=_run_sw, daemon=True).start()
+            while not sw_done.wait(timeout=0.05):
+                if run_handle.is_cancelled:
+                    return _build_cancelled_response({})
+            run_handle.raise_if_cancelled({})
+            if "err" in sw_box:
+                raise sw_box["err"]
+            swarm_out = sw_box["res"]
+        except AgenticTaskCancelledError as cancel_exc_outer:
+            return _build_cancelled_response(cancel_exc_outer.partial_result)
+        finally:
+            self.agentic_executor.finish_task_run(run_handle)
+            self._live_agentic_busy = False
+            self._live_agentic_progress_text = ""
 
         wb_sw = compute_dynamic_workload_mtx_fee(
             model_id,

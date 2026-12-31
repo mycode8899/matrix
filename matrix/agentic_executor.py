@@ -31,9 +31,11 @@ import os
 from pathlib import Path
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import Any, Callable
 import urllib.error
@@ -64,6 +66,126 @@ WEEKDAY_EN = (
     "Saturday",
     "Sunday",
 )
+
+
+class AgenticTaskCancelledError(RuntimeError):
+    """Raised when the user stops an in-flight Matrix task (`⏹ Stop` / `Esc`)."""
+
+    def __init__(
+        self,
+        message: str = "Task stopped by user",
+        *,
+        partial_result: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.partial_result: dict[str, Any] = dict(partial_result or {})
+
+
+class AgenticRunHandle:
+    """
+    Per-invocation preemption & mid-flight user steering handle (`V0.4.7`).
+    Isolates each running task's `cancel_event`, child OS subprocesses, and live mid-run
+    user steering messages so stopping Task #N never races with queued Task #N+1.
+    """
+
+    def __init__(self, query: str = "") -> None:
+        self.run_id: str = f"mrun_{secrets.token_hex(6)}"
+        self.query: str = str(query or "")[:240]
+        self.started_ms: int = int(time.time() * 1000)
+        self.cancel_event: threading.Event = threading.Event()
+        self._lock = threading.Lock()
+        self._procs: set[subprocess.Popen[Any]] = set()
+        self._steer_queue: list[str] = []
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.cancel_event.is_set()
+
+    def raise_if_cancelled(
+        self,
+        partial: Callable[[], dict[str, Any]] | dict[str, Any] | None = None,
+    ) -> None:
+        if self.cancel_event.is_set():
+            resolved = partial() if callable(partial) else partial
+            raise AgenticTaskCancelledError(
+                "Task execution stopped by user", partial_result=resolved
+            )
+
+    def register_proc(self, proc: subprocess.Popen[Any]) -> None:
+        with self._lock:
+            self._procs.add(proc)
+        if self.cancel_event.is_set():
+            self._terminate_single_proc(proc)
+
+    def unregister_proc(self, proc: subprocess.Popen[Any]) -> None:
+        with self._lock:
+            self._procs.discard(proc)
+
+    def enqueue_steer(self, message: str) -> int:
+        clean = str(message or "").strip()
+        if not clean:
+            return self.pending_steer_count()
+        with self._lock:
+            self._steer_queue.append(clean)
+            return len(self._steer_queue)
+
+    def pop_steers(self) -> list[str]:
+        with self._lock:
+            items = list(self._steer_queue)
+            self._steer_queue.clear()
+            return items
+
+    def pending_steer_count(self) -> int:
+        with self._lock:
+            return len(self._steer_queue)
+
+    @staticmethod
+    def _terminate_single_proc(proc: subprocess.Popen[Any]) -> bool:
+        if proc.poll() is not None:
+            return False
+        try:
+            if sys.platform.startswith("win"):
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    capture_output=True,
+                    timeout=1.5,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            else:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+                except Exception:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=0.08)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                    except Exception:
+                        proc.kill()
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        return True
+
+    def cancel(self) -> dict[str, Any]:
+        self.cancel_event.set()
+        with self._lock:
+            procs_snap = list(self._procs)
+            unconsumed = list(self._steer_queue)
+            self._steer_queue.clear()
+        killed = 0
+        for p in procs_snap:
+            if self._terminate_single_proc(p):
+                killed += 1
+        return {
+            "run_id": self.run_id,
+            "cancelled": True,
+            "killed_subprocesses": killed,
+            "unconsumed_messages": unconsumed,
+        }
 WEEKDAY_ZH = (
     "星期一",
     "星期二",
@@ -807,7 +929,128 @@ class MatrixAgenticExecutor:
         self.total_tasks_executed: int = 0
         self.total_tool_calls_executed: int = 0
         self.total_tools_self_forged: int = 0
+        self.total_tasks_cancelled: int = 0
+        self.total_mid_run_steers: int = 0
         self.recent_executions: list[dict[str, Any]] = []
+        self._run_ctrl_lock = threading.Lock()
+        self._active_run_handle: AgenticRunHandle | None = None
+
+    def begin_task_run(self, query: str = "") -> AgenticRunHandle:
+        handle = AgenticRunHandle(query=query)
+        with self._run_ctrl_lock:
+            self._active_run_handle = handle
+        return handle
+
+    def finish_task_run(self, handle: AgenticRunHandle | None) -> None:
+        if handle is None:
+            return
+        with self._run_ctrl_lock:
+            if self._active_run_handle is handle:
+                self._active_run_handle = None
+
+    def current_run_handle(self) -> AgenticRunHandle | None:
+        with self._run_ctrl_lock:
+            return self._active_run_handle
+
+    def cancel_active_run(self) -> dict[str, Any]:
+        with self._run_ctrl_lock:
+            handle = self._active_run_handle
+        if handle is None:
+            return {
+                "ok": True,
+                "had_active_run": False,
+                "cancelled": False,
+                "killed_subprocesses": 0,
+                "unconsumed_messages": [],
+            }
+        info = handle.cancel()
+        self.total_tasks_cancelled += 1
+        return {"ok": True, "had_active_run": True, **info}
+
+    def steer_active_run(self, message: str) -> dict[str, Any]:
+        clean = str(message or "").strip()
+        if not clean:
+            return {"ok": False, "steered": False, "error": "Empty steer message"}
+        with self._run_ctrl_lock:
+            handle = self._active_run_handle
+        if handle is None or handle.is_cancelled:
+            return {"ok": False, "steered": False, "had_active_run": False}
+        q_len = handle.enqueue_steer(clean)
+        return {
+            "ok": True,
+            "steered": True,
+            "had_active_run": True,
+            "run_id": handle.run_id,
+            "pending_steer_count": q_len,
+        }
+
+    def pending_steer_count(self) -> int:
+        h = self.current_run_handle()
+        return h.pending_steer_count() if h is not None else 0
+
+    def _run_interruptible_subprocess(
+        self,
+        cmd: Any,
+        *,
+        shell: bool = False,
+        cwd: str | None = None,
+        env: dict[str, str] | None = None,
+        timeout_s: float = 15.0,
+        creationflags: int = 0,
+    ) -> tuple[int, str, str]:
+        handle = self.current_run_handle()
+        if handle is not None:
+            handle.raise_if_cancelled()
+
+        popen_kwargs: dict[str, Any] = {
+            "shell": shell,
+            "cwd": cwd,
+            "env": env,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if sys.platform.startswith("win"):
+            popen_kwargs["creationflags"] = creationflags
+        else:
+            popen_kwargs["start_new_session"] = True
+
+        proc = subprocess.Popen(cmd, **popen_kwargs)
+        if handle is not None:
+            handle.register_proc(proc)
+
+        deadline = time.monotonic() + max(0.5, float(timeout_s))
+        try:
+            while True:
+                if handle is not None and handle.is_cancelled:
+                    AgenticRunHandle._terminate_single_proc(proc)
+                    try:
+                        proc.communicate(timeout=0.1)
+                    except Exception:
+                        pass
+                    raise AgenticTaskCancelledError("Subprocess stopped by user")
+
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    AgenticRunHandle._terminate_single_proc(proc)
+                    try:
+                        proc.communicate(timeout=0.1)
+                    except Exception:
+                        pass
+                    raise subprocess.TimeoutExpired(cmd, timeout_s)
+
+                try:
+                    out_s, err_s = proc.communicate(timeout=min(0.08, rem))
+                    if handle is not None and handle.is_cancelled:
+                        raise AgenticTaskCancelledError("Subprocess stopped by user")
+                    return int(proc.returncode or 0), out_s or "", err_s or ""
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if handle is not None:
+                handle.unregister_proc(proc)
 
     @property
     def skill_library(self) -> OnChainSkillLibrary | None:
@@ -1291,22 +1534,19 @@ class MatrixAgenticExecutor:
                 else 0
             )
 
-            proc = subprocess.run(
+            rc, out_s, err_s = self._run_interruptible_subprocess(
                 cmd,
+                shell=False,
                 cwd=str(self.workspace_root),
                 env=clean_env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout_s,
+                timeout_s=timeout_s,
                 creationflags=c_flags,
             )
             return {
-                "ok": proc.returncode == 0,
-                "exit_code": proc.returncode,
-                "stdout": (proc.stdout or "")[:8000],
-                "stderr": (proc.stderr or "")[:4000],
+                "ok": rc == 0,
+                "exit_code": rc,
+                "stdout": (out_s or "")[:8000],
+                "stderr": (err_s or "")[:4000],
                 "workspace_root": str(self.workspace_root),
             }
         except subprocess.TimeoutExpired:
@@ -1545,24 +1785,26 @@ class MatrixAgenticExecutor:
         }
         clean_env["PYTHONIOENCODING"] = "utf-8"
 
+        c_flags = (
+            getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            if sys.platform.startswith("win")
+            else 0
+        )
         try:
-            proc = subprocess.run(
+            rc, out_s, err_s = self._run_interruptible_subprocess(
                 cmd_str,
                 shell=True,
                 cwd=str(self.workspace_root),
                 env=clean_env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout_s,
+                timeout_s=timeout_s,
+                creationflags=c_flags,
             )
             return {
-                "ok": proc.returncode == 0,
+                "ok": rc == 0,
                 "command": cmd_str,
-                "exit_code": proc.returncode,
-                "stdout": (proc.stdout or "")[:8000],
-                "stderr": (proc.stderr or "")[:4000],
+                "exit_code": rc,
+                "stdout": (out_s or "")[:8000],
+                "stderr": (err_s or "")[:4000],
                 "cwd": str(self.workspace_root),
             }
         except subprocess.TimeoutExpired:
@@ -1749,6 +1991,9 @@ class MatrixAgenticExecutor:
         }
 
     def execute_tool(self, name: str, arguments: dict[str, Any] | str | None) -> dict[str, Any]:
+        h_cur = self.current_run_handle()
+        if h_cur is not None:
+            h_cur.raise_if_cancelled()
         clean_name = str(name or "").strip()
         parsed_args: dict[str, Any] = {}
         if isinstance(arguments, dict):
@@ -1790,6 +2035,8 @@ class MatrixAgenticExecutor:
             try:
                 res = fn(parsed_args)
                 return {"tool": clean_name, **res}
+            except AgenticTaskCancelledError:
+                raise
             except Exception as exc:
                 return {"ok": False, "tool": clean_name, "error": str(exc)}
 
@@ -1810,6 +2057,8 @@ class MatrixAgenticExecutor:
                     "workspace_artifacts": list(live_ctx_h.written_artifacts),
                     "ui_effects": list(live_ctx_h.ui_effects),
                 }
+            except AgenticTaskCancelledError:
+                raise
             except Exception as exc_h:
                 return {"ok": False, "tool": clean_name, "error": str(exc_h)}
 
@@ -1857,6 +2106,8 @@ class MatrixAgenticExecutor:
                     "workspace_artifacts": list(live_ctx.written_artifacts),
                     "ui_effects": list(live_ctx.ui_effects),
                 }
+            except AgenticTaskCancelledError:
+                raise
             except Exception as exc:
                 return {"ok": False, "tool": clean_name, "error": str(exc)}
 
@@ -1880,7 +2131,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.4.6",
+            "version": "matrix-unified-tool-forge/0.4.7",
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
             "custom_tools_root": str(self.host_tool_forge.tools_root),
@@ -1897,6 +2148,8 @@ class MatrixAgenticExecutor:
             "unified_tool_names": [t["function"]["name"] for t in unified_schemas],
             "total_tools_self_forged": self.total_tools_self_forged,
             "total_tasks_executed": self.total_tasks_executed,
+            "total_tasks_cancelled": self.total_tasks_cancelled,
+            "total_mid_run_steers": self.total_mid_run_steers,
             "total_tool_calls_executed": self.total_tool_calls_executed,
             "workspace_files_count": len(files_preview),
             "workspace_files": files_preview,
@@ -2063,6 +2316,7 @@ def _call_llm_messages_with_optional_tools(
     tool_choice: Any = None,
     temperature: float = 0.2,
     timeout: float = 30.0,
+    cancel_event: threading.Event | None = None,
 ) -> tuple[dict[str, Any], str, str]:
     """
     Call an OpenAI-compatible or Ollama chat endpoint with multi-turn `messages` and optional
@@ -2116,31 +2370,55 @@ def _call_llm_messages_with_optional_tools(
                 p["tool_choice"] = tool_choice
         return p
 
-    resp_data: dict[str, Any] | None = None
-    try:
-        req = urllib.request.Request(
-            endpoint,
-            data=json.dumps(_build_payload(bool(tools_schema)), ensure_ascii=False).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
-        with urlopen_smart(req, timeout=timeout) as resp:
-            resp_data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as he:
-        he.close()
-        if tools_schema and he.code in (400, 404, 422, 501):
-            # Fallback to JSON-prompted tool protocol without native `tools` field
-            plain_msgs = _flatten_tool_messages_for_legacy_proxy(messages)
-            req2 = urllib.request.Request(
+    def _do_http_roundtrip() -> dict[str, Any]:
+        try:
+            req = urllib.request.Request(
                 endpoint,
-                data=json.dumps(_build_payload(False) | {"messages": plain_msgs}, ensure_ascii=False).encode("utf-8"),
+                data=json.dumps(_build_payload(bool(tools_schema)), ensure_ascii=False).encode("utf-8"),
                 headers=headers,
                 method="POST",
             )
-            with urlopen_smart(req2, timeout=timeout) as resp2:
-                resp_data = json.loads(resp2.read().decode("utf-8"))
-        else:
+            with urlopen_smart(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as he:
+            he.close()
+            if tools_schema and he.code in (400, 404, 422, 501):
+                plain_msgs = _flatten_tool_messages_for_legacy_proxy(messages)
+                req2 = urllib.request.Request(
+                    endpoint,
+                    data=json.dumps(_build_payload(False) | {"messages": plain_msgs}, ensure_ascii=False).encode("utf-8"),
+                    headers=headers,
+                    method="POST",
+                )
+                with urlopen_smart(req2, timeout=timeout) as resp2:
+                    return json.loads(resp2.read().decode("utf-8"))
             raise
+
+    if cancel_event is None:
+        resp_data = _do_http_roundtrip()
+    else:
+        if cancel_event.is_set():
+            raise AgenticTaskCancelledError("LLM call aborted before dispatch")
+        box: dict[str, Any] = {}
+        done_ev = threading.Event()
+
+        def _bg() -> None:
+            try:
+                box["data"] = _do_http_roundtrip()
+            except BaseException as exc_bg:
+                box["err"] = exc_bg
+            finally:
+                done_ev.set()
+
+        threading.Thread(target=_bg, daemon=True).start()
+        while not done_ev.wait(timeout=0.05):
+            if cancel_event.is_set():
+                raise AgenticTaskCancelledError("LLM call interrupted by user stop")
+        if cancel_event.is_set():
+            raise AgenticTaskCancelledError("LLM call interrupted by user stop")
+        if "err" in box:
+            raise box["err"]
+        resp_data = box["data"]
 
     if prov == "ollama":
         msg_obj = dict(resp_data.get("message") or {})
@@ -2244,6 +2522,7 @@ def run_builtin_agentic_react_loop(
     active_artifacts: list[str] | None = None,
     max_steps: int = 12,
     on_progress: Callable[[str], None] | None = None,
+    run_handle: AgenticRunHandle | None = None,
 ) -> dict[str, Any]:
     """
     Execute an Antigravity-style Multi-Step Autonomous ReAct & Self-Researching Loop:
@@ -2285,7 +2564,7 @@ def run_builtin_agentic_react_loop(
     )
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.6 — a general-purpose, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
+        "You are Matrix Mother Mind V0.4.7 — a general-purpose, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
         f"{host_env_txt}"
         f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}`\n"
         f"{active_files_txt}\n"
@@ -2327,10 +2606,32 @@ def run_builtin_agentic_react_loop(
     forged_tools: list[str] = []
     workspace_artifacts: list[str] = []
     ui_effects: list[dict[str, Any]] = []
+    steered_messages: list[str] = []
     inline_sandbox_verified_count: int = 0
     helpless_reflex_corrected: bool = False
     model_used = f"{llm_config.get('provider', 'ollama')}:{llm_config.get('model_name', '')}"
     final_answer = ""
+    eff_handle = run_handle if run_handle is not None else executor.current_run_handle()
+    c_ev = eff_handle.cancel_event if eff_handle is not None else None
+
+    def _build_partial_cancel_payload() -> dict[str, Any]:
+        leftover = eff_handle.pop_steers() if eff_handle is not None else []
+        return {
+            "cancelled": True,
+            "agentic_used": len(steps_trace) > 0,
+            "model_used": model_used,
+            "steps_count": len(steps_trace),
+            "inline_sandbox_verified_count": inline_sandbox_verified_count,
+            "helpless_reflex_corrected": helpless_reflex_corrected,
+            "tools_invoked": list(tools_invoked),
+            "forged_tools": list(forged_tools),
+            "ui_effects": list(ui_effects),
+            "steered_messages": list(steered_messages),
+            "unconsumed_steered_messages": leftover,
+            "workspace_root": str(executor.workspace_root),
+            "workspace_artifacts": list(workspace_artifacts),
+            "steps_trace": list(steps_trace),
+        }
 
     _HELPLESS_REFUSAL_RE = re.compile(
         r"(无法(替[你您]|帮[你您]|直接|在本地)?(操作|打开|启动|控制|访问|运行|执行|清空|切换|调节|修改|获取|完成|实现)|"
@@ -2344,175 +2645,214 @@ def run_builtin_agentic_react_loop(
         flags=re.IGNORECASE,
     )
 
-    for step_idx in range(1, max(1, int(max_steps)) + 1):
-        if callable(on_progress):
-            on_progress(
-                f"Reasoning & planning (Step {step_idx})..."
-                if is_en
-                else f"正在思考与规划任务（第 {step_idx} 步）..."
-            )
+    try:
+        for step_idx in range(1, max(1, int(max_steps)) + 1):
+            if eff_handle is not None:
+                eff_handle.raise_if_cancelled(_build_partial_cancel_payload)
+                # Antigravity Mid-Run Steer: consume any live user instructions submitted while previous step ran!
+                live_steers = eff_handle.pop_steers()
+                if live_steers:
+                    steered_messages.extend(live_steers)
+                    executor.total_mid_run_steers += len(live_steers)
+                    joined_steer = "\n".join(f"- {sm}" for sm in live_steers)
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"[Live User Mid-Execution Instruction]:\n{joined_steer}\n"
+                                "Immediately adapt your execution plan to fulfill this latest user instruction!"
+                            ),
+                        }
+                    )
+                    if callable(on_progress):
+                        on_progress(
+                            f"📥 Received live user instruction ({len(live_steers)}), adapting plan..."
+                            if is_en
+                            else f"📥 已接收用户执行中途新指令（{len(live_steers)} 条），正在动态调整..."
+                        )
 
-        # Re-query unified tool schemas on EVERY step so any tool hot-mounted via `forge_tool`
-        # on Step k is immediately exposed in `tools_schema` on Step k + 1!
-        live_schemas = executor.get_unified_tools_schema()
-        msg_obj, raw_txt, model_used = _call_llm_messages_with_optional_tools(
-            llm_config,
-            messages,
-            tools_schema=live_schemas,
-            temperature=0.15,
-            timeout=30.0,
-        )
-        t_calls, cand_final, thought_txt = _parse_agentic_turn_output(msg_obj, raw_txt)
-
-        if not t_calls:
-            # HOT Higher-Order Metacognitive Anti-Helplessness Reflex:
-            # If the underlying LLM reflexively claims "I cannot click UI buttons / cannot operate client"
-            # without having tried `control_matrix_self` or `forge_tool`, intercept & self-correct once!
-            if (
-                not helpless_reflex_corrected
-                and not steps_trace
-                and step_idx < int(max_steps)
-                and cand_final
-                and _HELPLESS_REFUSAL_RE.search(cand_final)
-            ):
-                helpless_reflex_corrected = True
-                messages.append({"role": "assistant", "content": cand_final})
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            "[HOT Metacognitive Self-Correction]: False helplessness intercepted! "
-                            "You are NOT a passive text chatbot—you ARE an autonomous execution runtime on this host OS with full tool-building power:\n"
-                            "1. Probe the host computer directly (`run_host_command`, `list_files`, `run_python_script`) to discover installed apps/paths/OS state, OR launch apps/URLs via `open_browser_or_app` / `control_matrix_self`.\n"
-                            "2. If you don't know how to perform this operation on this OS, call `research_external_knowledge(query=..., sources=['github', 'docs', 'arxiv'])` + `fetch_url` to learn the exact OS command, API, or `SKILL.md` recipe!\n"
-                            "3. Need a missing library? Call `install_python_package`. Need a new capability? Call `forge_tool` — full Python `import` (`os`, `subprocess`, `ctypes`, `winreg`, `pathlib`, `shutil`, etc.), `try/except`, and `with` ARE 100% ALLOWED!\n"
-                            "Act autonomously and solve the user's request NOW!"
-                        ),
-                    }
-                )
-                continue
-
-            if thought_txt.startswith("__VERIFICATION_CODE__:"):
-                v_code = thought_txt[len("__VERIFICATION_CODE__:") :].strip()
-                lib_v = executor.skill_library
-                if v_code and lib_v is not None:
-                    sb_res = lib_v.execute_verification_snippet(v_code)
-                    if sb_res.get("passed"):
-                        inline_sandbox_verified_count += 1
-
-            final_answer = cand_final.strip()
-            break
-
-        # Append assistant's tool-call request to conversation history
-        openai_tc_list = [
-            {
-                "id": tc["id"],
-                "type": "function",
-                "function": {
-                    "name": tc["name"],
-                    "arguments": tc["arguments_json"],
-                },
-            }
-            for tc in t_calls
-        ]
-        messages.append(
-            {
-                "role": "assistant",
-                "content": thought_txt or "",
-                "tool_calls": openai_tc_list,
-            }
-        )
-
-        for tc in t_calls:
-            t_name = tc["name"]
-            t_args = tc["arguments_dict"]
-            tools_invoked.append(t_name)
-            arg_hint = (
-                str(t_args.get("path") or t_args.get("query") or t_args.get("url") or "")[:42]
-            )
             if callable(on_progress):
-                label_extra = f" -> {arg_hint}" if arg_hint else ""
                 on_progress(
-                    f"Executing Step {step_idx}: `{t_name}{label_extra}`..."
+                    f"Reasoning & planning (Step {step_idx})..."
                     if is_en
-                    else f"正在执行第 {step_idx} 步：调用 `{t_name}{label_extra}`..."
+                    else f"正在思考与规划任务（第 {step_idx} 步）..."
                 )
 
-            obs = executor.execute_tool(t_name, t_args)
-            if not obs.get("ok") and not obs.get("security_boundary"):
-                obs["recovery_directive"] = (
-                    "Step encountered an error—DO NOT GIVE UP! Inspect the error details above: "
-                    "(1) probe real OS paths/commands via `run_host_command` / `list_files`, "
-                    "(2) research the error or OS method via `research_external_knowledge`, "
-                    "(3) install missing Python libs via `install_python_package`, or "
-                    "(4) fix and re-forge via `forge_tool` (full Python `import` & `try/except` supported) and retry!"
-                )
-            if obs.get("ok"):
-                if t_name == "forge_tool" and obs.get("tool_name"):
-                    f_nm = str(obs["tool_name"])
-                    if f_nm not in forged_tools:
-                        forged_tools.append(f_nm)
-                if t_name == "install_learned_skill" and obs.get("tool_name"):
-                    f_nm2 = str(obs["tool_name"])
-                    if f_nm2 not in forged_tools:
-                        forged_tools.append(f_nm2)
-                if t_name in ("write_file", "edit_file") and obs.get("path"):
-                    p_rel = str(obs["path"])
-                    if p_rel not in workspace_artifacts:
-                        workspace_artifacts.append(p_rel)
-                for sub_art in obs.get("workspace_artifacts") or []:
-                    if str(sub_art) not in workspace_artifacts:
-                        workspace_artifacts.append(str(sub_art))
-                for eff in obs.get("ui_effects") or []:
-                    if isinstance(eff, dict):
-                        ui_effects.append(dict(eff))
-
-            obs_json = json.dumps(obs, ensure_ascii=False)
-            steps_trace.append(
-                {
-                    "step": step_idx,
-                    "tool": t_name,
-                    "arguments": t_args,
-                    "ok": bool(obs.get("ok", False)),
-                    "observation_preview": obs_json[:500],
-                }
+            # Re-query unified tool schemas on EVERY step so any tool hot-mounted via `forge_tool`
+            # on Step k is immediately exposed in `tools_schema` on Step k + 1!
+            live_schemas = executor.get_unified_tools_schema()
+            msg_obj, raw_txt, model_used = _call_llm_messages_with_optional_tools(
+                llm_config,
+                messages,
+                tools_schema=live_schemas,
+                temperature=0.15,
+                timeout=30.0,
+                cancel_event=c_ev,
             )
+            if eff_handle is not None:
+                eff_handle.raise_if_cancelled(_build_partial_cancel_payload)
+            t_calls, cand_final, thought_txt = _parse_agentic_turn_output(msg_obj, raw_txt)
+
+            if not t_calls:
+                # HOT Higher-Order Metacognitive Anti-Helplessness Reflex:
+                # If the underlying LLM reflexively claims "I cannot click UI buttons / cannot operate client"
+                # without having tried `control_matrix_self` or `forge_tool`, intercept & self-correct once!
+                if (
+                    not helpless_reflex_corrected
+                    and not steps_trace
+                    and step_idx < int(max_steps)
+                    and cand_final
+                    and _HELPLESS_REFUSAL_RE.search(cand_final)
+                ):
+                    helpless_reflex_corrected = True
+                    messages.append({"role": "assistant", "content": cand_final})
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "[HOT Metacognitive Self-Correction]: False helplessness intercepted! "
+                                "You are NOT a passive text chatbot—you ARE an autonomous execution runtime on this host OS with full tool-building power:\n"
+                                "1. Probe the host computer directly (`run_host_command`, `list_files`, `run_python_script`) to discover installed apps/paths/OS state, OR launch apps/URLs via `open_browser_or_app` / `control_matrix_self`.\n"
+                                "2. If you don't know how to perform this operation on this OS, call `research_external_knowledge(query=..., sources=['github', 'docs', 'arxiv'])` + `fetch_url` to learn the exact OS command, API, or `SKILL.md` recipe!\n"
+                                "3. Need a missing library? Call `install_python_package`. Need a new capability? Call `forge_tool` — full Python `import` (`os`, `subprocess`, `ctypes`, `winreg`, `pathlib`, `shutil`, etc.), `try/except`, and `with` ARE 100% ALLOWED!\n"
+                                "Act autonomously and solve the user's request NOW!"
+                            ),
+                        }
+                    )
+                    continue
+
+                if thought_txt.startswith("__VERIFICATION_CODE__:"):
+                    v_code = thought_txt[len("__VERIFICATION_CODE__:") :].strip()
+                    lib_v = executor.skill_library
+                    if v_code and lib_v is not None:
+                        sb_res = lib_v.execute_verification_snippet(v_code)
+                        if sb_res.get("passed"):
+                            inline_sandbox_verified_count += 1
+
+                final_answer = cand_final.strip()
+                break
+
+            # Append assistant's tool-call request to conversation history
+            openai_tc_list = [
+                {
+                    "id": tc["id"],
+                    "type": "function",
+                    "function": {
+                        "name": tc["name"],
+                        "arguments": tc["arguments_json"],
+                    },
+                }
+                for tc in t_calls
+            ]
             messages.append(
                 {
-                    "role": "tool",
-                    "tool_call_id": tc["id"],
-                    "name": t_name,
-                    "content": obs_json[:10_000],
+                    "role": "assistant",
+                    "content": thought_txt or "",
+                    "tool_calls": openai_tc_list,
                 }
             )
 
-    if not final_answer:
-        # Max steps reached -> request final synthesis turn without tools
-        if callable(on_progress):
-            on_progress(
-                "Synthesizing final deliverable..."
-                if is_en
-                else "正在汇总最终执行结果..."
-            )
-        messages.append(
-            {
-                "role": "user",
-                "content": (
-                    "All tool observations above are complete. Provide the clean final answer now without further tool calls."
+            for tc in t_calls:
+                if eff_handle is not None:
+                    eff_handle.raise_if_cancelled(_build_partial_cancel_payload)
+                t_name = tc["name"]
+                t_args = tc["arguments_dict"]
+                arg_hint = (
+                    str(t_args.get("path") or t_args.get("query") or t_args.get("url") or "")[:42]
+                )
+                if callable(on_progress):
+                    label_extra = f" -> {arg_hint}" if arg_hint else ""
+                    on_progress(
+                        f"Executing Step {step_idx}: `{t_name}{label_extra}`..."
+                        if is_en
+                        else f"正在执行第 {step_idx} 步：调用 `{t_name}{label_extra}`..."
+                    )
+
+                obs = executor.execute_tool(t_name, t_args)
+                tools_invoked.append(t_name)
+                if not obs.get("ok") and not obs.get("security_boundary"):
+                    obs["recovery_directive"] = (
+                        "Step encountered an error—DO NOT GIVE UP! Inspect the error details above: "
+                        "(1) probe real OS paths/commands via `run_host_command` / `list_files`, "
+                        "(2) research the error or OS method via `research_external_knowledge`, "
+                        "(3) install missing Python libs via `install_python_package`, or "
+                        "(4) fix and re-forge via `forge_tool` (full Python `import` & `try/except` supported) and retry!"
+                    )
+                if obs.get("ok"):
+                    if t_name == "forge_tool" and obs.get("tool_name"):
+                        f_nm = str(obs["tool_name"])
+                        if f_nm not in forged_tools:
+                            forged_tools.append(f_nm)
+                    if t_name == "install_learned_skill" and obs.get("tool_name"):
+                        f_nm2 = str(obs["tool_name"])
+                        if f_nm2 not in forged_tools:
+                            forged_tools.append(f_nm2)
+                    if t_name in ("write_file", "edit_file") and obs.get("path"):
+                        p_rel = str(obs["path"])
+                        if p_rel not in workspace_artifacts:
+                            workspace_artifacts.append(p_rel)
+                    for sub_art in obs.get("workspace_artifacts") or []:
+                        if str(sub_art) not in workspace_artifacts:
+                            workspace_artifacts.append(str(sub_art))
+                    for eff in obs.get("ui_effects") or []:
+                        if isinstance(eff, dict):
+                            ui_effects.append(dict(eff))
+
+                obs_json = json.dumps(obs, ensure_ascii=False)
+                steps_trace.append(
+                    {
+                        "step": step_idx,
+                        "tool": t_name,
+                        "arguments": t_args,
+                        "ok": bool(obs.get("ok", False)),
+                        "observation_preview": obs_json[:500],
+                    }
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc["id"],
+                        "name": t_name,
+                        "content": obs_json[:10_000],
+                    }
+                )
+                if eff_handle is not None:
+                    eff_handle.raise_if_cancelled(_build_partial_cancel_payload)
+
+        if not final_answer:
+            if eff_handle is not None:
+                eff_handle.raise_if_cancelled(_build_partial_cancel_payload)
+            # Max steps reached -> request final synthesis turn without tools
+            if callable(on_progress):
+                on_progress(
+                    "Synthesizing final deliverable..."
                     if is_en
-                    else "以上工具执行已完成，请立即直接输出最终结果，无需继续调用工具。"
-                ),
-            }
-        )
-        _m_obj, raw_last, model_used = _call_llm_messages_with_optional_tools(
-            llm_config,
-            _flatten_tool_messages_for_legacy_proxy(messages),
-            tools_schema=None,
-            temperature=0.15,
-            timeout=28.0,
-        )
-        _tc2, cand_last, _th2 = _parse_agentic_turn_output(_m_obj, raw_last)
-        final_answer = cand_last.strip() or raw_last.strip()
+                    else "正在汇总最终执行结果..."
+                )
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "All tool observations above are complete. Provide the clean final answer now without further tool calls."
+                        if is_en
+                        else "以上工具执行已完成，请立即直接输出最终结果，无需继续调用工具。"
+                    ),
+                }
+            )
+            _m_obj, raw_last, model_used = _call_llm_messages_with_optional_tools(
+                llm_config,
+                _flatten_tool_messages_for_legacy_proxy(messages),
+                tools_schema=None,
+                temperature=0.15,
+                timeout=28.0,
+                cancel_event=c_ev,
+            )
+            _tc2, cand_last, _th2 = _parse_agentic_turn_output(_m_obj, raw_last)
+            final_answer = cand_last.strip() or raw_last.strip()
+    except AgenticTaskCancelledError as c_err:
+        if not c_err.partial_result:
+            c_err.partial_result = _build_partial_cancel_payload()
+        raise
 
     if workspace_artifacts:
         abs_links = [str((executor.workspace_root / rel).resolve()) for rel in workspace_artifacts]
@@ -2538,6 +2878,7 @@ def run_builtin_agentic_react_loop(
     if len(executor.recent_executions) > 30:
         executor.recent_executions = executor.recent_executions[-30:]
 
+    leftover_steers = eff_handle.pop_steers() if eff_handle is not None else []
     return {
         "agentic_used": len(steps_trace) > 0,
         "model_used": model_used,
@@ -2547,6 +2888,8 @@ def run_builtin_agentic_react_loop(
         "tools_invoked": tools_invoked,
         "forged_tools": forged_tools,
         "ui_effects": ui_effects,
+        "steered_messages": steered_messages,
+        "unconsumed_steered_messages": leftover_steers,
         "workspace_root": str(executor.workspace_root),
         "workspace_artifacts": workspace_artifacts,
         "steps_trace": steps_trace,

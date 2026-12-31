@@ -849,6 +849,24 @@ class MatrixCoreServer:
                         )
                         return
 
+                    if self.path == "/api/brain/cancel":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.cancel_active_mind_task(
+                                lang=str(data.get("lang", ""))
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/brain/steer":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.steer_active_mind_task(
+                                str(data.get("message", ""))
+                            ),
+                        )
+                        return
+
                     if self.path == "/api/brain/conversation/clear":
                         self._send_json(
                             HTTPStatus.OK,
@@ -1639,9 +1657,17 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
       <div style="border-top:1px solid var(--border);padding-top:1rem;">
         <div style="font-weight:600;margin-bottom:0.45rem;" data-i18n="qa_title">💬 Ask the Matrix Mother Mind (Multi-Turn Wallet Context · Press Enter to Send · Billed in MTX):</div>
         <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
-          <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (multi-turn context saved per wallet; billed in MTX)" style="flex:1;min-width:260px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
-          <button class="btn btn-primary" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🚀 Execute / Ask Matrix</button>
+          <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (type anytime even while executing to queue next task)" style="flex:1;min-width:260px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
+          <button class="btn btn-primary" id="btnAskBrain" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🚀 Execute / Ask Matrix</button>
+          <button class="btn btn-danger" id="btnStopBrain" onclick="stopMatrixBrain()" data-i18n="btn_stop_brain" style="display:none;">⏹ Stop</button>
           <button class="btn btn-ghost btn-sm" onclick="clearWalletConversation()" data-i18n="btn_clear_conv">🧹 Clear Context</button>
+        </div>
+        <div id="brainQueueBar" style="display:none;margin-top:0.55rem;background:#081c26;border:1px solid #0284c7;border-radius:8px;padding:0.45rem 0.75rem;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">
+          <span id="brainQueueText" style="color:#38bdf8;font-size:0.84rem;font-weight:600;"></span>
+          <div style="display:flex;gap:0.45rem;">
+            <button class="btn btn-primary btn-sm" onclick="preemptQueuedBrainTask()" data-i18n="btn_preempt_q" style="background:#0284c7;color:#fff;">⚡ Stop Current & Run Next</button>
+            <button class="btn btn-ghost btn-sm" onclick="clearQueuedBrainTasks()" data-i18n="btn_clear_q">✕ Clear Queue</button>
+          </div>
         </div>
         <pre class="code-box" id="brainAnswerBox" style="display:none;margin-top:0.8rem;color:#e2e8f0;max-height:420px;overflow-y:auto;"></pre>
       </div>
@@ -1807,7 +1833,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.4.6 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.4.7 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1858,7 +1884,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Universal Full-Python Self-Tooling, Host OS Discovery & Autonomous Research Engine (v0.4.6)",
+    brain_h3: "🧠 THE MATRIX — Real-Time Preemptive Stop, Non-Blocking Queue & Universal Self-Tooling Engine (v0.4.7)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1873,6 +1899,10 @@ const I18N = {
     qa_title: "💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):",
     ph_brain_q: "Type a task or follow-up question & press Enter (wallet-isolated multi-turn memory · billed in MTX)",
     btn_ask_brain: "🚀 Execute / Ask Matrix",
+    btn_ask_queue: "📥 Queue Next",
+    btn_stop_brain: "⏹ Stop",
+    btn_preempt_q: "⚡ Stop Current & Run Next",
+    btn_clear_q: "✕ Clear Queue",
     btn_clear_conv: "🧹 Clear Context",
     llm_h3: "[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix",
     llm_desc: "Your MTX balance lives permanently in your `matrix1...` wallet. Configure a local Ollama model or OpenAI-compatible LLM API below to supply Matrix's 5 vital pillars and earn 50~65 MTX/block, or click Disconnect anytime.",
@@ -1913,7 +1943,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.4.6 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.4.7 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1964,7 +1994,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 通用全功能自造工具 + 全盘软件/系统感知 + 遇障自主检索破局内核 (v0.4.6)",
+    brain_h3: "🧠 THE MATRIX — 随时一键停止 + 执行中途自由输入排队 + 全能自造工具内核 (v0.4.7)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1979,6 +2009,10 @@ const I18N = {
     qa_title: "💬 与 Matrix 母体多轮连续对话与执行任务（按回车直接发送 · 当前钱包专属上下文记忆 · 按次消耗 MTX）：",
     ph_brain_q: "直接输入任务或追问并按【回车键 Enter】发送（上下文归属当前钱包本地记忆，切换钱包自动开启新上下文）",
     btn_ask_brain: "🚀 执行任务 / 提问母体",
+    btn_ask_queue: "📥 加入队列 / 下一条",
+    btn_stop_brain: "⏹ 停止执行",
+    btn_preempt_q: "⚡ 立即中断当前并执行",
+    btn_clear_q: "✕ 清空队列",
     btn_clear_conv: "🧹 清空记忆",
     llm_h3: "【方法 1】🤖 接入本地 Ollama 或云端大模型 API 供养母体挖矿",
     llm_desc: "你的 MTX 资产永久记录在 matrix1... 抗量子钱包地址中。在下方填写本地 Ollama 或兼容 OpenAI 的大模型 API 即可自动供养母体赚取 50~65 MTX/块，也可随时断开当前大模型连接。",
@@ -2776,14 +2810,95 @@ async function clearWalletConversation() {
   }
 }
 
+window._brainTaskQueue = [];
+document.addEventListener('keydown', function(ev) {
+  if (ev.key === 'Escape' && window._brainQueryInFlight) {
+    ev.preventDefault();
+    stopMatrixBrain();
+  }
+});
+
+function updateBrainRunningUI() {
+  const askBtn = document.getElementById('btnAskBrain');
+  const stopBtn = document.getElementById('btnStopBrain');
+  const qBar = document.getElementById('brainQueueBar');
+  const qTxt = document.getElementById('brainQueueText');
+  if (askBtn) {
+    askBtn.textContent = window._brainQueryInFlight ? tr('btn_ask_queue') : tr('btn_ask_brain');
+  }
+  if (stopBtn) {
+    stopBtn.style.display = window._brainQueryInFlight ? 'inline-flex' : 'none';
+  }
+  if (qBar && qTxt) {
+    if (window._brainTaskQueue && window._brainTaskQueue.length > 0) {
+      const firstQ = window._brainTaskQueue[0];
+      const prev = firstQ.length > 56 ? (firstQ.slice(0, 56) + '...') : firstQ;
+      qTxt.textContent = (currentLang === 'zh' ? `📥 已排队待执行 (${window._brainTaskQueue.length}): ` : `📥 Queued (${window._brainTaskQueue.length}): `) + prev;
+      qBar.style.display = 'flex';
+    } else {
+      qBar.style.display = 'none';
+    }
+  }
+}
+
+async function stopMatrixBrain() {
+  try {
+    const r = await fetch('/api/brain/cancel', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({lang: currentLang})
+    });
+    const d = await r.json();
+    showToast(d.message || (currentLang === 'zh' ? '⏹ 已立即停止当前任务' : '⏹ Stopped current task'));
+  } catch (err) {
+    showToast('❌ ' + err);
+  }
+  const inp = document.getElementById('brainQueryInput');
+  if (inp) inp.focus();
+}
+
+async function preemptQueuedBrainTask() {
+  if (window._brainQueryInFlight) {
+    await stopMatrixBrain();
+  } else if (window._brainTaskQueue.length > 0) {
+    const nxt = window._brainTaskQueue.shift();
+    updateBrainRunningUI();
+    await runSingleBrainQuery(nxt);
+  }
+}
+
+function clearQueuedBrainTasks() {
+  window._brainTaskQueue = [];
+document.addEventListener('keydown', function(ev) {
+  if (ev.key === 'Escape' && window._brainQueryInFlight) {
+    ev.preventDefault();
+    stopMatrixBrain();
+  }
+});
+  updateBrainRunningUI();
+  const inp = document.getElementById('brainQueryInput');
+  if (inp) inp.focus();
+}
+
 async function askMatrixBrain() {
-  if (window._brainQueryInFlight) return;
   const inp = document.getElementById('brainQueryInput');
   const q = inp.value.trim();
   if (!q) { showToast(currentLang === 'zh' ? '请输入问题或任务指令' : 'Please enter a question or task'); return; }
-  window._brainQueryInFlight = true;
   inp.value = '';
   inp.focus();
+  if (window._brainQueryInFlight) {
+    window._brainTaskQueue.push(q);
+    updateBrainRunningUI();
+    showToast(currentLang === 'zh' ? `📥 已加入待执行队列（共 ${window._brainTaskQueue.length} 条），当前任务结束或点停止后自动接力执行` : `📥 Queued next task (${window._brainTaskQueue.length})`);
+    return;
+  }
+  await runSingleBrainQuery(q);
+}
+
+async function runSingleBrainQuery(q) {
+  const inp = document.getElementById('brainQueryInput');
+  window._brainQueryInFlight = true;
+  updateBrainRunningUI();
   const box = document.getElementById('brainAnswerBox');
   box.style.display = 'block';
   box.style.color = '#7d8da6';
@@ -2801,7 +2916,10 @@ async function askMatrixBrain() {
         if (pd.busy && pd.live_progress_text) liveStepMsg = pd.live_progress_text;
       }
     } catch (_) {}
-    box.textContent = formatConversationTurnsText(_cachedWalletTurns, q, (liveStepMsg || baseThinking) + '.'.repeat(dots));
+    const qSuffix = (window._brainTaskQueue && window._brainTaskQueue.length)
+      ? `\n📥 ${currentLang === 'zh' ? '待执行下一条' : 'Queued Next'} (${window._brainTaskQueue.length}): ${window._brainTaskQueue[0]}`
+      : '';
+    box.textContent = formatConversationTurnsText(_cachedWalletTurns, q, (liveStepMsg || baseThinking) + '.'.repeat(dots)) + qSuffix;
     box.scrollTop = box.scrollHeight;
   }, 420);
   try {
@@ -2813,7 +2931,16 @@ async function askMatrixBrain() {
     const d = await r.json();
     clearInterval(timer);
     window._brainQueryInFlight = false;
-    if (r.ok) {
+    updateBrainRunningUI();
+    if (r.ok && d.cancelled) {
+      await syncWalletConversationBox();
+      box.style.display = 'block';
+      box.style.color = '#e2e8f0';
+      const stopNotice = d.collective_response || (currentLang === 'zh' ? '⏹ 已停止当前任务' : '⏹ Task stopped');
+      box.textContent = (_cachedWalletTurns.length ? formatConversationTurnsText(_cachedWalletTurns, '', '') + '\n\n' : '') + stopNotice;
+      box.scrollTop = box.scrollHeight;
+      refreshState();
+    } else if (r.ok) {
       const effs = d.ui_effects || [];
       const langEff = effs.find(e => e && e.type === 'ui_language_changed');
       if (langEff && (langEff.lang === 'en' || langEff.lang === 'zh') && langEff.lang !== currentLang) {
@@ -2834,10 +2961,9 @@ async function askMatrixBrain() {
         await syncWalletConversationBox();
       }
       box.scrollTop = box.scrollHeight;
-      inp.focus();
       refreshState();
     } else {
-      if (!inp.value) inp.value = q;
+      if (inp && !inp.value && window._brainTaskQueue.length === 0) inp.value = q;
       const errMsg = (d.error && d.error.message) ? d.error.message : (d.error || 'Query failed');
       if (_cachedWalletTurns.length > 0) {
         box.style.color = '#e2e8f0';
@@ -2850,8 +2976,14 @@ async function askMatrixBrain() {
   } catch (err) {
     clearInterval(timer);
     window._brainQueryInFlight = false;
-    if (!inp.value) inp.value = q;
+    updateBrainRunningUI();
+    if (inp && !inp.value && window._brainTaskQueue.length === 0) inp.value = q;
     showToast('❌ ' + err);
+  }
+  if (!window._brainQueryInFlight && window._brainTaskQueue.length > 0) {
+    const nextQueued = window._brainTaskQueue.shift();
+    updateBrainRunningUI();
+    await runSingleBrainQuery(nextQueued);
   }
 }
 

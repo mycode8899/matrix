@@ -1,5 +1,5 @@
 """
-Matrix Core v0.4.6 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.4.7 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Host Browser/OS Actuators, Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`),
 Proprioceptive Self-Control Bus, Dynamic Complexity `MTX` Metering & 1-Click Auto-Updater.
 
@@ -72,6 +72,13 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "thinking_gray_msg": "Reasoning & executing",
         "conv_empty_hint": "💬 Wallet-isolated multi-turn memory ready — type above and press Enter to send (billed at dynamic MTX rate; switching wallets starts a fresh context).",
         "btn_ask": "🚀 Execute / Ask Matrix",
+        "btn_ask_queue": "📥 Queue Next",
+        "btn_stop_task": "⏹ Stop",
+        "queue_bar_fmt": "📥 Queued ({cnt}): {preview}",
+        "btn_preempt_queue": "⚡ Stop Current & Run Next",
+        "btn_clear_queue": "✕ Clear Queue",
+        "status_stopped": "⏹ Stopped active Matrix task immediately.",
+        "status_queued": "📥 Queued next task ({cnt}): will run automatically after current task (or click [⚡ Stop Current & Run Next]).",
         "btn_gnw": "🔥 Inspect GNW Workspace",
         "btn_skills": "🧰 Inspect On-Chain Skills",
         "btn_genome": "🧬 Inspect Kernel & Weights",
@@ -182,6 +189,13 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "thinking_gray_msg": "正在推理",
         "conv_empty_hint": "💬 当前钱包专属多轮上下文记忆已就绪：直接在上方会话框输入并按【回车键 Enter】即可连续对话或执行任务（按动态 MTX 费率扣费，切换钱包自动开启新上下文）。",
         "btn_ask": "🚀 执行任务 / 提问母体",
+        "btn_ask_queue": "📥 加入队列 / 下一条",
+        "btn_stop_task": "⏹ 停止执行",
+        "queue_bar_fmt": "📥 已排队待执行 ({cnt}): {preview}",
+        "btn_preempt_queue": "⚡ 立即中断当前并执行",
+        "btn_clear_queue": "✕ 清空队列",
+        "status_stopped": "⏹ 已立即停止当前正在执行的任务。",
+        "status_queued": "📥 已加入待执行队列（共 {cnt} 条）：当前任务结束或点击停止后将自动接力执行！",
         "btn_gnw": "🔥 查看 GNW 工作空间",
         "btn_skills": "🧰 查看链上工具箱源码",
         "btn_genome": "🧬 查看自修改内核与权重",
@@ -1232,11 +1246,32 @@ def run_bitcoin_core_style_client(
         attach_edit_context_menu(qa_entry)
 
         btn_ask_var = tk.StringVar(value=T("btn_ask"))
+        btn_stop_task_var = tk.StringVar(value=T("btn_stop_task"))
+        btn_preempt_q_var = tk.StringVar(value=T("btn_preempt_queue"))
+        btn_clear_q_var = tk.StringVar(value=T("btn_clear_queue"))
+        queue_info_var = tk.StringVar(value="")
         btn_gnw_var = tk.StringVar(value=T("btn_gnw"))
         btn_skills_var = tk.StringVar(value=T("btn_skills"))
         btn_genome_var = tk.StringVar(value=T("btn_genome"))
         btn_workspace_var = tk.StringVar(value=T("btn_workspace"))
         btn_clear_ctx_var = tk.StringVar(value=T("btn_clear_ctx"))
+
+        queue_bar_frame = tk.Frame(
+            c_qa,
+            bg="#091d26",
+            highlightthickness=1,
+            highlightbackground="#155e75",
+            padx=8,
+            pady=4,
+        )
+        tk.Label(
+            queue_bar_frame,
+            textvariable=queue_info_var,
+            bg="#091d26",
+            fg=CYAN,
+            font=(FONT_FAMILY, 9, "bold"),
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
 
         qa_out_frame = tk.Frame(c_qa, bg=BG_INPUT)
         qa_out_frame.pack(fill="both", expand=True)
@@ -1268,13 +1303,50 @@ def run_bitcoin_core_style_client(
         )
         qa_text.tag_configure("turn_divider", foreground="#1e3a2f")
         qa_text.tag_configure("error_rose", foreground=ROSE)
+        qa_text.tag_configure("queued_cyan", foreground=CYAN)
+        queued_user_queries: list[str] = []
+        ask_btn_holder: dict[str, Any] = {"ask_btn": None, "stop_btn": None}
         thinking_anim_state: dict[str, Any] = {
             "active": False,
             "dots": 1,
             "job": None,
             "live_step": "",
             "pending_query": "",
+            "run_seq": 0,
         }
+
+        def sync_task_action_buttons() -> None:
+            is_running = bool(thinking_anim_state["active"])
+            a_btn = ask_btn_holder.get("ask_btn")
+            s_btn = ask_btn_holder.get("stop_btn")
+            if is_running:
+                btn_ask_var.set(T("btn_ask_queue"))
+                if a_btn is not None:
+                    a_btn.configure(bg="#0284c7", fg="#ffffff")
+                if s_btn is not None and not s_btn.winfo_ismapped():
+                    s_btn.pack(side="left", padx=(6, 0))
+            else:
+                btn_ask_var.set(T("btn_ask"))
+                if a_btn is not None:
+                    a_btn.configure(bg=EMERALD, fg="#03160d")
+                if s_btn is not None and s_btn.winfo_ismapped():
+                    s_btn.pack_forget()
+
+        def sync_queue_bar() -> None:
+            if queued_user_queries:
+                first_q = queued_user_queries[0]
+                prev = first_q if len(first_q) <= 54 else (first_q[:54] + "...")
+                queue_info_var.set(
+                    T("queue_bar_fmt").format(
+                        cnt=len(queued_user_queries), preview=prev
+                    )
+                )
+                if not queue_bar_frame.winfo_ismapped():
+                    queue_bar_frame.pack(fill="x", pady=(0, 6), before=qa_out_frame)
+            else:
+                queue_info_var.set("")
+                if queue_bar_frame.winfo_ismapped():
+                    queue_bar_frame.pack_forget()
 
         def _stop_thinking_anim() -> None:
             thinking_anim_state["active"] = False
@@ -1286,6 +1358,7 @@ def run_bitcoin_core_style_client(
                 except Exception:
                     pass
                 thinking_anim_state["job"] = None
+            sync_task_action_buttons()
 
         def write_console(txt: str, *, is_thinking: bool = False) -> None:
             if not is_thinking:
@@ -1350,6 +1423,17 @@ def run_bitcoin_core_style_client(
                 qa_text.insert("end", f"{pending_query}\n", "user_turn_body")
                 if thinking_line:
                     qa_text.insert("end", f"⏳ {thinking_line}\n", "thinking_gray")
+                if queued_user_queries:
+                    q_lbl = (
+                        f"📥 待执行队列 ({len(queued_user_queries)}): "
+                        if is_zh
+                        else f"📥 Queued Next ({len(queued_user_queries)}): "
+                    )
+                    qa_text.insert(
+                        "end",
+                        f"{q_lbl}{' | '.join(queued_user_queries[:3])}\n",
+                        "queued_cyan",
+                    )
 
             if error_line:
                 if turns or pending_query:
@@ -1371,25 +1455,29 @@ def run_bitcoin_core_style_client(
             thinking_anim_state["dots"] = (int(thinking_anim_state["dots"]) % 3) + 1
             thinking_anim_state["job"] = root.after(450, _tick_thinking_gray)
 
-        def on_ask_mind() -> None:
-            if thinking_anim_state["active"]:
+        def _dequeue_and_run_next_if_idle() -> None:
+            if thinking_anim_state["active"] or not queued_user_queries:
                 return
-            q = qa_entry.get().strip()
-            if not q:
-                return
+            next_q = queued_user_queries.pop(0)
+            sync_queue_bar()
+            _launch_mind_query(next_q)
+
+        def _launch_mind_query(q: str) -> None:
             cur_l = lang_state["lang"]
-            qa_entry.delete(0, "end")
-            qa_entry.focus_set()
             _stop_thinking_anim()
+            thinking_anim_state["run_seq"] = int(thinking_anim_state.get("run_seq", 0)) + 1
+            my_seq = thinking_anim_state["run_seq"]
             thinking_anim_state["active"] = True
             thinking_anim_state["dots"] = 1
             thinking_anim_state["live_step"] = ""
             thinking_anim_state["pending_query"] = q
+            sync_task_action_buttons()
+            sync_queue_bar()
             _tick_thinking_gray()
 
             def _on_step(step_txt: str) -> None:
                 def _upd() -> None:
-                    if thinking_anim_state["active"]:
+                    if thinking_anim_state["active"] and thinking_anim_state.get("run_seq") == my_seq:
                         thinking_anim_state["live_step"] = step_txt
                         render_wallet_conversation_stream(
                             pending_query=q,
@@ -1406,7 +1494,22 @@ def run_bitcoin_core_style_client(
                     turn_idx = res.get("conversation_turn_index", 1)
 
                     def _on_ok() -> None:
-                        _stop_thinking_anim()
+                        if thinking_anim_state.get("run_seq") == my_seq:
+                            _stop_thinking_anim()
+                        for leftover_m in res.get("unconsumed_queued_messages") or []:
+                            s_m = str(leftover_m or "").strip()
+                            if s_m and s_m not in queued_user_queries:
+                                queued_user_queries.append(s_m)
+                        sync_queue_bar()
+
+                        if res.get("cancelled"):
+                            stop_msg = str(res.get("collective_response") or T("status_stopped"))
+                            render_wallet_conversation_stream(error_line=stop_msg)
+                            set_status(stop_msg)
+                            refresh_all()
+                            _dequeue_and_run_next_if_idle()
+                            return
+
                         ui_effs = res.get("ui_effects") or []
                         for eff in ui_effs:
                             if isinstance(eff, dict) and eff.get("type") == "ui_language_changed":
@@ -1447,31 +1550,81 @@ def run_bitcoin_core_style_client(
                                     else f"Completed Turn #{turn_idx}{c_tag} · Metered {format_mtx_display(fee_paid)} MTX ({format_mtx_display(rem_mtx)} MTX remaining)"
                                 )
                                 set_status(msg_done)
-                        qa_entry.focus_set()
                         refresh_all()
+                        _dequeue_and_run_next_if_idle()
 
                     post_ui(_on_ok)
                 except Exception as exc:
                     err_txt = str(exc)
 
                     def _on_err() -> None:
-                        _stop_thinking_anim()
-                        if not qa_entry.get().strip():
+                        if thinking_anim_state.get("run_seq") == my_seq:
+                            _stop_thinking_anim()
+                        if not qa_entry.get().strip() and not queued_user_queries:
                             qa_entry.insert(0, q)
                         render_wallet_conversation_stream(error_line=err_txt)
                         set_status(err_txt, is_error=True)
-                        qa_entry.focus_set()
+                        _dequeue_and_run_next_if_idle()
 
                     post_ui(_on_err)
 
             threading.Thread(target=_work, daemon=True).start()
 
+        def on_ask_mind() -> None:
+            q = qa_entry.get().strip()
+            if not q:
+                return
+            qa_entry.delete(0, "end")
+            qa_entry.focus_set()
+            if thinking_anim_state["active"]:
+                queued_user_queries.append(q)
+                sync_queue_bar()
+                render_wallet_conversation_stream(
+                    pending_query=str(thinking_anim_state.get("pending_query") or ""),
+                    thinking_line=str(thinking_anim_state.get("live_step") or T("thinking_gray_msg")),
+                )
+                set_status(T("status_queued").format(cnt=len(queued_user_queries)))
+                return
+            _launch_mind_query(q)
+
+        def on_stop_mind_task(_ev: Any = None) -> None:
+            if not thinking_anim_state["active"] and not eng.get_agentic_runtime_status().get("busy"):
+                return
+            c_info = eng.cancel_active_mind_task(lang=lang_state["lang"])
+            set_status(str(c_info.get("message") or T("status_stopped")))
+            qa_entry.focus_set()
+
+        def on_preempt_and_run_queued() -> None:
+            if thinking_anim_state["active"]:
+                eng.cancel_active_mind_task(lang=lang_state["lang"])
+            else:
+                _dequeue_and_run_next_if_idle()
+            qa_entry.focus_set()
+
+        def on_clear_queued_queries() -> None:
+            queued_user_queries.clear()
+            sync_queue_bar()
+            if thinking_anim_state["active"]:
+                render_wallet_conversation_stream(
+                    pending_query=str(thinking_anim_state.get("pending_query") or ""),
+                    thinking_line=str(thinking_anim_state.get("live_step") or T("thinking_gray_msg")),
+                )
+            qa_entry.focus_set()
+
         def _on_qa_entry_return(_ev: Any = None) -> str:
             on_ask_mind()
             return "break"
 
+        def _on_qa_entry_escape(_ev: Any = None) -> str | None:
+            if thinking_anim_state["active"]:
+                on_stop_mind_task()
+                return "break"
+            return None
+
         qa_entry.bind("<Return>", _on_qa_entry_return)
         qa_entry.bind("<KP_Enter>", _on_qa_entry_return)
+        qa_entry.bind("<Escape>", _on_qa_entry_escape)
+        root.bind("<Escape>", _on_qa_entry_escape)
 
         def on_clear_conversation() -> None:
             if thinking_anim_state["active"]:
@@ -1597,9 +1750,30 @@ def run_bitcoin_core_style_client(
             except Exception:
                 pass
 
-        mk_btn(qa_row, btn_ask_var, on_ask_mind, bg=EMERALD, fg="#03160d", bold=True).pack(
-            side="left"
-        )
+        ask_btn_w = mk_btn(qa_row, btn_ask_var, on_ask_mind, bg=EMERALD, fg="#03160d", bold=True)
+        ask_btn_w.pack(side="left")
+        stop_btn_w = mk_btn(qa_row, btn_stop_task_var, on_stop_mind_task, bg=ROSE, fg="#ffffff", bold=True)
+        ask_btn_holder["ask_btn"] = ask_btn_w
+        ask_btn_holder["stop_btn"] = stop_btn_w
+        mk_btn(
+            queue_bar_frame,
+            btn_clear_q_var,
+            on_clear_queued_queries,
+            bg="#1e293b",
+            fg="#cbd5e1",
+            px=8,
+            py=2,
+        ).pack(side="right", padx=(4, 0))
+        mk_btn(
+            queue_bar_frame,
+            btn_preempt_q_var,
+            on_preempt_and_run_queued,
+            bg="#0284c7",
+            fg="#ffffff",
+            bold=True,
+            px=8,
+            py=2,
+        ).pack(side="right", padx=(6, 0))
         insp_row = tk.Frame(c_qa, bg=BG_CARD)
         insp_row.pack(fill="x", pady=(6, 0))
         mk_btn(insp_row, btn_gnw_var, on_inspect_gnw).pack(side="left", padx=(0, 6))
@@ -2758,6 +2932,12 @@ def run_bitcoin_core_style_client(
 
         def lock_to_auth_gate() -> None:
             auth_gate_state["authenticated"] = False
+            try:
+                eng.cancel_active_mind_task()
+            except Exception:
+                pass
+            queued_user_queries.clear()
+            sync_queue_bar()
             _stop_thinking_anim()
             qa_entry.delete(0, "end")
             write_console("")
@@ -3233,7 +3413,11 @@ def run_bitcoin_core_style_client(
             t_recent_box.set(T("recent_tx_title"))
             t_qa_box.set(T("qa_box_title"))
             btn_copy_addr_var.set(T("btn_copy_addr"))
-            btn_ask_var.set(T("btn_ask"))
+            btn_stop_task_var.set(T("btn_stop_task"))
+            btn_preempt_q_var.set(T("btn_preempt_queue"))
+            btn_clear_q_var.set(T("btn_clear_queue"))
+            sync_task_action_buttons()
+            sync_queue_bar()
             btn_gnw_var.set(T("btn_gnw"))
             btn_skills_var.set(T("btn_skills"))
             btn_genome_var.set(T("btn_genome"))
