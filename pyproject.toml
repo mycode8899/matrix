@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.3.5"
-description = "Matrix Core v0.3.5: Conscious Game-Theoretic Executive Decision Gate (Nash/Bayesian/Minimax-Regret Act vs. Refrain), Dynamic DAO/API Fees & Post-Quantum MTX Currency"
+version = "0.3.6"
+description = "Matrix Core v0.3.6: Higher-Order Theories (HOT) Metacognitive Monitoring Layer (Lau PRM Reality Backprop · Fleming Type-2 AUROC2/meta-d' · Self-Model) & Post-Quantum MTX"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
