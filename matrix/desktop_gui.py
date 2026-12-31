@@ -1,7 +1,7 @@
 """
-Matrix Core v0.4.3 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Unified Workload & Complexity Dynamic `MTX` Metering (Client + OpenAI API Parity),
-Antigravity 4-Tier Wallet-Scoped Context Memory, `forge_tool` & 1-Click Auto-Updater.
+Matrix Core v0.4.4 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Always-On Unified Agentic Cortex, Proprioceptive Self-Control Bus (`control_matrix_self`),
+Dynamic Complexity `MTX` Metering, 4-Tier Wallet Context Memory & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -1407,11 +1407,30 @@ def run_bitcoin_core_style_client(
 
                     def _on_ok() -> None:
                         _stop_thinking_anim()
+                        ui_effs = res.get("ui_effects") or []
+                        for eff in ui_effs:
+                            if isinstance(eff, dict) and eff.get("type") == "ui_language_changed":
+                                target_l = str(eff.get("lang") or "")
+                                if target_l in ("en", "zh") and target_l != lang_state["lang"]:
+                                    toggle_language()
+                        was_cleared = bool(res.get("conversation_cleared")) or any(
+                            isinstance(e, dict) and e.get("type") == "conversation_cleared"
+                            for e in ui_effs
+                        )
                         if res.get("inference_mode") == "no_live_llm_neurons_online" and not res.get("fee_paid_mtx"):
                             write_console(
                                 str(res.get("collective_response", "")),
                                 is_thinking=False,
                             )
+                        elif was_cleared:
+                            render_wallet_conversation_stream()
+                            clean_reply = str(res.get("collective_response") or "").strip()
+                            fee_sfx = (
+                                f"（消耗 {format_mtx_display(fee_paid)} MTX · 剩余 {format_mtx_display(rem_mtx)} MTX）"
+                                if lang_state["lang"] == "zh"
+                                else f" (Metered {format_mtx_display(fee_paid)} MTX · {format_mtx_display(rem_mtx)} MTX remaining)"
+                            ) if float(fee_paid or 0) > 0 else ""
+                            set_status(f"🧹 {clean_reply or T('btn_clear_ctx')}{fee_sfx}")
                         else:
                             render_wallet_conversation_stream()
                             if float(fee_paid or 0) > 0:

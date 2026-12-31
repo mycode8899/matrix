@@ -51,6 +51,12 @@ SKILL_ALLOWED_ATTR_METHODS: frozenset[str] = ALLOWED_ATTR_METHODS | frozenset(
         "json_dumps",
         "call_skill",
         "call_tool",
+        # V0.4.4 Proprioceptive Self-Control Primitives (`ctx.self_control(...)`):
+        "self_control",
+        "control_matrix_self",
+        "clear_conversation",
+        "inspect_consciousness",
+        "inspect_genome",
     }
 )
 
@@ -270,6 +276,60 @@ class DeterministicMockCapabilityCtx(BaseCapabilityCtx):
 
     def call_tool(self, name: str, *args: Any, **kwargs: Any) -> Any:
         return self.call_skill(name, *args, **kwargs)
+
+    def self_control(
+        self, action: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Deterministic zero-side-effect mock of Matrix's proprioceptive self-control bus for consensus validation."""
+        act = str(action or "").strip().lower()
+        p = dict(params or {})
+        if act in ("export_private_key", "transfer_mtx", "send_mtx"):
+            return {
+                "ok": False,
+                "action": act,
+                "security_boundary": True,
+                "error": "Private key export and outbound MTX transfers are hardware-protected user-only actions.",
+            }
+        if act == "clear_conversation":
+            return {
+                "ok": True,
+                "action": "clear_conversation",
+                "conversation_cleared": True,
+                "total_turns": 0,
+            }
+        if act == "set_ui_language":
+            target_l = "en" if str(p.get("lang", "zh")).lower().startswith("en") else "zh"
+            return {"ok": True, "action": "set_ui_language", "lang": target_l}
+        if act == "inspect_consciousness":
+            return {
+                "ok": True,
+                "action": "inspect_consciousness",
+                "gnw_ignitions": 1,
+                "hot_reality_prob": 0.96,
+                "kuramoto_coherence_r": 0.95,
+            }
+        if act in ("inspect_genome_and_tools", "inspect_genome"):
+            return {
+                "ok": True,
+                "action": "inspect_genome_and_tools",
+                "kernel_version": 1,
+                "onchain_skills_count": 3,
+            }
+        return {"ok": True, "action": act or "status", "params": p}
+
+    def control_matrix_self(
+        self, action: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return self.self_control(action, params)
+
+    def clear_conversation(self) -> dict[str, Any]:
+        return self.self_control("clear_conversation")
+
+    def inspect_consciousness(self) -> dict[str, Any]:
+        return self.self_control("inspect_consciousness")
+
+    def inspect_genome(self) -> dict[str, Any]:
+        return self.self_control("inspect_genome_and_tools")
 
 
 class _BoundedLoopTransformer(ast.NodeTransformer):

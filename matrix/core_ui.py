@@ -1913,7 +1913,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.4.3 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.4.4 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1964,7 +1964,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 按问题难度动态计量 MTX + 四层钱包上下文记忆 + 统一自造工具引擎 (v0.4.3)",
+    brain_h3: "🧠 THE MATRIX — 全天候工具常驻 + 本体客户端自控 + 动态难度 MTX 计量 (v0.4.4)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2814,9 +2814,22 @@ async function askMatrixBrain() {
     clearInterval(timer);
     window._brainQueryInFlight = false;
     if (r.ok) {
+      const effs = d.ui_effects || [];
+      const langEff = effs.find(e => e && e.type === 'ui_language_changed');
+      if (langEff && (langEff.lang === 'en' || langEff.lang === 'zh') && langEff.lang !== currentLang) {
+        currentLang = langEff.lang;
+        try { localStorage.setItem('matrix_ui_lang', currentLang); } catch (_) {}
+        applyStaticI18n();
+      }
+      const wasCleared = Boolean(d.conversation_cleared) || effs.some(e => e && e.type === 'conversation_cleared');
       box.style.color = '#e2e8f0';
-      if (d.inference_mode === 'no_live_llm_neurons_online') {
+      if (d.inference_mode === 'no_live_llm_neurons_online' && !d.fee_paid_mtx) {
         box.textContent = d.collective_response;
+      } else if (wasCleared) {
+        _cachedWalletTurns = [];
+        box.textContent = '';
+        box.style.display = 'none';
+        showToast('🧹 ' + (d.collective_response || (currentLang === 'zh' ? '已清空当前对话记忆' : 'Conversation cleared')));
       } else {
         await syncWalletConversationBox();
       }

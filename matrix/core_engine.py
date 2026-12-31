@@ -17,6 +17,8 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import subprocess
+import sys
 import threading
 import time
 from typing import Any
@@ -548,6 +550,7 @@ class MatrixCoreEngine:
         self.agentic_executor = MatrixAgenticExecutor(
             workspace_dir=self.data_dir / "workspace",
             chain_status_fn=self._build_agentic_chain_status_snapshot,
+            self_control_fn=self._execute_agentic_self_control,
             skill_library_getter=lambda: self.mind.skill_library,
             on_tool_forged=self._on_agentic_tool_forged,
         )
@@ -1633,6 +1636,189 @@ class MatrixCoreEngine:
             **self.agentic_executor.snapshot(),
         }
 
+    def _execute_agentic_self_control(
+        self, action: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """
+        Proprioceptive Self-Control Bus (`V0.4.4`): allows Matrix Mother Mind (and self-forged
+        `def tool_xxx(ctx, ...):` tools) to directly operate Matrix's own client session, memory,
+        UI language, workspace window, software updater, AI mining worker, and consciousness state,
+        while strictly keeping private key export & outbound MTX coin transfers user-only!
+        """
+        act = str(action or "").strip().lower()
+        p = dict(params or {})
+
+        if act in ("export_private_key", "export_seed", "transfer_mtx", "send_mtx"):
+            return {
+                "ok": False,
+                "action": act,
+                "security_boundary": True,
+                "error": (
+                    "Post-Quantum private key export and outbound MTX coin transfers "
+                    "are hardware-protected user-only operations."
+                ),
+            }
+
+        if act in ("clear_conversation", "reset_conversation", "wipe_conversation"):
+            snap = self.clear_active_wallet_conversation()
+            return {
+                "ok": True,
+                "action": "clear_conversation",
+                "conversation_cleared": True,
+                "session_id": snap.get("session_id", ""),
+                "total_turns": 0,
+                "ui_effects": [{"type": "conversation_cleared"}],
+            }
+
+        if act in ("get_conversation_memory", "inspect_conversation_memory"):
+            snap = self.get_active_wallet_conversation()
+            return {
+                "ok": True,
+                "action": "get_conversation_memory",
+                "session_id": snap.get("session_id", ""),
+                "total_turns": snap.get("total_turns", 0),
+                "compacted_turn_count": snap.get("compacted_turn_count", 0),
+                "active_artifacts": snap.get("active_artifacts", []),
+                "rolling_summary": str(snap.get("rolling_summary") or "")[:1200],
+            }
+
+        if act in ("set_ui_language", "switch_language"):
+            raw_l = str(p.get("lang") or p.get("language") or "").strip().lower()
+            target_l = "en" if raw_l.startswith(("en", "英")) else "zh"
+            self.set_ui_lang(target_l)
+            return {
+                "ok": True,
+                "action": "set_ui_language",
+                "lang": target_l,
+                "ui_effects": [{"type": "ui_language_changed", "lang": target_l}],
+            }
+
+        if act in ("open_workspace", "open_workspace_folder"):
+            st = self.get_agentic_runtime_status()
+            ws_root = str(st["workspace_root"])
+            opened = False
+            if bool(p.get("open_os_window", True)) and not os.environ.get(
+                "MATRIX_NO_OS_OPEN"
+            ):
+                try:
+                    if sys.platform.startswith("win"):
+                        os.startfile(ws_root)  # type: ignore[attr-defined]
+                        opened = True
+                    elif sys.platform == "darwin":
+                        subprocess.Popen(["open", ws_root])
+                        opened = True
+                    else:
+                        subprocess.Popen(["xdg-open", ws_root])
+                        opened = True
+                except Exception:
+                    opened = False
+            return {
+                "ok": True,
+                "action": "open_workspace",
+                "workspace_root": ws_root,
+                "desktop_window_triggered": opened,
+                "workspace_files": st.get("workspace_files", []),
+            }
+
+        if act in ("check_client_update", "check_update"):
+            from matrix.auto_updater import check_github_latest_release
+
+            api_ov = str(p.get("api_url") or "").strip()
+            info = (
+                check_github_latest_release(api_url=api_ov)
+                if api_ov
+                else check_github_latest_release()
+            )
+            return {"ok": True, "action": "check_client_update", **info}
+
+        if act in ("inspect_consciousness", "get_consciousness_status"):
+            cur_l = self.ui_lang
+            gnw = self.get_gnw_workspace(lang=cur_l)
+            hot = self.get_hot_metacognition_state(lang=cur_l)
+            sc = self.get_swarm_cognition_state(lang=cur_l)
+            gt = self.get_game_theory_state()
+            return {
+                "ok": True,
+                "action": "inspect_consciousness",
+                "gnw_workspace": {
+                    "ignition_count": gnw.get("ignition_count"),
+                    "conscious_access_index": gnw.get("conscious_access_index"),
+                    "cross_module_synchrony": gnw.get("cross_module_synchrony"),
+                },
+                "hot_metacognition": {
+                    "prm_reality_prob": (hot.get("prm_reality_monitor") or {}).get(
+                        "last_reality_authenticity_prob"
+                    ),
+                    "auroc2_sensitivity": (hot.get("type2_metacognition") or {}).get(
+                        "auroc2_sensitivity"
+                    ),
+                    "reflective_self_awareness_index": (
+                        hot.get("autobiographical_self_model") or {}
+                    ).get("reflective_self_awareness_index"),
+                    "self_narrative": (
+                        hot.get("autobiographical_self_model") or {}
+                    ).get("self_narrative"),
+                },
+                "dmn_kuramoto_heartbeat": {
+                    "mode": (hot.get("dmn_resting_network") or {}).get("current_mode"),
+                    "total_dmn_pulses": (hot.get("dmn_resting_network") or {}).get(
+                        "total_dmn_pulses"
+                    ),
+                    "kuramoto_r": (
+                        (hot.get("dmn_resting_network") or {}).get("kuramoto_synchrony")
+                        or {}
+                    ).get("phase_coherence_r"),
+                },
+                "ant_colony_threshold": sc.get("ant_sensory_threshold"),
+                "honeybee_cross_inhibition": sc.get("honeybee_cross_inhibition"),
+                "game_theory_decisions": gt.get("conscious_executive_decisions"),
+            }
+
+        if act in ("inspect_genome_and_tools", "inspect_genome"):
+            gen = self.get_mind_genome()
+            sk = self.list_mind_skills()
+            ag_st = self.get_agentic_runtime_status()
+            return {
+                "ok": True,
+                "action": "inspect_genome_and_tools",
+                "kernel_version": gen.get("kernel_version"),
+                "active_kernel_fitness": gen.get("active_kernel_fitness"),
+                "neural_router": gen.get("neural_router"),
+                "unified_total_tools_count": ag_st.get("unified_total_tools_count"),
+                "unified_tool_names": ag_st.get("unified_tool_names"),
+                "onchain_skills_count": sk.get("skill_count"),
+            }
+
+        if act in ("get_mining_and_api_status", "inspect_client_status"):
+            st = self.full_dashboard_state(lang=self.ui_lang)
+            return {
+                "ok": True,
+                "action": "get_mining_and_api_status",
+                "wallet": st.get("wallet"),
+                "ai_agent": st.get("ai_agent"),
+                "m2m_gateway_models": (st.get("m2m_gateway") or {}).get("models"),
+                "network": st.get("network"),
+            }
+
+        if act == "start_ai_supply_worker":
+            r = self.start_autonomous_llm_worker()
+            return {"ok": True, "action": act, **r}
+
+        if act == "stop_ai_supply_worker":
+            r = self.stop_autonomous_llm_worker()
+            return {"ok": True, "action": act, **r}
+
+        return {
+            "ok": False,
+            "action": act,
+            "error": (
+                f"Unsupported self-control action `{act}`. Supported actions: "
+                "clear_conversation, get_conversation_memory, set_ui_language, open_workspace, "
+                "check_client_update, inspect_consciousness, inspect_genome_and_tools, "
+                "get_mining_and_api_status, start_ai_supply_worker, stop_ai_supply_worker"
+            ),
+        }
+
     def _candidate_agentic_llm_configs(self) -> list[dict[str, Any]]:
         """Ordered list of live LLM configs (`local_bound` first if configured, then M2M docked neurons)."""
         cands: list[dict[str, Any]] = []
@@ -1910,11 +2096,18 @@ class MatrixCoreEngine:
             evo_gen = self.mind.evolution_generation
             m2m_neurons = self.get_active_m2m_inference_neurons()
 
+        has_distributed_swarm_peers = bool(
+            cand_peers or (m2m_neurons and not self._llm_explicitly_bound)
+        )
         use_agentic = (
             bool(agentic_mode)
             if agentic_mode is not None
-            else query_likely_needs_agentic_tools(
-                clean_q, active_artifacts=ctx_pkg["active_artifacts"]
+            else (
+                True
+                if not has_distributed_swarm_peers
+                else query_likely_needs_agentic_tools(
+                    clean_q, active_artifacts=ctx_pkg["active_artifacts"]
+                )
             )
         )
         if use_agentic:
@@ -1967,6 +2160,9 @@ class MatrixCoreEngine:
                             len(str(s.get("observation_preview") or ""))
                             for s in (ag_out.get("steps_trace") or [])
                         )
+                        sb_total_ag = int(ag_out["steps_count"]) + int(
+                            ag_out.get("inline_sandbox_verified_count") or 0
+                        )
                         wb_ag = compute_dynamic_workload_mtx_fee(
                             model_id,
                             prompt_text=clean_q,
@@ -1976,7 +2172,7 @@ class MatrixCoreEngine:
                             tool_observations_chars=obs_chars_ag,
                             forged_tools_count=len(ag_out.get("forged_tools") or []),
                             proposers_count=1,
-                            sandbox_verified_count=ag_out["steps_count"],
+                            sandbox_verified_count=sb_total_ag,
                             chain_height=cur_h,
                             difficulty_bits=cur_diff,
                             requested_fee_override=fee_mtx,
@@ -2011,8 +2207,13 @@ class MatrixCoreEngine:
                                 coverage_counts={},
                                 memo_prefix="MIND_TASK",
                             )
+                        ui_effects_ag = list(ag_out.get("ui_effects") or [])
+                        conv_cleared_ag = any(
+                            e.get("type") == "conversation_cleared"
+                            for e in ui_effects_ag
+                        )
                         conv_rec: dict[str, Any] = {}
-                        if my_addr:
+                        if my_addr and not conv_cleared_ag:
                             conv_rec = self.conversation_memory.record_completed_turn(
                                 my_addr,
                                 user_query=clean_q,
@@ -2029,6 +2230,10 @@ class MatrixCoreEngine:
                             cur_loss = self.mind.model_training_loss()
                             cur_iq = self.mind.mind_iq_index()
                             gnw_snap = self.mind.gnw.snapshot(lang=eff_lang)
+                        hidden_trace_ag = (
+                            f"【Matrix 母体分布式进化推理交付 · 1 神经元协同 | Kernel v{k_ver} | "
+                            f"工具步数={ag_out['steps_count']} · 沙箱验算={sb_total_ag} | 真实 Loss={cur_loss}】"
+                        )
                         resp_ag: dict[str, Any] = {
                             "query": clean_q,
                             "lang": eff_lang,
@@ -2036,7 +2241,7 @@ class MatrixCoreEngine:
                             "inference_mode": "agentic_multi_step_react_executor",
                             "honest_zero_template": True,
                             "proposers_count": 1,
-                            "sandbox_verified_count": ag_out["steps_count"],
+                            "sandbox_verified_count": sb_total_ag,
                             "sandbox_rejected_count": 0,
                             "critic_summary": f"Agentic Multi-Step Executor ({ag_out['model_used']}) invoked {len(ag_out['tools_invoked'])} tools",
                             "proposers_trace": [],
@@ -2044,6 +2249,8 @@ class MatrixCoreEngine:
                             "neural_routing": self.mind.neural_router.forward(q_vec),
                             "gnw_workspace": gnw_snap,
                             "agentic_execution": ag_out,
+                            "ui_effects": ui_effects_ag,
+                            "conversation_cleared": conv_cleared_ag,
                             "workload_billing": wb_ag,
                             "fee_paid_mtx": settlement_info["fee_paid_mtx"],
                             "treasury_fee_mtx": settlement_info["treasury_fee_mtx"],
@@ -2069,7 +2276,7 @@ class MatrixCoreEngine:
                             "model_training_loss": cur_loss,
                             "mind_iq_index": cur_iq,
                             "matched_memories_count": len(matched),
-                            "reasoning_trace_log": "",
+                            "reasoning_trace_log": hidden_trace_ag,
                             "collective_response": ag_out["final_answer"],
                             "citations": citations,
                         }
@@ -4235,15 +4442,22 @@ class MatrixCoreEngine:
                             {"role": str(m_prev["role"]), "content": c_prev.strip()}
                         )
 
+        has_api_distributed_peers = bool(
+            cand_peers or (m2m_neurons and not self._llm_explicitly_bound)
+        )
         use_external_fc = bool(caller_tools and caller_tool_choice != "none")
         use_server_agentic = (
             not use_external_fc
             and (
                 bool(payload["matrix_agentic"])
                 if payload.get("matrix_agentic") is not None
-                else query_likely_needs_agentic_tools(
-                    single_turn_query,
-                    active_artifacts=api_ctx_pkg["active_artifacts"],
+                else (
+                    True
+                    if not has_api_distributed_peers
+                    else query_likely_needs_agentic_tools(
+                        single_turn_query,
+                        active_artifacts=api_ctx_pkg["active_artifacts"],
+                    )
                 )
             )
         )
@@ -4318,6 +4532,9 @@ class MatrixCoreEngine:
                         max_steps=8,
                     )
                     agentic_exec_meta = ag_res
+                    sb_total_api = int(ag_res["steps_count"]) + int(
+                        ag_res.get("inline_sandbox_verified_count") or 0
+                    )
                     contrib_peer = (
                         [
                             {
@@ -4337,7 +4554,7 @@ class MatrixCoreEngine:
                     swarm_out = {
                         "inference_mode": "agentic_multi_step_react_executor",
                         "proposers_count": 1,
-                        "sandbox_verified_count": ag_res["steps_count"],
+                        "sandbox_verified_count": sb_total_api,
                         "sandbox_rejected_count": 0,
                         "critic_summary": f"Agentic Multi-Step Executor ({ag_res['model_used']}) executed {ag_res['steps_count']} tool steps",
                         "proposers_trace": [],
@@ -4436,9 +4653,18 @@ class MatrixCoreEngine:
                 )
             )
 
+        api_ui_effects = (
+            list(agentic_exec_meta.get("ui_effects") or [])
+            if isinstance(agentic_exec_meta, dict)
+            else []
+        )
+        api_conv_cleared = any(
+            e.get("type") == "conversation_cleared" for e in api_ui_effects
+        )
         if (
             api_session_id
             and payer_addr
+            and not api_conv_cleared
             and swarm_out["inference_mode"] != "no_live_llm_neurons_online"
         ):
             self.conversation_memory.record_completed_turn(

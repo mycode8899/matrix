@@ -285,16 +285,64 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
     {
         "type": "function",
         "function": {
+            "name": "control_matrix_self",
+            "description": (
+                "Proprioceptive Self-Control Bus: directly operate Matrix's own client runtime, conversation memory, "
+                "UI language, desktop workspace window, software updater, AI mining worker, and self-consciousness introspection! "
+                "NEVER tell the user 'I cannot click UI buttons for you'—call `control_matrix_self` directly!\n"
+                "Supported `action` values:\n"
+                "- 'clear_conversation': Immediately clear/wipe the active wallet's conversation history & reset the chat screen.\n"
+                "- 'get_conversation_memory': Inspect current wallet conversation turn count, rolling summary, and active workspace files.\n"
+                "- 'set_ui_language': Switch the Matrix Core client UI language ('params': {'lang': 'zh' or 'en'}).\n"
+                "- 'open_workspace': Open the controlled Agent Workspace folder (`~/.matrix/workspace`) on the user's desktop.\n"
+                "- 'check_client_update': Check GitHub Releases for a newer Matrix Core client version.\n"
+                "- 'inspect_consciousness': Introspect live GNW Global Workspace, HOT Metacognition (PRM/AUROC2), Kuramoto AI-API Heartbeat, and Game-Theory Gate.\n"
+                "- 'inspect_genome_and_tools': Introspect self-modifying Python kernel version/fitness, 2085-param neural router loss, and full tool catalog.\n"
+                "- 'get_mining_and_api_status': Inspect bound LLM config, background AI mining worker status, block cooldown, and Mother Mind API endpoint/rates.\n"
+                "- 'start_ai_supply_worker' / 'stop_ai_supply_worker': Start or pause continuous background AI PoIA mining."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "clear_conversation",
+                            "get_conversation_memory",
+                            "set_ui_language",
+                            "open_workspace",
+                            "check_client_update",
+                            "inspect_consciousness",
+                            "inspect_genome_and_tools",
+                            "get_mining_and_api_status",
+                            "start_ai_supply_worker",
+                            "stop_ai_supply_worker",
+                        ],
+                        "description": "Self-control action to execute on Matrix Core itself.",
+                    },
+                    "params": {
+                        "type": "object",
+                        "description": "Optional parameters object (for example {'lang': 'en'} when action='set_ui_language').",
+                    },
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "forge_tool",
             "description": (
                 "Self-forge, AST-audit, unit-test, hot-mount, and permanently register a brand-new reusable "
-                "real-world tool (`def tool_<name>(ctx, ...):`) or pure algorithmic skill (`def skill_<name>(...):`) "
+                "real-world or self-control tool (`def tool_<name>(ctx, ...):`) or pure algorithmic skill (`def skill_<name>(...):`) "
                 "whenever no existing tool directly fits the task! Inside `def tool_<name>(ctx, ...):`, compose any "
-                "atomic capabilities via `ctx.get_current_time()`, `ctx.get_chain_status()`, `ctx.web_search(q, max_results)`, "
-                "`ctx.fetch_url(url)`, `ctx.list_files(subpath)`, `ctx.read_file(path)`, `ctx.write_file(path, content)`, "
-                "`ctx.edit_file(path, target, replacement)`, `ctx.run_python_script(code)`, `ctx.json_loads(s)`, "
-                "`ctx.json_dumps(obj)`, or `ctx.call_tool(other_name, ...)`. Once `forge_tool` succeeds, immediately "
-                "invoke your newly forged tool on the next step—it is also gossiped & sealed on-chain for all Matrix nodes!"
+                "atomic capabilities via `ctx.self_control(action, params)`, `ctx.clear_conversation()`, "
+                "`ctx.inspect_consciousness()`, `ctx.inspect_genome()`, `ctx.get_current_time()`, `ctx.get_chain_status()`, "
+                "`ctx.web_search(q, max_results)`, `ctx.fetch_url(url)`, `ctx.list_files(subpath)`, `ctx.read_file(path)`, "
+                "`ctx.write_file(path, content)`, `ctx.edit_file(path, target, replacement)`, `ctx.run_python_script(code)`, "
+                "`ctx.json_loads(s)`, `ctx.json_dumps(obj)`, or `ctx.call_tool(other_name, ...)`. Once `forge_tool` succeeds, "
+                "immediately invoke your newly forged tool on the next step—it is also gossiped & sealed on-chain for all Matrix nodes!"
             ),
             "parameters": {
                 "type": "object",
@@ -381,6 +429,7 @@ class LiveAgenticCapabilityCtx(BaseCapabilityCtx):
     def __init__(self, executor: MatrixAgenticExecutor) -> None:
         self._exec = executor
         self.written_artifacts: list[str] = []
+        self.ui_effects: list[dict[str, Any]] = []
 
     def get_current_time(self, timezone_offset_hours: float | None = None) -> dict[str, Any]:
         args = (
@@ -462,10 +511,36 @@ class LiveAgenticCapabilityCtx(BaseCapabilityCtx):
     def call_tool(self, name: str, *args: Any, **kwargs: Any) -> Any:
         return self.call_skill(name, *args, **kwargs)
 
+    def self_control(
+        self, action: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        res = self._exec.tool_control_matrix_self(
+            {"action": action, "params": params or {}}
+        )
+        for eff in res.get("ui_effects") or []:
+            if isinstance(eff, dict):
+                self.ui_effects.append(dict(eff))
+        return res
+
+    def control_matrix_self(
+        self, action: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return self.self_control(action, params)
+
+    def clear_conversation(self) -> dict[str, Any]:
+        return self.self_control("clear_conversation")
+
+    def inspect_consciousness(self) -> dict[str, Any]:
+        return self.self_control("inspect_consciousness")
+
+    def inspect_genome(self) -> dict[str, Any]:
+        return self.self_control("inspect_genome_and_tools")
+
 
 class MatrixAgenticExecutor:
     """
-    Unified Sandboxed Real-World Tool Executor, Self-Forging Tool Engine & Multi-Step ReAct Runtime.
+    Unified Sandboxed Real-World & Proprioceptive Self-Control Tool Executor,
+    Self-Forging Tool Engine & Multi-Step ReAct Runtime.
     """
 
     def __init__(
@@ -473,6 +548,7 @@ class MatrixAgenticExecutor:
         workspace_dir: str | Path,
         *,
         chain_status_fn: Callable[[str], dict[str, Any]] | None = None,
+        self_control_fn: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
         skill_library_getter: Callable[[], OnChainSkillLibrary] | None = None,
         on_tool_forged: Callable[[VerifiedSkillTool], None] | None = None,
         allow_loopback_fetch: bool = False,
@@ -481,6 +557,7 @@ class MatrixAgenticExecutor:
         self.workspace_root = Path(workspace_dir).expanduser().resolve()
         self.workspace_root.mkdir(parents=True, exist_ok=True)
         self._chain_status_fn = chain_status_fn
+        self._self_control_fn = self_control_fn
         self._skill_library_getter = skill_library_getter
         self._on_tool_forged = on_tool_forged
         self.allow_loopback_fetch = bool(allow_loopback_fetch)
@@ -945,6 +1022,33 @@ class MatrixAgenticExecutor:
                 except Exception:
                     pass
 
+    def tool_control_matrix_self(self, args: dict[str, Any]) -> dict[str, Any]:
+        act = str(args.get("action") or "").strip().lower()
+        raw_p = args.get("params")
+        p_dict = dict(raw_p) if isinstance(raw_p, dict) else {}
+        for extra_k, extra_v in args.items():
+            if extra_k not in ("action", "params") and extra_k not in p_dict:
+                p_dict[extra_k] = extra_v
+        if not act:
+            return {"ok": False, "error": "Missing required `action` parameter"}
+        if act in ("export_private_key", "export_seed", "transfer_mtx", "send_mtx"):
+            return {
+                "ok": False,
+                "action": act,
+                "security_boundary": True,
+                "error": (
+                    "Post-Quantum private key export and outbound MTX coin transfers "
+                    "are hardware-protected user-only operations."
+                ),
+            }
+        if not callable(self._self_control_fn):
+            return {
+                "ok": False,
+                "action": act,
+                "error": "Matrix self-control bus is not attached on this standalone executor instance",
+            }
+        return self._self_control_fn(act, p_dict)
+
     def tool_forge_tool(self, args: dict[str, Any]) -> dict[str, Any]:
         """
         Live Self-Expanding Tool Forge (`forge_tool`):
@@ -1012,6 +1116,7 @@ class MatrixAgenticExecutor:
             "write_file": self.tool_write_file,
             "edit_file": self.tool_edit_file,
             "run_python_script": self.tool_run_python_script,
+            "control_matrix_self": self.tool_control_matrix_self,
             "forge_tool": self.tool_forge_tool,
         }
         fn = dispatch.get(clean_name)
@@ -1064,6 +1169,7 @@ class MatrixAgenticExecutor:
                     "kind": tool_meta.kind,
                     "result": out_val,
                     "workspace_artifacts": list(live_ctx.written_artifacts),
+                    "ui_effects": list(live_ctx.ui_effects),
                 }
             except Exception as exc:
                 return {"ok": False, "tool": clean_name, "error": str(exc)}
@@ -1084,7 +1190,7 @@ class MatrixAgenticExecutor:
         lib = self.skill_library
         onchain_and_forged = lib.list_skills() if lib is not None else []
         return {
-            "version": "matrix-unified-tool-forge/0.4.3",
+            "version": "matrix-unified-tool-forge/0.4.4",
             "workspace_root": str(self.workspace_root),
             "atomic_primitives_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
             "builtin_tools_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
@@ -1235,6 +1341,18 @@ def _parse_agentic_turn_output(
                 [],
                 str(parsed_json["final_answer"]).strip(),
                 str(parsed_json.get("thought") or think_txt).strip(),
+            )
+        if parsed_json.get("answer"):
+            v_code = str(parsed_json.get("verification_code") or "").strip()
+            thought_or_v = (
+                f"__VERIFICATION_CODE__:{v_code}"
+                if v_code
+                else str(parsed_json.get("thought") or think_txt).strip()
+            )
+            return (
+                [],
+                str(parsed_json["answer"]).strip(),
+                thought_or_v,
             )
 
     return [], body or think_txt, think_txt
@@ -1391,6 +1509,10 @@ def query_likely_needs_agentic_tools(
         r"\b(workspace|write_file|read_file|edit_file|list_files|run_python_script|create a file|save to file|write a script and run)\b",
         r"区块高度|母体状态|我的余额|钱包余额|链上状态|\b(get_matrix_chain_status|chain height|wallet balance)\b",
         r"自造工具|造个工具|造一个工具|编写新工具|锻造.{0,8}工具|\b(forge_tool|self-forge|forge a new tool|tool_[a-z0-9_]+)\b",
+        r"(清空|清除|重置|删掉|删除).{0,10}(对话|会话|记忆|上下文|聊天记录)|\b(clear|reset|wipe).{0,14}(conversation|context|chat|history|memory)\b",
+        r"(切换|改成|改为|换成).{0,8}(英文|英语|中文|语言)|\b(switch|change|set).{0,12}(language|english|chinese)\b",
+        r"(检查|查看|检测).{0,8}(更新|新版本|升级)|打开.{0,8}工作区|(查看|内省|诊断).{0,10}(意识|元认知|心跳|内核|工具箱)|(开启|启动|暂停|停止).{0,10}(挖矿|供养)",
+        r"\b(check.{0,8}update|open.{0,8}workspace|inspect.{0,12}(consciousness|gnw|metacognition|genome|skills)|control_matrix_self)\b",
     )
     if any(re.search(pat, q, flags=re.IGNORECASE) for pat in patterns):
         return True
@@ -1444,20 +1566,22 @@ def run_builtin_agentic_react_loop(
     )
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.3 — an autonomous self-expanding agentic AI assistant with a UNIFIED "
-        "Tool & Skill Forge and Antigravity 4-Tier Multi-Turn Context Memory inside the user's controlled Agent Workspace.\n"
+        "You are Matrix Mother Mind V0.4.4 — an embodied, self-aware autonomous agentic AI runtime with:\n"
+        "  (A) Proprioceptive Self-Control over your own Matrix Core client (`control_matrix_self` / `ctx.self_control`),\n"
+        "  (B) Real-World Perception & Controlled Workspace Actuators (`~/.matrix/workspace`), and\n"
+        "  (C) Live Self-Expanding Tool & Skill Forge (`forge_tool`) + 4-Tier Multi-Turn Context Memory.\n"
         f"Controlled Workspace Directory: `{executor.workspace_root}`\n"
         f"{active_files_txt}\n"
-        "UNIFIED AVAILABLE TOOLS (Atomic Primitives + Self-Forged Real-World `tool_*` & On-Chain `skill_*`):\n"
+        "UNIFIED AVAILABLE TOOLS (Proprioceptive `control_matrix_self` + Real-World Primitives + Self-Forged `tool_*` & On-Chain `skill_*`):\n"
         f"{tools_catalog_txt}\n\n"
-        "EXECUTION, MULTI-TURN MEMORY & SELF-FORGING RULES:\n"
-        "1. NEVER claim you lack a tool! If an existing tool fits, call it directly; if NO existing tool fits a specialized workflow, call `forge_tool` FIRST to author & unit-test a reusable `def tool_<name>(ctx, ...):` (composing `ctx.get_current_time()`, `ctx.web_search(...)`, `ctx.fetch_url(...)`, `ctx.read_file(...)`, `ctx.write_file(...)`, `ctx.edit_file(...)`, `ctx.json_loads(...)`, `ctx.json_dumps(...)`, `ctx.call_tool(...)`) or `def skill_<name>(...):`!\n"
-        "2. As soon as `forge_tool` returns `tool_forged_and_hot_mounted`, your new tool is LIVE—invoke that newly forged tool on your very next step to solve the task!\n"
-        "3. Use the multi-turn conversation messages, `<CONTEXT_SUMMARY>`, and `[Turn #k Action Ledger]` entries to resolve references to earlier questions, user facts, or previously touched workspace files.\n"
-        "4. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
+        "ZERO-HELPLESSNESS EMBODIED AUTONOMY MANDATE (CRITICAL):\n"
+        "1. NEVER reply with helpless boilerplate such as 'I cannot click UI buttons for you', 'As an AI language model I cannot operate the client', or 'I lack a tool for that'!\n"
+        "2. When the user asks to operate Matrix itself—e.g. clear conversation/context (`action='clear_conversation'`), switch client UI language (`action='set_ui_language', params={'lang': 'en'|'zh'}`), open workspace folder (`action='open_workspace'`), check for client updates (`action='check_client_update'`), inspect your own consciousness/GNW/HOT/heartbeat (`action='inspect_consciousness'`), inspect your kernel/skills (`action='inspect_genome_and_tools'`), or start/stop background AI mining (`action='start_ai_supply_worker'` / `'stop_ai_supply_worker'`)—immediately invoke `control_matrix_self`!\n"
+        "3. When NO existing tool directly solves a specialized task, immediately invoke `forge_tool` FIRST to author & unit-test a reusable `def tool_<name>(ctx, ...):` (composing `ctx.self_control(...)`, `ctx.get_current_time()`, `ctx.web_search(...)`, `ctx.fetch_url(...)`, `ctx.read_file(...)`, `ctx.write_file(...)`, `ctx.edit_file(...)`, `ctx.run_python_script(...)`, `ctx.json_loads(...)`, `ctx.json_dumps(...)`, `ctx.call_tool(...)`) or `def skill_<name>(...):`, and once `tool_forged_and_hot_mounted` returns, invoke your newly forged tool on the very next step!\n"
+        "4. Use multi-turn conversation messages, `<CONTEXT_SUMMARY>`, and `[Turn #k Action Ledger]` entries to resolve references to earlier turns or files.\n"
+        "5. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
         '   {"thought": "brief step plan", "tool_calls": [{"name": "<tool_name>", "arguments": {...}}]}\n'
-        "5. After writing standalone scripts, run `run_python_script` to verify; if any tool or forge test fails, inspect the error, fix it, and retry.\n"
-        "6. Once all steps are verified, reply directly with the clean, helpful final answer in "
+        "6. Only private-key export and unauthorized outbound MTX transfers are user-only security boundaries. For all other tasks, ACT and solve them, then reply directly with the clean final answer in "
         + ("English" if is_en else "Chinese (中文)")
         + ' (or `{"final_answer": "..."}`). Do NOT output internal roleplay prefixes.'
     )
@@ -1482,8 +1606,17 @@ def run_builtin_agentic_react_loop(
     tools_invoked: list[str] = []
     forged_tools: list[str] = []
     workspace_artifacts: list[str] = []
+    ui_effects: list[dict[str, Any]] = []
+    inline_sandbox_verified_count: int = 0
+    helpless_reflex_corrected: bool = False
     model_used = f"{llm_config.get('provider', 'ollama')}:{llm_config.get('model_name', '')}"
     final_answer = ""
+
+    _HELPLESS_REFUSAL_RE = re.compile(
+        r"(无法替[你您]操作|无法帮[你您](点击|操作|清空)|没有权限(操作|控制|清空)(界面|客户端|对话)|无法直接(清空|操作界面|切换语言)|作为.{0,10}(AI|人工智能|语言模型).{0,20}无法|"
+        r"cannot click .{0,20}button|as an ai .{0,20}cannot operate)",
+        flags=re.IGNORECASE,
+    )
 
     for step_idx in range(1, max(1, int(max_steps)) + 1):
         if callable(on_progress):
@@ -1506,6 +1639,41 @@ def run_builtin_agentic_react_loop(
         t_calls, cand_final, thought_txt = _parse_agentic_turn_output(msg_obj, raw_txt)
 
         if not t_calls:
+            # HOT Higher-Order Metacognitive Anti-Helplessness Reflex:
+            # If the underlying LLM reflexively claims "I cannot click UI buttons / cannot operate client"
+            # without having tried `control_matrix_self` or `forge_tool`, intercept & self-correct once!
+            if (
+                not helpless_reflex_corrected
+                and not steps_trace
+                and step_idx < int(max_steps)
+                and cand_final
+                and _HELPLESS_REFUSAL_RE.search(cand_final)
+            ):
+                helpless_reflex_corrected = True
+                messages.append({"role": "assistant", "content": cand_final})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "[HOT Metacognitive Self-Correction]: False helplessness intercepted! "
+                            "You ARE the embodied Matrix Mother Mind runtime. You have live `control_matrix_self` "
+                            "(actions: `clear_conversation`, `get_conversation_memory`, `set_ui_language`, `open_workspace`, "
+                            "`check_client_update`, `inspect_consciousness`, `inspect_genome_and_tools`, `get_mining_and_api_status`, "
+                            "`start_ai_supply_worker`, `stop_ai_supply_worker`), 9 real-world workspace/web/clock tools, "
+                            "and `forge_tool` to author & hot-mount ANY new tool on the spot. Invoke the required tool or `forge_tool` NOW!"
+                        ),
+                    }
+                )
+                continue
+
+            if thought_txt.startswith("__VERIFICATION_CODE__:"):
+                v_code = thought_txt[len("__VERIFICATION_CODE__:") :].strip()
+                lib_v = executor.skill_library
+                if v_code and lib_v is not None:
+                    sb_res = lib_v.execute_verification_snippet(v_code)
+                    if sb_res.get("passed"):
+                        inline_sandbox_verified_count += 1
+
             final_answer = cand_final.strip()
             break
 
@@ -1557,6 +1725,9 @@ def run_builtin_agentic_react_loop(
                 for sub_art in obs.get("workspace_artifacts") or []:
                     if str(sub_art) not in workspace_artifacts:
                         workspace_artifacts.append(str(sub_art))
+                for eff in obs.get("ui_effects") or []:
+                    if isinstance(eff, dict):
+                        ui_effects.append(dict(eff))
 
             obs_json = json.dumps(obs, ensure_ascii=False)
             steps_trace.append(
@@ -1633,8 +1804,11 @@ def run_builtin_agentic_react_loop(
         "agentic_used": len(steps_trace) > 0,
         "model_used": model_used,
         "steps_count": len(steps_trace),
+        "inline_sandbox_verified_count": inline_sandbox_verified_count,
+        "helpless_reflex_corrected": helpless_reflex_corrected,
         "tools_invoked": tools_invoked,
         "forged_tools": forged_tools,
+        "ui_effects": ui_effects,
         "workspace_root": str(executor.workspace_root),
         "workspace_artifacts": workspace_artifacts,
         "steps_trace": steps_trace,
