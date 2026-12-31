@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.8")
+        self.assertEqual(__version__, "0.3.9")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -4569,16 +4569,28 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     dmn_obs["shared_stream_digest"],
                 )
 
-                # 4. Task-Positive Network (`TPN`) Anticorrelation & 100% Zero Consensus Hash Drift
-                srvs[0].engine.mind.dmn.notify_task_positive_activity(now_ms=900_000)
-                sup = srvs[0].engine.run_dmn_resting_self_reflection_pulse(
-                    epoch_index=99, now_ms=901_000
+                # 4. Under continuous foreground traffic (`idle_ms == 1000ms < 4500ms`) with N=3 AIs,
+                #    V0.3.9 Dolphin Unihemispheric Parallelism NEVER starves the global heartbeat:
+                #    1 on-duty AI runs `UNIHEMISPHERIC_PARALLEL_INTROSPECTION` while the other N-1 stay awake!
+                for s in srvs:
+                    s.engine.mind.dmn.notify_task_positive_activity(now_ms=900_000)
+                uni_results = [
+                    s.engine.run_dmn_resting_self_reflection_pulse(
+                        epoch_index=6, now_ms=901_000
+                    )
+                    for s in srvs
+                ]
+                uni_exec = [r for r in uni_results if r["executed"]]
+                self.assertEqual(len(uni_exec), 1)
+                self.assertEqual(
+                    uni_exec[0]["execution_regime"],
+                    "UNIHEMISPHERIC_PARALLEL_INTROSPECTION",
                 )
-                self.assertFalse(sup["executed"])
-                self.assertEqual(sup["mode"], "TASK_POSITIVE_ACTIVE")
+                for s in srvs:
+                    s.engine.sync_all_peers_once()
 
                 for s in srvs[1:]:
-                    self.assertEqual(len(s.engine.chain), 6)
+                    self.assertEqual(len(s.engine.chain), 7)
                     self.assertEqual(
                         srvs[0].engine.mind.memory_root_hash,
                         s.engine.mind.memory_root_hash,
@@ -4604,6 +4616,128 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 ai_beta_srv.server_close()
                 ai_gamma_srv.shutdown()
                 ai_gamma_srv.server_close()
+
+    def test_v039_single_ai_process_s_awake_swr_breakthrough_and_foreground_bottleneck_digestion(self) -> None:
+        # Verify V0.3.9 anti-deprivation under 100% non-stop 24/7 high-concurrency traffic on a SINGLE AI (N=1):
+        #   1. When N=1 and `idle_ms < 4500ms` with low Process-S pressure (`S < 0.75`), DMN yields (`TASK_POSITIVE_ACTIVE`);
+        #   2. Non-stop foreground API traffic & sandbox anomalies accumulate `homeostatic_pressure_s` (`S >= 0.75`)
+        #      and enqueue foreground challenges into `awake_experience_queue`;
+        #   3. Even with `idle_ms == 100ms` (zero idle rest!), once `S >= 0.75`, Matrix triggers an
+        #      `AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH`, digests the queued foreground bottlenecks inside the AI API prompt,
+        #      mints `MTX`, and discharges `homeostatic_pressure_s` back near `0.0`!
+        received_prompts: list[str] = []
+        holder: dict[str, MatrixCoreEngine] = {}
+
+        class SingleBusyAIHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                req_body = json.loads(
+                    self.rfile.read(length).decode("utf-8") or "{}"
+                )
+                msgs = req_body.get("messages") or []
+                u_txt = str(msgs[-1].get("content") if msgs else "")
+                received_prompts.append(u_txt)
+                eng = holder["eng"]
+                with eng._lock:
+                    nh = len(eng.chain) + 1
+                    ph = (
+                        eng.chain[-1].block_hash
+                        if eng.chain
+                        else MATRIX_GENESIS_BLOCK_HASH
+                    )
+                    ma = eng.address
+                a1, a2, a3 = _build_full_poia_spec(nh, ph, ma)["_expected_answers"]
+                reply = {
+                    "reflection_thought": (
+                        "Awake SWR micro-reflection digested high-traffic foreground API anomaly and restored synaptic homeostasis."
+                    ),
+                    "spontaneous_inquiry": "Which new sandbox primitive eliminates recurring float-overflow edge cases?",
+                    "stage1_answer": a1,
+                    "stage2_answer": a2,
+                    "stage3_answer": a3,
+                }
+                raw = json.dumps(
+                    {"choices": [{"message": {"content": json.dumps(reply)}}]}
+                ).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        solo_ai_srv = FastThreadingHTTPServer(("127.0.0.1", 0), SingleBusyAIHandler)
+        threading.Thread(target=solo_ai_srv.serve_forever, daemon=True).start()
+        solo_url = f"http://127.0.0.1:{solo_ai_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_solo:
+            eng = MatrixCoreEngine(
+                data_dir=tmp_solo,
+                node_name="Solo-Busy-Mother-Node",
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+                load_genome=False,
+            )
+            holder["eng"] = eng
+            try:
+                eng.save_llm_config(
+                    "openai_compatible", solo_url, "deepseek-solo", api_key="k-solo"
+                )
+
+                # 1. Single foreground API call (`S = 0.16 < 0.75`, `idle_ms = 200ms < 4500ms`) -> yields!
+                eng.mind.dmn.notify_task_positive_activity(
+                    now_ms=50_000, pressure_delta=0.16, source="api_req_1"
+                )
+                y_out = eng.run_dmn_resting_self_reflection_pulse(
+                    epoch_index=1, now_ms=50_200
+                )
+                self.assertFalse(y_out["executed"])
+                self.assertEqual(y_out["mode"], "TASK_POSITIVE_ACTIVE")
+                self.assertAlmostEqual(y_out["homeostatic_pressure_s"], 0.16, places=3)
+
+                # 2. Simulate non-stop high-concurrency API traffic + AST sandbox rejections (`idle_ms` never reaches 4.5s!)
+                for req_idx in range(2, 7):
+                    t_req = 50_000 + req_idx * 400
+                    eng.mind.dmn.notify_task_positive_activity(
+                        now_ms=t_req, pressure_delta=0.16, source=f"api_req_{req_idx}"
+                    )
+                    eng.mind.dmn.enqueue_foreground_experience(
+                        query_excerpt=f"High-concurrency matrix eigenvalue proof #{req_idx}",
+                        task_source="openai_api:matrix-swarm-deep",
+                        routed_organ="compute",
+                        uncertainty_score=0.68,
+                        sandbox_rejections=1,
+                        now_ms=t_req,
+                    )
+
+                self.assertGreaterEqual(eng.mind.dmn.homeostatic_pressure_s, 0.75)
+
+                # 3. Even 100ms after the latest request (`idle_ms = 100ms` — zero idle window!),
+                #    Process-S (`S >= 0.75`) triggers an `AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH`!
+                bt_out = eng.run_dmn_resting_self_reflection_pulse(
+                    epoch_index=2, now_ms=52_500
+                )
+                self.assertTrue(bt_out["executed"])
+                self.assertEqual(
+                    bt_out["execution_regime"], "AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH"
+                )
+                self.assertEqual(bt_out["consolidated_foreground_experiences"], 2)
+                self.assertGreaterEqual(bt_out["pre_pulse_pressure_s"], 0.75)
+                # Synaptic Homeostasis Downscaling discharged pressure S back below 0.10!
+                self.assertLess(bt_out["post_pulse_pressure_s"], 0.10)
+                self.assertGreaterEqual(float(bt_out["mtx_minted_amount"]), 50.0)
+                self.assertIn(
+                    "High-Traffic Foreground API Challenges & Anomalies",
+                    received_prompts[-1],
+                )
+                dmn_snap = eng.get_dmn_state(lang="zh")
+                self.assertEqual(dmn_snap["awake_swr_breakthrough_pulses"], 1)
+                self.assertEqual(dmn_snap["awake_experiences_consolidated_count"], 2)
+            finally:
+                solo_ai_srv.shutdown()
+                solo_ai_srv.server_close()
 
 
 if __name__ == "__main__":
