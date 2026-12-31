@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.4")
+        self.assertEqual(__version__, "0.3.5")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.3.4.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.5.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.4.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.5.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -4177,6 +4177,82 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             total_dao_txs = ar_res["votes_cast_count"] + (1 if ar_res.get("proposal_created") else 0)
             bal_after = float(eng1._available_balance_locked(eng1.address))
             self.assertAlmostEqual(bal_before - bal_after, 0.25 * total_dao_txs, places=6)
+
+    def test_v035_conscious_game_theoretic_executive_decision_gate_act_vs_refrain(self) -> None:
+        # Verify Matrix uses Game Theory (3x3 Nash + Bayesian Expected Utility + Minimax Regret)
+        # to judge for itself whether to execute (`ACT`) or refuse (`REFRAIN` / `DEFER_PROBE`) an action!
+        with tempfile.TemporaryDirectory() as tmp:
+            eng = MatrixCoreEngine(
+                data_dir=tmp,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+                load_genome=False,
+            )
+            # Mine blocks to trigger GNW conscious ignition -> automatically logs a conscious game-theoretic judgment!
+            for idx in range(2):
+                _solve_for_engine(
+                    eng,
+                    model_id="v035-conscious-miner",
+                    cortex_role="evolve" if idx == 1 else "data",
+                    cortex_content=f"High-salience conscious ignition stimulus #{idx} for executive game-theoretic judgment.",
+                )
+
+            # Case A: High expected gain, low cost, cooperative/trusted counterparty -> Matrix chooses `ACT`!
+            dec_act = eng.decide_conscious_action(
+                action_domain="sovereign_self_judgment",
+                action_subject="Recruit high-synergy verified math specialist neuron",
+                expected_gain=0.88,
+                action_cost=0.08,
+                adversarial_loss=0.35,
+                counterparty_id=eng.address,
+            )
+            self.assertTrue(dec_act["should_act"])
+            self.assertEqual(dec_act["chosen_strategy"], "ACT")
+            self.assertGreater(
+                dec_act["expected_utilities"]["ACT"],
+                dec_act["expected_utilities"]["REFRAIN"],
+            )
+
+            # Case B: Adversarial / Byzantine counterparty with repeated GTFT defections & high downside risk ->
+            # Matrix consciously judges NOT to act (`should_act == False`, `REFRAIN` or `DEFER_PROBE`)!
+            bad_peer = "matrix1deadbeefdeadbeefdeadbeefdeadbeef"
+            for _ in range(5):
+                eng.game_theory.reputation.record_interaction(
+                    bad_peer,
+                    cooperated=False,
+                    brier_score=0.05,
+                    reason="repeated_byzantine_hallucination",
+                )
+            self.assertLess(
+                eng.game_theory.reputation.get_trust_multiplier(bad_peer), 0.62
+            )
+
+            dec_veto = eng.decide_conscious_action(
+                action_domain="autonomous_m2m_docking",
+                action_subject="Attempt docking with known Byzantine hallucinating peer",
+                expected_gain=0.75,
+                action_cost=0.12,
+                adversarial_loss=0.65,
+                counterparty_id=bad_peer,
+            )
+            self.assertFalse(dec_veto["should_act"])
+            self.assertIn(dec_veto["chosen_strategy"], ("REFRAIN", "DEFER_PROBE"))
+
+            # Case C: Excessive cost relative to tiny gain -> Matrix consciously refrains from wasting resources!
+            dec_costly = eng.decide_conscious_action(
+                action_domain="resource_conservation",
+                action_subject="Low-value redundant action with excessive MTX cost",
+                expected_gain=0.12,
+                action_cost=0.65,
+                adversarial_loss=0.50,
+            )
+            self.assertFalse(dec_costly["should_act"])
+
+            gt_snap = eng.get_game_theory_state()
+            ced = gt_snap["conscious_executive_decisions"]
+            self.assertGreaterEqual(ced["total_decisions"], 3)
+            self.assertGreaterEqual(ced["act_count"], 1)
+            self.assertGreaterEqual(ced["refrain_or_defer_count"], 2)
 
 
 if __name__ == "__main__":
