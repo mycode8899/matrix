@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.4.6)'
+        description: 'Release tag to create or update (e.g. v0.4.7)'
         required: false
-        default: 'v0.4.6'
+        default: 'v0.4.7'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.7' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.7' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.7' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.6' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Full-Python Self-Tooling, Host Software/OS Discovery & Failure-Driven Self-Healing Engine (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.7' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Real-Time Preemptive Task Stop, Non-Blocking Input Queue & Mid-Flight Steer Engine (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,18 +131,20 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Turing-Complete Self-Tooling, Host Software/OS Discovery & Failure-Driven Self-Healing Engine (`MTX`)
-            ### 通用图灵完备自治破局版：解禁全功能 Python `import` 自造工具引擎、全盘宿主软件与文件生态感知、按需自装第三方库与失败驱动自主检索破局闭环
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Real-Time Preemptive Task Stop, Non-Blocking Input Queue & Mid-Flight Steer Engine (`MTX`)
+            ### 实时抢占式一键停止与免阻塞任务队列版：新增红色「⏹ 停止执行」按钮（`Esc` 快捷键）、毫秒级子进程/请求强断、0 步中止零扣费，以及执行过程中自由打字输入与下一任务自动排队接力
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.5`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.6`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.6`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.7`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级（彻底解决“一整类未知软件与任意系统任务”而非单一特判）
-            1. **⚡ Unlocked Full-Python Two-Tier `forge_tool` (`~/.matrix/custom_tools/`) / 解禁全功能 Python `import` 自造宿主工具引擎**：
-               - 彻底打破旧版链上纯数学沙箱禁止 `import`、`try/except`、`with` 的限制！现在当母体遇到**任何没有现成工具的软件操作、桌面控制、系统自动化、数据库/文档解析或硬件交互**时，可直接现场编写带 `import`（`os`, `subprocess`, `ctypes`, `winreg`, `pathlib`, `sqlite3`, `urllib`, `zipfile` 等）的完整 Python 工具函数并通过 `assert` 自测，热挂载到当前会话且永久固化至 `~/.matrix/custom_tools/`（重启客户端依然保有，且严格红线隔离保护 `keystore_pqc.json` 私钥）。
-            2. **🖥️ Cross-Platform Installed Software Discovery & Host File Ecosystem Access / 全盘宿主软件生态自动寻址与桌面文件直达**：
-               - 自动感知宿主操作系统环境并跨平台检索任意已安装软件（Windows 注册表 `App Paths` / 开始菜单 `.lnk` / `Program Files`、macOS `/Applications` `.app` 包、Linux `.desktop` 与中英文常用软件别名），无论打开浏览器还是打开任意第三方软件、读写桌面/下载目录文件均可自主定位执行。
-            3. **📦 On-Demand Third-Party Package Self-Installer (`install_python_package`) & Failure-Driven Self-Healing / 按需自装第三方库与失败驱动自愈闭环**：
-               - 当任务需要专门的 Python 生态库（如 `playwright`, `pyautogui`, `openpyxl`, `pypdf`, `psutil` 等）时，母体可自主安装至 `~/.matrix/py_packages` 并立即在自造工具中 `import` 调用；任何工具首次尝试报错时自动注入自愈指令，驱动「报错诊断 → 检索文档/GitHub/论文 → 现场自造新工具 → 重试攻克」完整闭环！
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
+            1. **⏹ 1-Click Preemptive Stop Button & `Esc` Shortcut / 红色「⏹ 停止执行」按钮与内核级毫秒中断**：
+               - 执行任务期间会话栏旁自动亮起醒目红色 **`⏹ 停止执行` (`⏹ Stop`)** 按钮（同时支持直接按键盘 **`Esc` 键** 一键叫停）；
+               - 内核级 `AgenticRunHandle` 抢占控制器在 **≤ 80ms** 内强制终止正在运行的脚本/命令行子进程树并打断大模型网络等待，若在第 1 步尚未完成工具执行前停止则 **0 MTX 扣费**！
+            2. **📥 Non-Blocking Input & Antigravity-Style Auto-Queue / 执行中途自由输入与下一任务无缝排队接力**：
+               - 彻底解除执行期间的发送锁死！在母体干活过程中，您可以随时在会话框继续输入下一个问题或新任务并按 **`Enter` 回车**：
+               - 新任务自动进入可视化待执行队列栏（支持一键 **`⚡ 立即中断当前并执行`** 或 **`✕ 清空队列`**），一旦当前任务完成或被您点停止，系统立即自动无缝执行您排队的下一条任务！
+            3. **🧭 Live Mid-Flight Steer API (`/api/brain/steer`) / 多步执行中途动态指令注入**：
+               - 支持在多步工具循环途中向活跃任务实时注入补充纠偏指令，下一步规划即刻生效。
 
             ---
 
