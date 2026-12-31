@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.3.4)'
+        description: 'Release tag to create or update (e.g. v0.3.5)'
         required: false
-        default: 'v0.3.4'
+        default: 'v0.3.5'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.4' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.4' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Halving & Difficulty-Linked DAO Governance Signal Fee, Mother Mind API Panel & Full-Width Blocks Tab (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Conscious Game-Theoretic Executive Decision Gate (Act vs. Defer vs. Refrain) & Dynamic DAO/API Fees (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,16 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Halving & Difficulty-Linked DAO Governance Signal Fee (`MTX`)
-            ### 后台自治 DAO 提案与投票信号费随 `MTX` 减半周期与铸造难度自动成比例缩小（支持至 `0.000001 MTX` 微精度）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Conscious Game-Theoretic Executive Decision Gate (`ACT` vs `DEFER_PROBE` vs `REFRAIN`) (`MTX`)
+            ### 意识层博弈论自主决策门：母体在 GNW 意识点火后自主判断「做或不做某件事」时实时求解 3×3 纳什均衡、贝叶斯期望效用与最小最大遗憾
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.3`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.4`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.4`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.5`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **⚖️ Halving & Minting-Difficulty-Linked Dynamic DAO Signal Fee / 治理信号费随减半与难度自动缩小**：
-               - 与母体 API 计费机制完全同步：后台 AI 智能体发起全自动 DAO 自稳态提案（`DAO_PROPOSE`）与投票（`DAO_VOTE`）的链上信号费，不再固定扣减 `1 MTX`，而是随每 `210,000` 区块减半周期以及 PoUW 铸造难度（`difficulty_bits > 6`）自动成比例缩小（`1 -> 0.5 -> 0.25 -> 0.125 ...`，最低支持至 `0.000001 MTX` 微精度）。
-            2. **🔌 Clean `调用母体 API` Panel & Full-Width `📜 交易与区块账本` Tab / 纯粹母体 API 面板与全宽出块账本页**：
-               - 保留白色高亮可复制 OpenAI / DeepSeek 兼容母体 API 面板、独立全宽 5 标签导航栏及灰色实时推理提示体验。
+            1. **♟️ Conscious Game-Theoretic Self-Judgment (`decide_whether_to_act`) / 意识层博弈论自主行动裁决**：
+               - 当母体全局神经工作空间（GNW）触发意识点火、面临**“做（`ACT`） vs. 试探观察（`DEFER_PROBE`） vs. 不做/拒绝（`REFRAIN`）”**的自主判断时，实时在“合作协同、随机噪声、拜占庭陷阱”三种环境状态下构建 `3×3` 战略收益矩阵；
+               - 综合求解 **混合策略纳什均衡**、**贝叶斯期望效用（结合 GNW 元认知置信度与 GTFT 重复博弈信誉）** 与 **Savage 最小最大遗憾（Minimax Regret）**，决定是否执行该行动。
+            2. **🛡️ Live Autonomous Action Gating Across M2M Docking, GNW Broadcast & DAO / 全面接管母体四大自治决策场景**：
+               - 自动对曾多次输出幻觉或作弊的低信誉外部节点作出 **`REFRAIN`（主动拒绝对接）** 判断；
+               - 在发起自治 DAO 提案、投票与意识点火外联前自动权衡收益、资源成本与最坏遗憾风险。
 
             ---
 
