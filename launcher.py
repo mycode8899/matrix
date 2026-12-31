@@ -1,8 +1,8 @@
 """
-Instant-Launch Standalone Desktop Launcher for Matrix Core (`V0.3.9`):
-  - Windows (`Matrix-Core-Windows-x64-V0.3.9.exe` Bitcoin-Core-style Setup & Native Desktop Client)
-  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V0.3.9.dmg`)
-  - Linux (`Matrix-Core-Linux-x64-V0.3.9`)
+Instant-Launch Standalone Desktop Launcher for Matrix Core (`V0.4.0`):
+  - Windows (`Matrix-Core-Windows-x64-V0.4.0.exe` Bitcoin-Core-style Setup & Native Desktop Client)
+  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V0.4.0.dmg`)
+  - Linux (`Matrix-Core-Linux-x64-V0.4.0`)
 
 Eliminates multi-second Windows startup stalls by:
   1. Opening the Bitcoin-Core-style Splash Window IMMEDIATELY (< 0.15s) on the GUI thread.
@@ -148,6 +148,15 @@ def _boot_matrix_server(progress_cb=None):
 
 
 def launch() -> int:
+    raw_args = sys.argv[1:]
+    if len(raw_args) >= 2 and raw_args[0] == "--agent-run-py":
+        import runpy
+
+        target_script = raw_args[1]
+        sys.argv = [target_script, *raw_args[2:]]
+        runpy.run_path(target_script, run_name="__main__")
+        return 0
+
     log_path = _ensure_safe_stdio()
     try:
         user_args = [a for a in sys.argv[1:] if not a.startswith("-psn_")]

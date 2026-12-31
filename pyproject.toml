@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.3.9"
-description = "Matrix Core v0.3.9: Unihemispheric Parallel AI Introspection, Borbely Process-S Awake SWR Breakthrough, Kuramoto Brainwave Synchrony & Post-Quantum MTX"
+version = "0.4.0"
+description = "Matrix Core v0.4.0: Multi-Step Autonomous Agentic Execution Engine (Live Clock, Web Search, URL Fetch, Workspace File/Script Runner & OpenAI tools Protocol) + Post-Quantum MTX"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
