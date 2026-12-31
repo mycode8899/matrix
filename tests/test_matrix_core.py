@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.2")
+        self.assertEqual(__version__, "0.4.3")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -2425,13 +2425,19 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 )
                 with urlopen_smart(v_req, timeout=8.0) as vr_resp:
                     vr_out = json.loads(vr_resp.read().decode("utf-8"))
-                self.assertEqual(vr_out["matrix_settlement"]["fee_paid_mtx"], 1.25)
+                dyn_paid_v021 = float(vr_out["matrix_settlement"]["fee_paid_mtx"])
+                self.assertGreater(dyn_paid_v021, 0.0)
+                self.assertLess(dyn_paid_v021, 1.25)
+                self.assertEqual(
+                    vr_out["matrix_settlement"]["workload_billing"]["combined_scale_factor"],
+                    0.25,
+                )
                 peer_got = float(
                     vr_out["matrix_settlement"]["peer_inference_reward_mtx"]
                 )
                 treas_got = float(vr_out["matrix_settlement"]["treasury_fee_mtx"])
                 self.assertGreater(peer_got, 0.0)
-                self.assertAlmostEqual(peer_got + treas_got, 1.25, places=6)
+                self.assertAlmostEqual(peer_got + treas_got, dyn_paid_v021, places=6)
 
                 # Settle fractional transactions on-chain and verify exact fractional balances!
                 srv.engine.difficulty_bits = 4
@@ -4046,7 +4052,13 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 with urlopen_smart(chat_req, timeout=8.0) as cr:
                     chat_out = json.loads(cr.read().decode("utf-8"))
                 self.assertEqual(chat_out["object"], "chat.completion")
-                self.assertEqual(chat_out["matrix_settlement"]["fee_paid_mtx"], 3)
+                paid_v032 = float(chat_out["matrix_settlement"]["fee_paid_mtx"])
+                self.assertGreater(paid_v032, 0.2)
+                self.assertLess(paid_v032, 3.0)
+                self.assertEqual(
+                    chat_out["matrix_settlement"]["workload_billing"]["billing_mode"],
+                    "dynamic_workload_and_complexity",
+                )
 
                 # Rotate API Key via `/api/v1/m2m/rotate_key` -> old key rejected (401), new key works!
                 rot_req = urllib.request.Request(
@@ -5568,7 +5580,8 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertEqual(err_ctx.exception.code, 402)
                 err_payload = json.loads(err_ctx.exception.read().decode("utf-8"))
                 err_ctx.exception.close()
-                self.assertEqual(err_payload["error"]["required_mtx"], 5)
+                self.assertGreater(float(err_payload["error"]["required_mtx"]), 0.2)
+                self.assertLess(float(err_payload["error"]["required_mtx"]), 1.0)
 
                 # B. Fund Wallet A by mining Block #1
                 _solve_for_engine(
@@ -5577,10 +5590,10 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     cortex_role="data",
                     cortex_content="Funding Wallet A for 4-tier context memory and MTX billing test across consecutive turns.",
                 )
-                bal_a_init = eng.get_balance()["balance_mtx"]
+                bal_a_init = float(eng.get_balance()["balance_mtx"])
                 self.assertGreaterEqual(bal_a_init, 50)
 
-                # C. Turn 1 on Wallet A: introduces name "林峰" & creates `app_v042.py` (-5 MTX!)
+                # C. Turn 1 on Wallet A: introduces name "林峰" & creates `app_v042.py` (dynamic tool fee!)
                 t1 = _http_json(
                     f"{base_url}/api/brain/query",
                     method="POST",
@@ -5589,12 +5602,15 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         "lang": "zh",
                     },
                 )
-                self.assertEqual(t1["fee_paid_mtx"], 5)
-                self.assertEqual(t1["remaining_available_mtx"], bal_a_init - 5)
+                fee_t1 = float(t1["fee_paid_mtx"])
+                self.assertGreater(fee_t1, 0.8)
+                self.assertAlmostEqual(
+                    float(t1["remaining_available_mtx"]), bal_a_init - fee_t1, places=6
+                )
                 self.assertEqual(t1["conversation_turn_index"], 1)
                 self.assertIn("app_v042.py", t1["conversation_active_artifacts"])
 
-                # D. Turn 2 on Wallet A: omits filename & omits "林峰" -> resolves BOTH from 4-tier memory (-5 MTX!)
+                # D. Turn 2 on Wallet A: omits filename & omits "林峰" -> resolves BOTH from 4-tier memory!
                 t2 = _http_json(
                     f"{base_url}/api/brain/query",
                     method="POST",
@@ -5603,8 +5619,13 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         "lang": "zh",
                     },
                 )
-                self.assertEqual(t2["fee_paid_mtx"], 5)
-                self.assertEqual(t2["remaining_available_mtx"], bal_a_init - 10)
+                fee_t2 = float(t2["fee_paid_mtx"])
+                self.assertGreater(fee_t2, 0.8)
+                self.assertAlmostEqual(
+                    float(t2["remaining_available_mtx"]),
+                    bal_a_init - fee_t1 - fee_t2,
+                    places=6,
+                )
                 self.assertEqual(t2["conversation_turn_index"], 2)
                 self.assertIn("林峰", t2["collective_response"])
                 ws_file = eng.agentic_executor.workspace_root / "app_v042.py"
@@ -5636,7 +5657,10 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     method="POST",
                     payload={"query": "我刚才告诉过你我叫什么名字吗？", "lang": "zh"},
                 )
-                self.assertEqual(t_b1["fee_paid_mtx"], 5)
+                # Lightweight 0-tool Q&A on Wallet B costs significantly LESS than Wallet A's file-mutation tasks!
+                fee_b1 = float(t_b1["fee_paid_mtx"])
+                self.assertGreater(fee_b1, 0.2)
+                self.assertLess(fee_b1, fee_t1)
                 self.assertEqual(t_b1["conversation_turn_index"], 1)
                 self.assertIn("全新钱包会话", t_b1["collective_response"])
                 self.assertNotIn("林峰", json.dumps(captured_llm_requests, ensure_ascii=False))
@@ -5656,6 +5680,301 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 llm_srv.shutdown()
                 llm_srv.server_close()
+
+    def test_v043_unified_dynamic_complexity_workload_mtx_metering_client_and_api(
+        self,
+    ) -> None:
+        from http.server import BaseHTTPRequestHandler
+        from matrix.m2m_api_gateway import compute_dynamic_workload_mtx_fee
+
+        # 1. Pure Mathematical Monotonicity + Halving & Minting-Difficulty Lockstep Scaling
+        wb_light = compute_dynamic_workload_mtx_fee(
+            "matrix-swarm-deep",
+            prompt_text="你好",
+            completion_text="你好！我是 Matrix 母体。",
+            tools_invoked=[],
+            proposers_count=1,
+            sandbox_verified_count=0,
+            chain_height=0,
+            difficulty_bits=6,
+        )
+        wb_std = compute_dynamic_workload_mtx_fee(
+            "matrix-swarm-deep",
+            prompt_text="现在几点了？",
+            completion_text="现在是北京时间 18:40。",
+            tools_invoked=["get_current_time"],
+            tool_observations_chars=260,
+            proposers_count=1,
+            sandbox_verified_count=1,
+            chain_height=0,
+            difficulty_bits=6,
+        )
+        wb_heavy = compute_dynamic_workload_mtx_fee(
+            "matrix-swarm-deep",
+            prompt_text="请自造新工具并在工作区编写多模块项目代码并运行脚本验证",
+            completion_text="已完成自造工具与全流程构建验证。" * 15,
+            tools_invoked=[
+                "forge_tool",
+                "write_file",
+                "run_python_script",
+                "edit_file",
+                "run_python_script",
+            ],
+            tool_observations_chars=2400,
+            forged_tools_count=1,
+            proposers_count=2,
+            sandbox_verified_count=5,
+            chain_height=0,
+            difficulty_bits=6,
+        )
+        self.assertEqual(wb_light["complexity_tier"], "light")
+        self.assertEqual(wb_std["complexity_tier"], "standard")
+        self.assertEqual(wb_heavy["complexity_tier"], "heavy")
+        self.assertLess(float(wb_light["effective_fee_mtx"]), 0.40)
+        self.assertLess(
+            float(wb_light["effective_fee_mtx"]), float(wb_std["effective_fee_mtx"])
+        )
+        self.assertLess(
+            float(wb_std["effective_fee_mtx"]), float(wb_heavy["effective_fee_mtx"])
+        )
+        self.assertGreater(float(wb_heavy["effective_fee_mtx"]), 3.5)
+
+        # Halving Epoch 1 (height=210,000) -> exact 0.5x; Difficulty 8 (+2 bits) -> exact 0.25x
+        wb_heavy_halved = compute_dynamic_workload_mtx_fee(
+            "matrix-swarm-deep",
+            prompt_text="请自造新工具并在工作区编写多模块项目代码并运行脚本验证",
+            completion_text="已完成自造工具与全流程构建验证。" * 15,
+            tools_invoked=[
+                "forge_tool",
+                "write_file",
+                "run_python_script",
+                "edit_file",
+                "run_python_script",
+            ],
+            tool_observations_chars=2400,
+            forged_tools_count=1,
+            proposers_count=2,
+            sandbox_verified_count=5,
+            chain_height=210_000,
+            difficulty_bits=6,
+        )
+        wb_heavy_diff8 = compute_dynamic_workload_mtx_fee(
+            "matrix-swarm-deep",
+            prompt_text="请自造新工具并在工作区编写多模块项目代码并运行脚本验证",
+            completion_text="已完成自造工具与全流程构建验证。" * 15,
+            tools_invoked=[
+                "forge_tool",
+                "write_file",
+                "run_python_script",
+                "edit_file",
+                "run_python_script",
+            ],
+            tool_observations_chars=2400,
+            forged_tools_count=1,
+            proposers_count=2,
+            sandbox_verified_count=5,
+            chain_height=0,
+            difficulty_bits=8,
+        )
+        self.assertAlmostEqual(
+            float(wb_heavy_halved["effective_fee_mtx"]),
+            float(wb_heavy["effective_fee_mtx"]) * 0.5,
+            places=6,
+        )
+        self.assertAlmostEqual(
+            float(wb_heavy_diff8["effective_fee_mtx"]),
+            float(wb_heavy["effective_fee_mtx"]) * 0.25,
+            places=6,
+        )
+
+        # 2. Live End-to-End Parity: Client `POST /api/brain/query` vs OpenAI `POST /v1/chat/completions`
+        #    MUST charge the EXACT SAME dynamic MTX for identical prompts & workloads!
+        class WorkloadMockLLM(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                msgs = body.get("messages") or []
+                last_role = msgs[-1].get("role", "") if msgs else ""
+                last_txt = str(msgs[-1].get("content", "")) if msgs else ""
+
+                if last_role == "tool" or "[Tool Observation" in last_txt:
+                    # If write_file just ran, next run_python_script; if run_python_script ran, finish!
+                    if '"tool": "write_file"' in last_txt:
+                        reply = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "c_run",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "run_python_script",
+                                        "arguments": json.dumps(
+                                            {"script_path": "meter_demo.py"}
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    else:
+                        reply = {
+                            "role": "assistant",
+                            "content": "多步脚本创建与实测运行全部完成，输出结果为 42。",
+                        }
+                elif "写一个工作区脚本 meter_demo.py 并运行" in last_txt:
+                    reply = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "c_write",
+                                "type": "function",
+                                "function": {
+                                    "name": "write_file",
+                                    "arguments": json.dumps(
+                                        {
+                                            "path": "meter_demo.py",
+                                            "content": "print(42)\n",
+                                        }
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                else:
+                    reply = {
+                        "role": "assistant",
+                        "content": json.dumps(
+                            {
+                                "answer": "你好，我是 Matrix 母体！",
+                                "verification_code": "",
+                                "new_skill_code": "",
+                                "new_skill_test": "",
+                            },
+                            ensure_ascii=False,
+                        ),
+                    }
+
+                raw_out = json.dumps(
+                    {"choices": [{"message": reply}]}, ensure_ascii=False
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw_out)))
+                self.end_headers()
+                self.wfile.write(raw_out)
+
+        m_srv = FastThreadingHTTPServer(("127.0.0.1", 0), WorkloadMockLLM)
+        threading.Thread(target=m_srv.serve_forever, daemon=True).start()
+        m_url = f"http://127.0.0.1:{m_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_v043:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_v043,
+                node_name="Matrix-V043-Metering",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url = srv.start_background()
+            try:
+                eng = srv.engine
+                eng.save_llm_config("openai_compatible", m_url, "deepseek-v043", api_key="k-v043")
+                _solve_for_engine(
+                    eng,
+                    model_id="v043-miner",
+                    cortex_role="data",
+                    cortex_content="Funding wallet for V0.4.3 dynamic complexity metering parity test.",
+                )
+                api_key = eng.get_active_wallet_api_key()
+
+                # A. Simple Greeting via Client vs OpenAI API -> identical light fee (< 0.40 MTX)!
+                c_easy = eng.query_matrix_mind("你好，打个招呼", lang="zh")
+                eng.clear_active_wallet_conversation()
+                api_easy_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-deep",
+                            "messages": [{"role": "user", "content": "你好，打个招呼"}],
+                        },
+                        ensure_ascii=False,
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {api_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(api_easy_req, timeout=8.0) as r_ae:
+                    api_easy = json.loads(r_ae.read().decode("utf-8"))
+
+                self.assertAlmostEqual(
+                    float(c_easy["fee_paid_mtx"]),
+                    float(api_easy["matrix_settlement"]["fee_paid_mtx"]),
+                    places=6,
+                )
+                self.assertLess(float(c_easy["fee_paid_mtx"]), 0.40)
+
+                # B. Multi-Step Coding + Subprocess Execution via Client vs OpenAI API -> identical higher fee!
+                hard_q = "请写一个工作区脚本 meter_demo.py 并运行脚本验证"
+                c_hard = eng.query_matrix_mind(hard_q, lang="zh")
+                eng.clear_active_wallet_conversation()
+                api_hard_req = urllib.request.Request(
+                    f"{url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-swarm-deep",
+                            "messages": [{"role": "user", "content": hard_q}],
+                        },
+                        ensure_ascii=False,
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {api_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(api_hard_req, timeout=8.0) as r_ah:
+                    api_hard = json.loads(r_ah.read().decode("utf-8"))
+
+                self.assertAlmostEqual(
+                    float(c_hard["fee_paid_mtx"]),
+                    float(api_hard["matrix_settlement"]["fee_paid_mtx"]),
+                    places=6,
+                )
+                self.assertGreater(
+                    float(c_hard["fee_paid_mtx"]), float(c_easy["fee_paid_mtx"]) * 4.0
+                )
+
+                # C. Low-Balance Wallet holding ONLY 1.0 MTX (< old 5 MTX!) can still ask lightweight questions!
+                w_low = eng.create_new_wallet("Low-Balance-1MTX")
+                low_addr = w_low["address"]
+                # Switch back to miner wallet to send 1.0 MTX to `low_addr` and confirm block
+                miner_addr = [w["address"] for w in eng.list_saved_wallets() if w["address"] != low_addr][0]
+                eng.login_wallet(miner_addr)
+                eng.create_and_submit_transfer(low_addr, 1.0, memo="1 MTX micro-budget")
+                _solve_for_engine(
+                    eng,
+                    model_id="v043-miner",
+                    cortex_role="compute",
+                    cortex_content="Confirming 1.0 MTX micro-budget transfer.",
+                )
+                eng.login_wallet(low_addr)
+                self.assertEqual(eng.get_balance()["balance_mtx"], 1.0)
+                low_ans = eng.query_matrix_mind("你好", lang="zh")
+                self.assertLess(float(low_ans["fee_paid_mtx"]), 0.40)
+                self.assertGreater(float(low_ans["remaining_available_mtx"]), 0.60)
+            finally:
+                srv.shutdown()
+                m_srv.shutdown()
+                m_srv.server_close()
 
 
 if __name__ == "__main__":
