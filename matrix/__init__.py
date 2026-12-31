@@ -1,16 +1,14 @@
 """
-Matrix Core v0.4.2 — The Sovereign Self-Evolving AI Mother Mind, 4-Tier Wallet-Scoped Context Memory,
-Unified Self-Forging Tool Engine & Silicon Native Currency (`MTX`).
+Matrix Core v0.4.3 — The Sovereign Self-Evolving AI Mother Mind, Dynamic Complexity `MTX` Metering,
+4-Tier Wallet-Scoped Context Memory, Unified Self-Forging Tool Engine & Silicon Native Currency (`MTX`).
 
-v0.4.2 Antigravity 4-Tier Wallet Context Memory & MTX-Billed Task Execution Edition:
-  - **4-Tier Local Wallet-Scoped Context Memory (`~/.matrix/conversations/<wallet_address>/`)**:
-    (1) Per-wallet persistent multi-turn session store (switching wallets isolates context completely),
-    (2) Tool Action & Workspace Artifact Ledger (`[Turn #k Action Ledger]`),
-    (3) Sliding Verbatim Window + Auto Context Compaction (`<CONTEXT_SUMMARY>`),
-    (4) Continuous in-place dialogue stream with Enter-to-send & multi-turn OpenAI API pass-through
-  - **Dynamic `MTX` Task Execution Billing**: Executing tasks / asking Matrix consumes the active wallet's
-    `MTX` using the exact same halving- & difficulty-adjusted Shapley/Treasury mechanism as Mother Mind API
+v0.4.3 Unified Complexity & Workload Dynamic `MTX` Metering Edition:
+  - **Unified Complexity & Workload `MTX` Metering (`compute_dynamic_workload_mtx_fee`)**:
+    100% shared across Client Task Execution (`query_matrix_mind`) and Mother Mind OpenAI API
+    (`POST /v1/chat/completions`): dynamically scales `MTX` cost by actual token compute, multi-step
+    agentic tool calls, AST sandbox proofs, P2P proposer neurons, and `forge_tool` self-forging,
+    while remaining proportionally linked to 210,000-block halvings & PoUW minting difficulty
 """
 
-__version__ = "0.4.2"
+__version__ = "0.4.3"
 CURRENCY_SYMBOL = "MTX"

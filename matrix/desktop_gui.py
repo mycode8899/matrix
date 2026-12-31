@@ -1,7 +1,7 @@
 """
-Matrix Core v0.4.2 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Antigravity 4-Tier Wallet-Scoped Multi-Turn Context Memory, `MTX`-Billed Task Execution,
-Unified Self-Forging Tool Engine (`forge_tool`), Launch Wallet Wizard & 1-Click Auto-Updater.
+Matrix Core v0.4.3 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Unified Workload & Complexity Dynamic `MTX` Metering (Client + OpenAI API Parity),
+Antigravity 4-Tier Wallet-Scoped Context Memory, `forge_tool` & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -1319,8 +1319,15 @@ def run_bitcoin_core_style_client(
                     qa_text.insert("end", "\n" + ("─" * 56) + "\n", "turn_divider")
                 t_num = t.get("turn_index", idx_t + 1)
                 fee_v = t.get("fee_paid_mtx", 0)
+                c_tier = str(t.get("complexity_tier") or "")
+                tier_lbl_map = (
+                    {"light": "轻量", "standard": "标准", "heavy": "深度多步"}
+                    if is_zh
+                    else {"light": "Light", "standard": "Standard", "heavy": "Heavy"}
+                )
+                tier_sfx = f" · {tier_lbl_map[c_tier]}" if c_tier in tier_lbl_map else ""
                 fee_badge = (
-                    f" (-{format_mtx_display(fee_v)} MTX)"
+                    f" (-{format_mtx_display(fee_v)} MTX{tier_sfx})"
                     if float(fee_v or 0) > 0
                     else ""
                 )
@@ -1400,7 +1407,7 @@ def run_bitcoin_core_style_client(
 
                     def _on_ok() -> None:
                         _stop_thinking_anim()
-                        if res.get("inference_mode") == "no_live_llm_neurons_online":
+                        if res.get("inference_mode") == "no_live_llm_neurons_online" and not res.get("fee_paid_mtx"):
                             write_console(
                                 str(res.get("collective_response", "")),
                                 is_thinking=False,
@@ -1408,10 +1415,17 @@ def run_bitcoin_core_style_client(
                         else:
                             render_wallet_conversation_stream()
                             if float(fee_paid or 0) > 0:
-                                msg_done = (
-                                    f"已完成第 #{turn_idx} 轮对话 · 消耗 {format_mtx_display(fee_paid)} MTX（剩余可用 {format_mtx_display(rem_mtx)} MTX）"
+                                wb_res = res.get("workload_billing") or {}
+                                c_lbl = (
+                                    wb_res.get("complexity_label_zh")
                                     if lang_state["lang"] == "zh"
-                                    else f"Completed Turn #{turn_idx} · Paid {format_mtx_display(fee_paid)} MTX ({format_mtx_display(rem_mtx)} MTX remaining)"
+                                    else wb_res.get("complexity_label_en")
+                                ) or ""
+                                c_tag = f" [{c_lbl}]" if c_lbl else ""
+                                msg_done = (
+                                    f"已完成第 #{turn_idx} 轮对话{c_tag} · 按实际难度消耗 {format_mtx_display(fee_paid)} MTX（剩余可用 {format_mtx_display(rem_mtx)} MTX）"
+                                    if lang_state["lang"] == "zh"
+                                    else f"Completed Turn #{turn_idx}{c_tag} · Metered {format_mtx_display(fee_paid)} MTX ({format_mtx_display(rem_mtx)} MTX remaining)"
                                 )
                                 set_status(msg_done)
                         qa_entry.focus_set()
@@ -2952,12 +2966,20 @@ def run_bitcoin_core_style_client(
                 api_chat_val_var.set(local_v1_chat)
                 cur_wkey = str(gw.get("active_wallet_api_key") or "")
                 api_wallet_key_var.set(cur_wkey)
+                dyn_unit = "MTX (按难度)" if is_zh else "MTX (Dynamic)"
                 per_call_unit = "MTX / 次" if is_zh else "MTX / call"
                 for m_entry in gw.get("models") or []:
                     mid = str(m_entry.get("id", ""))
                     if mid in model_rate_vars:
-                        p_val = format_mtx_display(m_entry.get("pricing_mtx", 0))
-                        model_rate_vars[mid].set(f"{p_val} {per_call_unit}")
+                        min_dv = m_entry.get("min_dynamic_fee_mtx")
+                        max_dv = m_entry.get("max_dynamic_fee_mtx")
+                        if min_dv is not None and max_dv is not None:
+                            model_rate_vars[mid].set(
+                                f"{format_mtx_display(min_dv)}~{format_mtx_display(max_dv)} {dyn_unit}"
+                            )
+                        else:
+                            p_val = format_mtx_display(m_entry.get("pricing_mtx", 0))
+                            model_rate_vars[mid].set(f"{p_val} {per_call_unit}")
                 sdk_sig = (local_v1_base, cur_wkey)
                 if sdk_sig != last_sdk_sig[0]:
                     last_sdk_sig[0] = sdk_sig

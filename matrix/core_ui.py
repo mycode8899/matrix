@@ -1913,7 +1913,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.4.2 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.4.3 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1964,7 +1964,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 四层钱包上下文记忆 + 统一自造工具引擎 + DMN/HOT 母体心智 (v0.4.2)",
+    brain_h3: "🧠 THE MATRIX — 按问题难度动态计量 MTX + 四层钱包上下文记忆 + 统一自造工具引擎 (v0.4.3)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2581,16 +2581,20 @@ async function refreshState() {
     if (keyEl) keyEl.value = wApiKey;
     const mgEl = document.getElementById('motherApiModelsGrid');
     if (mgEl && gw.models) {
-      const unitTxt = isZh ? 'MTX / 次' : 'MTX / call';
-      mgEl.innerHTML = gw.models.map(m => `
+      const unitTxt = isZh ? 'MTX（按难度动态计量）' : 'MTX (Dynamic)';
+      mgEl.innerHTML = gw.models.map(m => {
+        const rangeTxt = (m.min_dynamic_fee_mtx !== undefined && m.max_dynamic_fee_mtx !== undefined)
+          ? `${m.min_dynamic_fee_mtx} ~ ${m.max_dynamic_fee_mtx} ${unitTxt}`
+          : `${m.pricing_mtx} MTX`;
+        return `
         <div style="background:#07120d;border:1px solid var(--border);border-radius:9px;padding:0.65rem 0.8rem;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
           <div>
             <code style="color:#38bdf8;font-weight:700;">${escapeHtml(m.id)}</code>
-            <div style="color:#6ee7b7;font-size:0.8rem;margin-top:0.2rem;font-weight:600;">${m.pricing_mtx} ${unitTxt}</div>
+            <div style="color:#6ee7b7;font-size:0.8rem;margin-top:0.2rem;font-weight:600;">${rangeTxt}</div>
           </div>
           <button class="btn btn-ghost btn-sm" onclick="copyTextReliable('${escapeHtml(m.id)}');showToast('Copied: ${escapeHtml(m.id)}')">📋</button>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
     }
     const sdkEl = document.getElementById('motherApiSdkBox');
     if (sdkEl) {
@@ -2723,10 +2727,14 @@ function formatConversationTurnsText(turns, pendingQuery, thinkingLine) {
   const isZh = currentLang === 'zh';
   const uLbl = isZh ? '👤 你' : '👤 You';
   const parts = [];
+  const tierMap = isZh
+    ? {light: '轻量', standard: '标准', heavy: '深度多步'}
+    : {light: 'Light', standard: 'Standard', heavy: 'Heavy'};
   for (let i = 0; i < (turns || []).length; i++) {
     const t = turns[i];
     const fee = Number(t.fee_paid_mtx || 0);
-    const feeBadge = fee > 0 ? ` (-${fee} MTX)` : '';
+    const tLbl = tierMap[t.complexity_tier] ? ` · ${tierMap[t.complexity_tier]}` : '';
+    const feeBadge = fee > 0 ? ` (-${fee} MTX${tLbl})` : '';
     parts.push(`${uLbl} [#${t.turn_index || (i + 1)}]: ${t.user_query || ''}\n🟢 Matrix${feeBadge}:\n${t.assistant_response || ''}`);
   }
   if (pendingQuery) {

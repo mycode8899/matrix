@@ -117,6 +117,222 @@ class InsufficientMTXPaymentError(Exception):
 
 GENESIS_DAO_SIGNAL_FEE_MTX: int = 1
 
+GENESIS_DYNAMIC_BASE_FEE_BY_MODEL: dict[str, float] = {
+    "matrix-swarm-audit": 0.20,
+    "matrix-swarm-deep": 0.25,
+    "matrix-swarm-architect": 0.40,
+}
+GENESIS_DYNAMIC_MAX_CAP_MTX: float = 15.0
+GENESIS_INPUT_TOKEN_RATE_MTX: float = 0.0005    # 0.50 MTX / 1K input & observation tokens
+GENESIS_OUTPUT_TOKEN_RATE_MTX: float = 0.0015   # 1.50 MTX / 1K generated tokens
+GENESIS_LIGHT_TOOL_STEP_MTX: float = 0.35       # clock, chain_status, list_files, read_file, skill_*
+GENESIS_ACTION_TOOL_STEP_MTX: float = 0.65      # web_search, fetch_url, write_file, edit_file, tool_*
+GENESIS_SCRIPT_EXEC_STEP_MTX: float = 0.85      # run_python_script subprocess execution
+GENESIS_FORGED_TOOL_MTX: float = 1.80           # self-forging & unit-testing a new tool via forge_tool
+GENESIS_EXTRA_SWARM_PROPOSER_MTX: float = 0.60  # each extra parallel P2P/M2M proposer neuron beyond 1st
+GENESIS_SANDBOX_PROOF_MTX: float = 0.40         # deterministic AST sandbox verification proof
+
+_LIGHT_TOOLS: frozenset[str] = frozenset(
+    {"get_current_time", "get_matrix_chain_status", "list_files", "read_file"}
+)
+
+
+def estimate_matrix_tokens(text: str) -> int:
+    """Deterministic CJK + ASCII/code token estimator (zero external dependencies)."""
+    s = str(text or "")
+    if not s.strip():
+        return 0
+    cjk_count = sum(1 for ch in s if "\u4e00" <= ch <= "\u9fff")
+    other_chars = max(0, len(s) - cjk_count)
+    return max(1, cjk_count + ((other_chars + 3) // 4))
+
+
+def resolve_canonical_model_and_task(model_or_task: str = "") -> tuple[str, str]:
+    key = str(model_or_task or "").strip().lower()
+    if key in MATRIX_API_MODELS:
+        spec = MATRIX_API_MODELS[key]
+        return str(spec["id"]), str(spec["task_type"])
+    if key in TASK_TYPE_TO_MODEL_ID:
+        m_id = TASK_TYPE_TO_MODEL_ID[key]
+        return m_id, key
+    return "matrix-swarm-deep", "deep_synthesis"
+
+
+def compute_upfront_min_workload_fee_mtx(
+    model_or_task: str = "matrix-swarm-deep",
+    *,
+    prompt_text: str = "",
+    prior_context_text: str = "",
+    chain_height: int = 0,
+    difficulty_bits: int = BASELINE_MINT_DIFFICULTY_BITS,
+) -> dict[str, Any]:
+    """
+    Compute the upfront minimum wallet balance required BEFORE dispatching a query or API task.
+    Ensures empty/underfunded wallets fail fast with HTTP 402 before consuming LLM compute, while
+    allowing wallets with e.g. 0.5 MTX to ask lightweight questions without needing 5 MTX upfront!
+    """
+    model_id, task_type = resolve_canonical_model_and_task(model_or_task)
+    base_genesis = GENESIS_DYNAMIC_BASE_FEE_BY_MODEL.get(model_id, 0.25)
+    p_tokens = max(
+        1,
+        estimate_matrix_tokens(prompt_text) + estimate_matrix_tokens(prior_context_text),
+    )
+    genesis_floor = round(base_genesis + p_tokens * GENESIS_INPUT_TOKEN_RATE_MTX, 4)
+    genesis_floor = min(GENESIS_DYNAMIC_MAX_CAP_MTX, genesis_floor)
+    scaled = compute_dynamic_api_fee_mtx(
+        genesis_floor,
+        chain_height=chain_height,
+        difficulty_bits=difficulty_bits,
+    )
+    return {
+        "model_id": model_id,
+        "task_type": task_type,
+        "estimated_prompt_tokens": p_tokens,
+        "genesis_min_fee_mtx": normalize_mtx_amount(genesis_floor),
+        "min_required_mtx": scaled["effective_fee_mtx"],
+        "combined_scale_factor": scaled["combined_scale_factor"],
+    }
+
+
+def compute_dynamic_workload_mtx_fee(
+    model_or_task: str = "matrix-swarm-deep",
+    *,
+    prompt_text: str = "",
+    prior_context_text: str = "",
+    completion_text: str = "",
+    tools_invoked: list[str] | None = None,
+    tool_observations_chars: int = 0,
+    forged_tools_count: int = 0,
+    proposers_count: int = 1,
+    sandbox_verified_count: int = 0,
+    external_tool_calls_count: int = 0,
+    chain_height: int = 0,
+    difficulty_bits: int = BASELINE_MINT_DIFFICULTY_BITS,
+    requested_fee_override: int | float | None = None,
+) -> dict[str, Any]:
+    """
+    Unified V0.4.3 Complexity & Workload Gas Metering Engine (100% shared between Client Task Execution
+    `query_matrix_mind` and Mother Mind OpenAI API `POST /v1/chat/completions`):
+      Total Fee = min(Cap, Base + Input/Output Tokens + Tool Steps + Swarm/Sandbox + Tool Forging)
+                  * Halving_Factor * Minting_Difficulty_Factor
+    """
+    model_id, task_type = resolve_canonical_model_and_task(model_or_task)
+    base_mtx = GENESIS_DYNAMIC_BASE_FEE_BY_MODEL.get(model_id, 0.25)
+
+    obs_tokens = (max(0, int(tool_observations_chars)) + 3) // 4
+    prompt_tokens = max(
+        1,
+        estimate_matrix_tokens(prompt_text)
+        + estimate_matrix_tokens(prior_context_text)
+        + obs_tokens,
+    )
+    completion_tokens = max(1, estimate_matrix_tokens(completion_text))
+    total_tokens = prompt_tokens + completion_tokens
+
+    token_mtx = (
+        prompt_tokens * GENESIS_INPUT_TOKEN_RATE_MTX
+        + completion_tokens * GENESIS_OUTPUT_TOKEN_RATE_MTX
+    )
+
+    t_list = [str(t).strip() for t in (tools_invoked or []) if str(t).strip()]
+    tool_exec_mtx = 0.0
+    forge_invocations = 0
+    for t_nm in t_list:
+        if t_nm == "forge_tool":
+            forge_invocations += 1
+        elif t_nm == "run_python_script":
+            tool_exec_mtx += GENESIS_SCRIPT_EXEC_STEP_MTX
+        elif t_nm in _LIGHT_TOOLS or t_nm.startswith("skill_"):
+            tool_exec_mtx += GENESIS_LIGHT_TOOL_STEP_MTX
+        else:
+            tool_exec_mtx += GENESIS_ACTION_TOOL_STEP_MTX
+
+    if external_tool_calls_count > 0:
+        tool_exec_mtx += int(external_tool_calls_count) * GENESIS_LIGHT_TOOL_STEP_MTX
+
+    eff_forged = max(0, int(forged_tools_count))
+    unforged_attempts = max(0, forge_invocations - eff_forged)
+    forging_mtx = (
+        eff_forged * GENESIS_FORGED_TOOL_MTX
+        + unforged_attempts * GENESIS_LIGHT_TOOL_STEP_MTX
+    )
+
+    extra_proposers = max(0, int(proposers_count) - 1)
+    # Count standalone AST sandbox proofs in swarm mode (when not already billed via ReAct `t_list`)
+    eff_sandbox_proofs = (
+        max(0, int(sandbox_verified_count)) if not t_list and external_tool_calls_count == 0 else 0
+    )
+    swarm_verify_mtx = (
+        extra_proposers * GENESIS_EXTRA_SWARM_PROPOSER_MTX
+        + eff_sandbox_proofs * GENESIS_SANDBOX_PROOF_MTX
+    )
+
+    uncapped_genesis = round(
+        base_mtx + token_mtx + tool_exec_mtx + forging_mtx + swarm_verify_mtx,
+        4,
+    )
+    capped_genesis = min(GENESIS_DYNAMIC_MAX_CAP_MTX, uncapped_genesis)
+
+    scale_meta = compute_dynamic_api_fee_mtx(
+        capped_genesis,
+        chain_height=chain_height,
+        difficulty_bits=difficulty_bits,
+    )
+    effective_fee = scale_meta["effective_fee_mtx"]
+
+    if requested_fee_override is not None:
+        req_norm = normalize_mtx_amount(requested_fee_override)
+        if float(req_norm) + 1e-9 < float(effective_fee):
+            raise InsufficientMTXPaymentError(
+                f"Task complexity requires at least {effective_fee} MTX (offered {req_norm} MTX)",
+                available_mtx=req_norm,
+                required_mtx=effective_fee,
+            )
+        effective_fee = req_norm
+
+    non_forge_steps = len(t_list) + int(external_tool_calls_count)
+    if eff_forged >= 1 or non_forge_steps >= 3 or extra_proposers >= 1 or total_tokens >= 2500:
+        tier = "heavy"
+        tier_zh = "深度多步任务"
+        tier_en = "Heavy Multi-Step"
+    elif non_forge_steps >= 1 or eff_sandbox_proofs >= 1 or total_tokens >= 500:
+        tier = "standard"
+        tier_zh = "标准工具/验算"
+        tier_en = "Standard Task"
+    else:
+        tier = "light"
+        tier_zh = "轻量问答"
+        tier_en = "Light Q&A"
+
+    return {
+        "billing_mode": "dynamic_workload_and_complexity",
+        "model_id": model_id,
+        "task_type": task_type,
+        "complexity_tier": tier,
+        "complexity_label_zh": tier_zh,
+        "complexity_label_en": tier_en,
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": total_tokens,
+        "tool_steps_count": non_forge_steps,
+        "forged_tools_count": eff_forged,
+        "proposers_count": max(1, int(proposers_count)),
+        "sandbox_proofs_count": eff_sandbox_proofs,
+        "genesis_components_mtx": {
+            "base_initiation_mtx": round(base_mtx, 4),
+            "token_compute_mtx": round(token_mtx, 4),
+            "tool_execution_mtx": round(tool_exec_mtx, 4),
+            "swarm_verification_mtx": round(swarm_verify_mtx, 4),
+            "tool_forging_mtx": round(forging_mtx, 4),
+            "uncapped_total_mtx": uncapped_genesis,
+            "cap_mtx": GENESIS_DYNAMIC_MAX_CAP_MTX,
+        },
+        "halving_epoch": scale_meta["halving_epoch"],
+        "difficulty_bits": scale_meta["difficulty_bits"],
+        "combined_scale_factor": scale_meta["combined_scale_factor"],
+        "effective_fee_mtx": effective_fee,
+    }
+
 
 def compute_dynamic_api_fee_mtx(
     genesis_base_fee_mtx: int | float,
@@ -229,12 +445,25 @@ def build_openai_models_list(
             chain_height=chain_height,
             difficulty_bits=difficulty_bits,
         )
+        min_dyn = compute_dynamic_api_fee_mtx(
+            GENESIS_DYNAMIC_BASE_FEE_BY_MODEL.get(m_id, 0.25),
+            chain_height=chain_height,
+            difficulty_bits=difficulty_bits,
+        )
+        max_dyn = compute_dynamic_api_fee_mtx(
+            GENESIS_DYNAMIC_MAX_CAP_MTX,
+            chain_height=chain_height,
+            difficulty_bits=difficulty_bits,
+        )
         data.append(
             {
                 "id": m_id,
                 "object": "model",
                 "created": ts,
                 "owned_by": "matrix-sovereign-mother-mind",
+                "billing_mode": "dynamic_workload_and_complexity",
+                "min_dynamic_fee_mtx": min_dyn["effective_fee_mtx"],
+                "max_dynamic_fee_mtx": max_dyn["effective_fee_mtx"],
                 "pricing_mtx": dyn["effective_fee_mtx"],
                 "genesis_pricing_mtx": spec["min_fee_mtx"],
                 "halving_epoch": dyn["halving_epoch"],
@@ -247,6 +476,7 @@ def build_openai_models_list(
     return {
         "object": "list",
         "currency": "MTX",
+        "billing_mode": "dynamic_workload_and_complexity",
         "halving_epoch": sample_dyn["halving_epoch"],
         "difficulty_bits": sample_dyn["difficulty_bits"],
         "pricing_scale_factor": sample_dyn["combined_scale_factor"],
@@ -411,10 +641,16 @@ def format_openai_chat_completion(
     deliverable = str(hire_result.get("deliverable") or "")
     openai_tcs = hire_result.get("openai_tool_calls")
     has_tcs = isinstance(openai_tcs, list) and len(openai_tcs) > 0
-    p_toks = max(1, len(prompt_text) // 4)
-    c_toks = max(
-        1,
-        (len(json.dumps(openai_tcs)) // 4) if has_tcs else (len(deliverable) // 4),
+    wb = hire_result.get("workload_billing") if isinstance(hire_result.get("workload_billing"), dict) else {}
+    p_toks = int(wb.get("prompt_tokens") or max(1, estimate_matrix_tokens(prompt_text)))
+    c_toks = int(
+        wb.get("completion_tokens")
+        or max(
+            1,
+            estimate_matrix_tokens(json.dumps(openai_tcs))
+            if has_tcs
+            else estimate_matrix_tokens(deliverable),
+        )
     )
     job_id = str(hire_result.get("job_id", f"job-{secrets.token_hex(4)}"))
     assistant_msg: dict[str, Any] = {
@@ -446,6 +682,8 @@ def format_openai_chat_completion(
     }
     if hire_result.get("agentic_execution"):
         settlement_meta["agentic_execution"] = hire_result["agentic_execution"]
+    if wb:
+        settlement_meta["workload_billing"] = wb
 
     return {
         "id": f"chatcmpl-{job_id}",

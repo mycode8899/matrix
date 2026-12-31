@@ -131,6 +131,7 @@ class ConversationTurn:
     assistant_response: str
     inference_mode: str = ""
     fee_paid_mtx: int | float = 0
+    complexity_tier: str = ""
     payment_tx_id: str = ""
     tools_invoked: list[str] = field(default_factory=list)
     forged_tools: list[str] = field(default_factory=list)
@@ -182,6 +183,7 @@ class WalletConversationSession:
                     assistant_response=str(item.get("assistant_response") or ""),
                     inference_mode=str(item.get("inference_mode") or ""),
                     fee_paid_mtx=item.get("fee_paid_mtx", 0),
+                    complexity_tier=str(item.get("complexity_tier") or ""),
                     payment_tx_id=str(item.get("payment_tx_id") or ""),
                     tools_invoked=[str(x) for x in (item.get("tools_invoked") or [])],
                     forged_tools=[str(x) for x in (item.get("forged_tools") or [])],
@@ -490,6 +492,7 @@ class WalletConversationMemoryManager:
         assistant_response: str,
         inference_mode: str = "",
         fee_paid_mtx: int | float = 0,
+        complexity_tier: str = "",
         payment_tx_id: str = "",
         agentic_execution: dict[str, Any] | None = None,
         minted_skills: list[Any] | None = None,
@@ -527,6 +530,7 @@ class WalletConversationMemoryManager:
                 assistant_response=str(assistant_response),
                 inference_mode=str(inference_mode),
                 fee_paid_mtx=fee_paid_mtx,
+                complexity_tier=str(complexity_tier or ""),
                 payment_tx_id=str(payment_tx_id or ""),
                 tools_invoked=tools_inv,
                 forged_tools=forged_t,
@@ -590,6 +594,7 @@ class WalletConversationMemoryManager:
                         "assistant_response": t.assistant_response,
                         "inference_mode": t.inference_mode,
                         "fee_paid_mtx": t.fee_paid_mtx,
+                        "complexity_tier": t.complexity_tier,
                         "tools_invoked": list(t.tools_invoked),
                         "forged_tools": list(t.forged_tools),
                         "artifacts_touched": list(t.artifacts_touched),

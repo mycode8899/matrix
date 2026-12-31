@@ -71,6 +71,8 @@ from matrix.bridge_pipeline import (
 )
 from matrix.m2m_api_gateway import (
     GENESIS_DAO_SIGNAL_FEE_MTX,
+    GENESIS_DYNAMIC_BASE_FEE_BY_MODEL,
+    GENESIS_DYNAMIC_MAX_CAP_MTX,
     MATRIX_API_MODELS,
     STANDARD_LOCAL_AI_ENDPOINTS,
     InsufficientMTXPaymentError,
@@ -78,12 +80,15 @@ from matrix.m2m_api_gateway import (
     build_pqc_payment_bearer_token,
     compute_dynamic_api_fee_mtx,
     compute_dynamic_dao_signal_fee_mtx,
+    compute_dynamic_workload_mtx_fee,
+    compute_upfront_min_workload_fee_mtx,
     decode_pqc_payment_bearer_token,
     derive_wallet_api_key,
     extract_prompt_and_lang_from_chat_request,
     format_openai_chat_completion,
     probe_external_m2m_endpoint,
     resolve_api_model_and_fee,
+    resolve_canonical_model_and_task,
 )
 from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_cognition import SwarmCognitionKernel, ThoughtStreamPulse
@@ -1690,13 +1695,20 @@ class MatrixCoreEngine:
         snap = self.conversation_memory.get_wallet_conversation_snapshot(
             active_addr, session_id=session_id
         )
-        _mid, _tt, eff_fee = resolve_api_model_and_fee(
-            "matrix-swarm-deep",
-            None,
+        min_f = compute_dynamic_api_fee_mtx(
+            GENESIS_DYNAMIC_BASE_FEE_BY_MODEL["matrix-swarm-deep"],
             chain_height=cur_h,
             difficulty_bits=cur_diff,
-        )
-        snap["current_task_fee_mtx"] = eff_fee
+        )["effective_fee_mtx"]
+        max_f = compute_dynamic_api_fee_mtx(
+            GENESIS_DYNAMIC_MAX_CAP_MTX,
+            chain_height=cur_h,
+            difficulty_bits=cur_diff,
+        )["effective_fee_mtx"]
+        snap["billing_mode"] = "dynamic_workload_and_complexity"
+        snap["min_dynamic_fee_mtx"] = min_f
+        snap["max_dynamic_fee_mtx"] = max_f
+        snap["current_task_fee_mtx"] = min_f
         return snap
 
     def clear_active_wallet_conversation(self) -> dict[str, Any]:
@@ -1827,49 +1839,16 @@ class MatrixCoreEngine:
         with self._lock:
             cur_h = len(self.chain)
             cur_diff = self.difficulty_bits
-
-        model_id, clean_mode, required_fee_mtx = resolve_api_model_and_fee(
-            str(model or "matrix-swarm-deep"),
-            float(fee_mtx) if fee_mtx is not None else None,
-            chain_height=cur_h,
-            difficulty_bits=cur_diff,
-        )
-
-        payer_kp: PQCKeyPair | None = None
-        with self._lock:
             if charge_mtx:
                 payer_kp = self._require_logged_in_locked()
                 my_addr = self.address
-                avail = self._available_balance_locked(my_addr)
-                if float(avail) + 1e-9 < float(required_fee_mtx):
-                    err_msg = (
-                        f"Wallet `{my_addr}` has {avail} MTX available, but executing this task / query requires {required_fee_mtx} MTX (mine or receive MTX first)"
-                        if eff_lang == "en"
-                        else f"当前钱包（{my_addr[:18]}..）可用余额为 {avail} MTX，本次执行任务/提问母体需消耗 {required_fee_mtx} MTX（请先接入智能体挖矿或转入 MTX）"
-                    )
-                    raise InsufficientMTXPaymentError(
-                        err_msg,
-                        payer_address=my_addr,
-                        available_mtx=avail,
-                        required_mtx=required_fee_mtx,
-                    )
             else:
                 my_addr = self.address if self.wallet_logged_in else ""
                 payer_kp = self.keypair if self.wallet_logged_in else None
 
-            self.mind.dmn.notify_task_positive_activity()
-            matched = self._select_memories_with_reintegrated_locked(clean_q, top_k=5)
-            citations = self.mind.format_citations(matched)
-            queued = (
-                self.mind.submit_external_inquiry(clean_q) if not matched else None
-            )
-            q_vec = embed_text_64d(clean_q)
-            cfg = dict(self.llm_config)
-            cand_peers = sorted(self.peers)
-            k_ver = self.mind.kernel_version
-            k_fit = self.mind.active_kernel_fitness
-            evo_gen = self.mind.evolution_generation
-            m2m_neurons = self.get_active_m2m_inference_neurons()
+        model_id, clean_mode = resolve_canonical_model_and_task(
+            str(model or "matrix-swarm-deep")
+        )
 
         if my_addr:
             ctx_pkg = self.conversation_memory.build_context_for_turn(
@@ -1885,6 +1864,51 @@ class MatrixCoreEngine:
                 "compacted_turn_count": 0,
                 "compaction_count": 0,
             }
+
+        upfront_est = compute_upfront_min_workload_fee_mtx(
+            model_id,
+            prompt_text=clean_q,
+            prior_context_text=ctx_pkg["swarm_context_block"],
+            chain_height=cur_h,
+            difficulty_bits=cur_diff,
+        )
+        min_gate_mtx = (
+            normalize_mtx_amount(
+                max(float(upfront_est["min_required_mtx"]), float(fee_mtx))
+            )
+            if fee_mtx is not None
+            else upfront_est["min_required_mtx"]
+        )
+
+        with self._lock:
+            if charge_mtx:
+                avail = self._available_balance_locked(my_addr)
+                if float(avail) + 1e-9 < float(min_gate_mtx):
+                    err_msg = (
+                        f"Wallet `{my_addr}` has {avail} MTX available, below the minimum {min_gate_mtx} MTX required for this query (mine or receive MTX first)"
+                        if eff_lang == "en"
+                        else f"当前钱包（{my_addr[:18]}..）可用余额为 {avail} MTX，低于本次提问/任务起步所需的 {min_gate_mtx} MTX（请先接入智能体挖矿或转入 MTX）"
+                    )
+                    raise InsufficientMTXPaymentError(
+                        err_msg,
+                        payer_address=my_addr,
+                        available_mtx=avail,
+                        required_mtx=min_gate_mtx,
+                    )
+
+            self.mind.dmn.notify_task_positive_activity()
+            matched = self._select_memories_with_reintegrated_locked(clean_q, top_k=5)
+            citations = self.mind.format_citations(matched)
+            queued = (
+                self.mind.submit_external_inquiry(clean_q) if not matched else None
+            )
+            q_vec = embed_text_64d(clean_q)
+            cfg = dict(self.llm_config)
+            cand_peers = sorted(self.peers)
+            k_ver = self.mind.kernel_version
+            k_fit = self.mind.active_kernel_fitness
+            evo_gen = self.mind.evolution_generation
+            m2m_neurons = self.get_active_m2m_inference_neurons()
 
         use_agentic = (
             bool(agentic_mode)
@@ -1935,6 +1959,28 @@ class MatrixCoreEngine:
                             and ac["miner_address"] != my_addr
                             else []
                         )
+                        prior_txt_ag = "\n".join(
+                            str(m.get("content") or "")
+                            for m in ctx_pkg["prior_messages"]
+                        )
+                        obs_chars_ag = sum(
+                            len(str(s.get("observation_preview") or ""))
+                            for s in (ag_out.get("steps_trace") or [])
+                        )
+                        wb_ag = compute_dynamic_workload_mtx_fee(
+                            model_id,
+                            prompt_text=clean_q,
+                            prior_context_text=prior_txt_ag,
+                            completion_text=ag_out["final_answer"],
+                            tools_invoked=list(ag_out.get("tools_invoked") or []),
+                            tool_observations_chars=obs_chars_ag,
+                            forged_tools_count=len(ag_out.get("forged_tools") or []),
+                            proposers_count=1,
+                            sandbox_verified_count=ag_out["steps_count"],
+                            chain_height=cur_h,
+                            difficulty_bits=cur_diff,
+                            requested_fee_override=fee_mtx,
+                        )
                         settlement_info: dict[str, Any] = {
                             "fee_paid_mtx": 0,
                             "treasury_fee_mtx": 0,
@@ -1947,10 +1993,18 @@ class MatrixCoreEngine:
                             ),
                         }
                         if charge_mtx and payer_kp is not None and my_addr:
+                            with self._lock:
+                                cur_avail_ag = self._available_balance_locked(my_addr)
+                            eff_charge_ag = normalize_mtx_amount(
+                                min(
+                                    float(wb_ag["effective_fee_mtx"]),
+                                    float(cur_avail_ag),
+                                )
+                            )
                             settlement_info = self._settle_wallet_inference_fee(
                                 payer_kp=payer_kp,
                                 payer_addr=my_addr,
-                                paid_amt=required_fee_mtx,
+                                paid_amt=eff_charge_ag,
                                 clean_mode=clean_mode,
                                 prompt_text=clean_q,
                                 contributing_peer_miners=contrib_peer,
@@ -1965,6 +2019,7 @@ class MatrixCoreEngine:
                                 assistant_response=ag_out["final_answer"],
                                 inference_mode="agentic_multi_step_react_executor",
                                 fee_paid_mtx=settlement_info["fee_paid_mtx"],
+                                complexity_tier=wb_ag["complexity_tier"],
                                 payment_tx_id=settlement_info["payment_tx_id"],
                                 agentic_execution=ag_out,
                                 minted_skills=list(ag_out.get("forged_tools") or []),
@@ -1989,6 +2044,7 @@ class MatrixCoreEngine:
                             "neural_routing": self.mind.neural_router.forward(q_vec),
                             "gnw_workspace": gnw_snap,
                             "agentic_execution": ag_out,
+                            "workload_billing": wb_ag,
                             "fee_paid_mtx": settlement_info["fee_paid_mtx"],
                             "treasury_fee_mtx": settlement_info["treasury_fee_mtx"],
                             "peer_inference_reward_mtx": settlement_info[
@@ -2026,9 +2082,10 @@ class MatrixCoreEngine:
                 self._live_agentic_busy = False
                 self._live_agentic_progress_text = ""
 
+        eff_swarm_mode_q = clean_mode if len(clean_q) >= 36 else "free_query"
         swarm_out = run_swarm_evolutionary_inference(
             query=clean_q,
-            task_type="free_query",
+            task_type=eff_swarm_mode_q,
             local_miner_address=my_addr,
             local_node_label=self.node_name,
             local_llm_config=cfg,
@@ -2050,6 +2107,20 @@ class MatrixCoreEngine:
             local_conversation_context=ctx_pkg["swarm_context_block"],
         )
 
+        wb_sw = compute_dynamic_workload_mtx_fee(
+            model_id,
+            prompt_text=clean_q,
+            prior_context_text=ctx_pkg["swarm_context_block"],
+            completion_text=swarm_out["final_answer"],
+            tools_invoked=[],
+            tool_observations_chars=0,
+            forged_tools_count=len(swarm_out.get("minted_skills") or []),
+            proposers_count=swarm_out["proposers_count"],
+            sandbox_verified_count=swarm_out["sandbox_verified_count"],
+            chain_height=cur_h,
+            difficulty_bits=cur_diff,
+            requested_fee_override=fee_mtx,
+        )
         settlement_sw: dict[str, Any] = {
             "fee_paid_mtx": 0,
             "treasury_fee_mtx": 0,
@@ -2059,15 +2130,22 @@ class MatrixCoreEngine:
                 self.get_balance(my_addr)["balance_mtx"] if my_addr else 0
             ),
         }
-        is_real_delivery = swarm_out["inference_mode"] != "no_live_llm_neurons_online"
+        is_real_delivery = swarm_out["inference_mode"] != "no_live_llm_neurons_online" or bool(
+            swarm_out.get("direct_skill_execution")
+        )
         if charge_mtx and is_real_delivery and payer_kp is not None and my_addr:
+            with self._lock:
+                cur_avail_sw = self._available_balance_locked(my_addr)
+            eff_charge_sw = normalize_mtx_amount(
+                min(float(wb_sw["effective_fee_mtx"]), float(cur_avail_sw))
+            )
             cap_cov = (swarm_out.get("capability_gap_report") or {}).get(
                 "coverage_counts", {}
             )
             settlement_sw = self._settle_wallet_inference_fee(
                 payer_kp=payer_kp,
                 payer_addr=my_addr,
-                paid_amt=required_fee_mtx,
+                paid_amt=eff_charge_sw,
                 clean_mode=clean_mode,
                 prompt_text=clean_q,
                 contributing_peer_miners=swarm_out["contributing_peer_miners"],
@@ -2083,6 +2161,7 @@ class MatrixCoreEngine:
                 assistant_response=swarm_out["final_answer"],
                 inference_mode=swarm_out["inference_mode"],
                 fee_paid_mtx=settlement_sw["fee_paid_mtx"],
+                complexity_tier=wb_sw["complexity_tier"],
                 payment_tx_id=settlement_sw["payment_tx_id"],
                 agentic_execution=None,
                 minted_skills=swarm_out.get("minted_skills") or [],
@@ -2120,6 +2199,7 @@ class MatrixCoreEngine:
             "subtasks_plan": swarm_out.get("subtasks_plan", []),
             "capability_gap_report": swarm_out.get("capability_gap_report", {}),
             "failover_events": swarm_out.get("failover_events", []),
+            "workload_billing": wb_sw,
             "fee_paid_mtx": settlement_sw["fee_paid_mtx"],
             "treasury_fee_mtx": settlement_sw["treasury_fee_mtx"],
             "peer_inference_reward_mtx": settlement_sw["peer_inference_reward_mtx"],
@@ -4083,14 +4163,27 @@ class MatrixCoreEngine:
                     )
                 payer_addr, payer_kp = resolved
                 avail = self._available_balance_locked(payer_addr)
-            if float(avail) + 1e-9 < float(required_fee_mtx):
+            upfront_api = compute_upfront_min_workload_fee_mtx(
+                model_id,
+                prompt_text=prompt_text,
+                chain_height=cur_h,
+                difficulty_bits=cur_diff,
+            )
+            min_api_gate = (
+                normalize_mtx_amount(
+                    max(float(upfront_api["min_required_mtx"]), float(req_fee))
+                )
+                if req_fee is not None
+                else upfront_api["min_required_mtx"]
+            )
+            if float(avail) + 1e-9 < float(min_api_gate):
                 raise InsufficientMTXPaymentError(
-                    f"Wallet `{payer_addr}` has {avail} MTX available, but `{model_id}` requires {required_fee_mtx} MTX",
+                    f"Wallet `{payer_addr}` has {avail} MTX available, below the minimum {min_api_gate} MTX required for `{model_id}`",
                     payer_address=payer_addr,
                     available_mtx=avail,
-                    required_mtx=required_fee_mtx,
+                    required_mtx=min_api_gate,
                 )
-            paid_amt = required_fee_mtx
+            paid_amt = min_api_gate
 
         with self._lock:
             self.mind.dmn.notify_task_positive_activity(source="openai_api_completion")
@@ -4264,9 +4357,12 @@ class MatrixCoreEngine:
                     continue
 
         if swarm_out is None:
+            eff_swarm_mode_api = (
+                clean_mode if len(single_turn_query) >= 36 else "free_query"
+            )
             swarm_out = run_swarm_evolutionary_inference(
                 query=single_turn_query,
-                task_type=clean_mode,
+                task_type=eff_swarm_mode_api,
                 local_miner_address=payer_addr,
                 local_node_label=self.node_name,
                 local_llm_config=cfg,
@@ -4288,6 +4384,58 @@ class MatrixCoreEngine:
                 local_conversation_context=api_ctx_pkg["swarm_context_block"],
             )
 
+        prior_api_txt = "\n".join(
+            str(m.get("content") or "") for m in caller_prior_msgs
+        )
+        obs_api_chars = (
+            sum(
+                len(str(s.get("observation_preview") or ""))
+                for s in (agentic_exec_meta.get("steps_trace") or [])
+            )
+            if isinstance(agentic_exec_meta, dict)
+            else 0
+        )
+        tools_api_inv = (
+            list(agentic_exec_meta.get("tools_invoked") or [])
+            if isinstance(agentic_exec_meta, dict)
+            else []
+        )
+        forged_api_cnt = (
+            len(agentic_exec_meta.get("forged_tools") or [])
+            if isinstance(agentic_exec_meta, dict)
+            else len(swarm_out.get("minted_skills") or [])
+        )
+        ext_tc_cnt = len(openai_tool_calls_out) if openai_tool_calls_out else 0
+        comp_txt_for_meter = (
+            json.dumps(openai_tool_calls_out, ensure_ascii=False)
+            if openai_tool_calls_out and not swarm_out["final_answer"]
+            else swarm_out["final_answer"]
+        )
+        workload_billing_api = compute_dynamic_workload_mtx_fee(
+            model_id,
+            prompt_text=single_turn_query,
+            prior_context_text=prior_api_txt,
+            completion_text=comp_txt_for_meter,
+            tools_invoked=tools_api_inv,
+            tool_observations_chars=obs_api_chars,
+            forged_tools_count=forged_api_cnt,
+            proposers_count=swarm_out["proposers_count"],
+            sandbox_verified_count=swarm_out["sandbox_verified_count"],
+            external_tool_calls_count=ext_tc_cnt,
+            chain_height=cur_h,
+            difficulty_bits=cur_diff,
+            requested_fee_override=float(req_fee) if req_fee is not None else None,
+        )
+        if payer_kp is not None and auth_mode == "vault_wallet_bearer_key":
+            with self._lock:
+                cur_avail_api = self._available_balance_locked(payer_addr)
+            paid_amt = normalize_mtx_amount(
+                min(
+                    float(workload_billing_api["effective_fee_mtx"]),
+                    float(cur_avail_api),
+                )
+            )
+
         if (
             api_session_id
             and payer_addr
@@ -4299,6 +4447,7 @@ class MatrixCoreEngine:
                 assistant_response=swarm_out["final_answer"],
                 inference_mode=swarm_out["inference_mode"],
                 fee_paid_mtx=paid_amt,
+                complexity_tier=workload_billing_api["complexity_tier"],
                 agentic_execution=agentic_exec_meta,
                 minted_skills=swarm_out.get("minted_skills") or [],
                 session_id=api_session_id,
@@ -4420,6 +4569,7 @@ class MatrixCoreEngine:
             "payer_address": payer_addr,
             "matrix_treasury_address": MATRIX_TREASURY_ADDRESS,
             "fee_paid_mtx": paid_amt,
+            "workload_billing": workload_billing_api,
             "treasury_fee_mtx": treasury_fee_mtx,
             "peer_inference_reward_mtx": peer_reward_mtx,
             "allocation_mechanism": fee_alloc.get(

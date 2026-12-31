@@ -1084,7 +1084,7 @@ class MatrixAgenticExecutor:
         lib = self.skill_library
         onchain_and_forged = lib.list_skills() if lib is not None else []
         return {
-            "version": "matrix-unified-tool-forge/0.4.2",
+            "version": "matrix-unified-tool-forge/0.4.3",
             "workspace_root": str(self.workspace_root),
             "atomic_primitives_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
             "builtin_tools_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
@@ -1444,7 +1444,7 @@ def run_builtin_agentic_react_loop(
     )
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.2 — an autonomous self-expanding agentic AI assistant with a UNIFIED "
+        "You are Matrix Mother Mind V0.4.3 — an autonomous self-expanding agentic AI assistant with a UNIFIED "
         "Tool & Skill Forge and Antigravity 4-Tier Multi-Turn Context Memory inside the user's controlled Agent Workspace.\n"
         f"Controlled Workspace Directory: `{executor.workspace_root}`\n"
         f"{active_files_txt}\n"
