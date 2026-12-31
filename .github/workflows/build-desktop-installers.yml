@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.4.2)'
+        description: 'Release tag to create or update (e.g. v0.4.3)'
         required: false
-        default: 'v0.4.2'
+        default: 'v0.4.3'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.2' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.3' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.2' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.3' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.2' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.3' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.2' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 4-Tier Wallet Context Memory, Enter-to-Send Continuous Agentic Chat & MTX Task Billing (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.3' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dynamic Complexity & Workload MTX Metering (Client + OpenAI API Parity) (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,23 +131,21 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Antigravity 4-Tier Wallet Context Memory & `MTX`-Billed Continuous Agentic Execution (`MTX`)
-            ### 四层钱包专属上下文记忆版：连续多轮干活不断片、换钱包自动隔离新记忆、原位回车即发、提问与调用 API 统一动态消耗 `MTX`
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Unified Dynamic Complexity & Workload `MTX` Metering (`MTX`)
+            ### 按问题难度与实际工作量动态计费版：轻量问答低至微费、多步工具与自造工具按实计量、随减半与难度等比缩放、客户端与母体 API 100% 统一标尺
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.1`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.2`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.2`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.3`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🧠 Antigravity 4-Tier Local Context Memory (`~/.matrix/conversations/<wallet>/`) / 四层本地上下文记忆架构**：
-               - **第 1 层（本地持久化存储）**：多轮对话 100% 私密保存在本机硬盘（绝不上链公开泄露隐私），关闭客户端重启后自动恢复上下文；
-               - **第 2 层（工具动作与工作区文件账本 `Action & Artifact Ledger`）**：自动记录每轮读写/运行的文件与工具轨迹，支持跨轮次连续改代码、修 Bug（如*“把刚才那个脚本改一下再运行”*）；
-               - **第 3 层（近期原样滑动窗口 + 远期自动浓缩 `<CONTEXT_SUMMARY>`）**：最近轮次原样保留，长对话超阈值自动提炼结构化摘要，连续聊数百轮也不失忆、不撑爆 Token；
-               - **第 4 层（原位连续对话流 & OpenAI API 多轮透传）**：会话栏保持原位不增加顶部杂乱控件，推理中底部显示灰色实时进度，出结果后自动隐藏推理过程并追加干净结论。
-            2. **🔐 Per-Wallet Strict Memory Isolation / 钱包级上下文隔离（换钱包即换独立账号记忆）**：
-               - 上下文记忆严格归属当前登录的 `matrix1...` 钱包；退出并切换登录另一个钱包（或新建钱包）后，自动开启该钱包专属的全新上下文记忆，互不串台。
-            3. **💎 Unified Dynamic `MTX` Billing on Task Execution / 执行任务与提问统一消耗钱包 `MTX`**：
-               - 在客户端执行任务/提问母体与调用母体 API 采用完全一致的动态 `MTX` 计费与夏普利值/母体金库结算机制（随区块减半与铸造难度自动等比下调）。
-            4. **⌨️ Press `Enter` in Conversation Box to Send Immediately / 光标在会话框按回车键直接发送**：
-               - 无需每次鼠标点击按钮，在会话输入框打完字直接按 `Enter` 回车键即可发送并自动清空聚焦，体验如丝般顺滑。
+            1. **⚖️ Dynamic Complexity & Workload `MTX` Gas Metering (`compute_dynamic_workload_mtx_fee`) / 按问题实际难度与工作量动态计量**：
+               - 彻底告别“问一句 `1+1=多少` 和跑满 8 步写代码扣一样多 `MTX`”的固定一口价模式！
+               - **轻量问答（`Light`）**：短文本、0 工具调用（如日常对话、简单问答）仅消耗极低起步算力微费（创世期约 `0.25 ~ 0.35 MTX`）；
+               - **标准任务（`Standard`）**：1~2 步工具调用（如查时间、联网检索、单次 AST 沙箱精算）按实际 Token + 工具步数计费（创世期约 `0.6 ~ 2.0 MTX`）；
+               - **深度多步工程（`Heavy`）**：多步读写代码、子进程运行调试修 Bug、多节点并行交叉挑刺、现场 `forge_tool` 自造新工具，按 `基础费 + 输入/输出与观察 Token + 各类工具执行步数 + 沙箱/节点协同 + 自造工具锻造费` 精准累加（带单次安全封顶保护）。
+            2. **🔗 100% Client & OpenAI API Metering Parity / 客户端提问与调用母体 API 完全同一把尺子**：
+               - 客户端「执行任务 / 提问母体」与外部调用 `POST /v1/chat/completions` 共用同一套动态工作量计量内核，并在 OpenAI 返回体的 `usage` 与 `matrix_settlement.workload_billing` 中透明输出完整算力账单明细。
+            3. **📉 Halving & Minting-Difficulty Lockstep Scaling / 继续与区块减半及挖矿难度等比联动**：
+               - 所有难度档位的动态费用继续自动乘以每 `210,000` 区块减半系数与 `PoUW` 铸造难度折扣系数。
 
             ---
 
