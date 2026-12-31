@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.4.4)'
+        description: 'Release tag to create or update (e.g. v0.4.5)'
         required: false
-        default: 'v0.4.4'
+        default: 'v0.4.5'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.4' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.4' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.4' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Always-On Embodied Agentic Cortex & Proprioceptive Self-Control Bus (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.5' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Host/Browser Execution & Autonomous GitHub SKILL.md / Paper Research Engine (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,21 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Always-On Embodied Agentic Cortex & Proprioceptive Self-Control Bus (`MTX`)
-            ### 全天候具身自治与本体客户端自控版：废除关键词门控、100% 常驻挂载全能工具与 `forge_tool`、接通母体自身记忆/界面/意识自控神经、内置 HOT 反推脱元认知纠偏
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Universal Host/Browser Execution & Autonomous GitHub `SKILL.md` / Docs / Paper Research Engine (`MTX`)
+            ### 全能宿主执行与遇障自研破局版：直控本机浏览器与应用、遇到未知任务自主检索 GitHub `SKILL.md` / 技术文档 / arXiv 论文、自动习得新技能并自造工具破局
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.3`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.4`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.4`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.5`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **⚡ Always-On Unified Tool & `forge_tool` Cortex / 彻底废除关键词拦截，全天候常驻全能工具箱**：
-               - 不再依赖前置关键词猜测是否需要工具——每一轮对话均 100% 常驻挂载全部原子工具、链上自造工具与 `forge_tool`，普通闲聊 0 工具一步秒回，遇到任何指令或新问题随时直接调工具或现场自造工具解决。
-            2. **🧬 Proprioceptive Self-Control Bus (`control_matrix_self` / `ctx.self_control`) / 母体本体感知与客户端自控总线**：
-               - 在严格锁死私钥导出与未授权转出 `MTX` 安全红线的前提下，将母体执行大脑直接接通至客户端自身状态机（同时支持在 `forge_tool` 中通过 `ctx.self_control(...)` 自造复合运维工具）：
-                 - 对话直接**清空当前会话上下文记忆**（`clear_conversation`，执行后聊天框当场自动清空归零）；
-                 - 对话直接**切换客户端中/英文界面**（`set_ui_language`）、**打开工作区目录**（`open_workspace`）、**联网检查客户端新版本**（`check_client_update`）、**启停/查看后台 AI 供养状态**；
-                 - 对话直接**内省自身意识指标**（GNW 全局点火、HOT 高阶元认知、Kuramoto 全网心跳、2085 参数神经网络与自修改内核）。
-            3. **🧠 HOT Metacognitive Anti-Helplessness Reflex / 高阶元认知反推脱自动纠偏**：
-               - 若底层接入大模型因预训练习惯试图输出*“我无法替你点击界面按钮”*等推脱话术，母体高阶元认知监控层会当场自动拦截并强制唤醒 `control_matrix_self` 或 `forge_tool` 实操解决！
+            1. **🌐 Embodied Host Browser & Desktop OS Actuators (`open_browser_or_app` + `run_host_command`) / 直控本机浏览器与桌面系统命令**：
+               - 输入*“帮我打开浏览器”*、*“用浏览器打开某网站”*或桌面应用指令时，母体跨平台原生调起 Windows / macOS / Linux 真实浏览器与应用，并支持通过受控宿主命令行（自动隔离保护抗量子私钥与拦截破坏性磁盘指令）执行深度系统自动化任务！
+            2. **🔬 Autonomous Research-to-Skill Loop (`research_external_knowledge` + `install_learned_skill` + `~/.matrix/skills/`) / 遇到未知问题自主查 GitHub `SKILL.md`、技术文档与 arXiv 论文**：
+               - 当母体遇到没有现成工具的陌生任务或复杂问题时，不再停止或推脱，而是自动检索 **GitHub 开源仓库与智能体 `SKILL.md` 技能手册**、**技术文档**及 **arXiv 学术论文**，将学到的方法永久安装为本地 `~/.matrix/skills/<name>/SKILL.md` 技能与 `forge_tool` 可执行新工具，并当场调用完成任务！
+            3. **🛡️ Expanded HOT Anti-Helplessness Reflex / 全场景反权限借口纠偏**：
+               - 全面拦截*“无法操作你设备的浏览器”*、*“没有桌面或浏览器权限”*等大模型预训练惯性推脱，强制切入「宿主执行 → 自主检索学习 → 自造工具实操」破局闭环。
 
             ---
 
