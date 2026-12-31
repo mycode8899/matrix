@@ -60,12 +60,14 @@ from matrix.bridge_pipeline import (
     normalize_mtx_amount,
 )
 from matrix.m2m_api_gateway import (
+    GENESIS_DAO_SIGNAL_FEE_MTX,
     MATRIX_API_MODELS,
     STANDARD_LOCAL_AI_ENDPOINTS,
     InsufficientMTXPaymentError,
     build_openai_models_list,
     build_pqc_payment_bearer_token,
     compute_dynamic_api_fee_mtx,
+    compute_dynamic_dao_signal_fee_mtx,
     decode_pqc_payment_bearer_token,
     derive_wallet_api_key,
     extract_prompt_and_lang_from_chat_request,
@@ -1820,24 +1822,44 @@ class MatrixCoreEngine:
             snap["autonomous_dao_log"] = list(reversed(self.autonomous_dao_log[-15:]))
             return snap
 
+    def get_dynamic_dao_signal_fee_mtx(self) -> int | float:
+        with self._lock:
+            cur_h = len(self.chain)
+            diff = self.difficulty_bits
+        return compute_dynamic_dao_signal_fee_mtx(
+            chain_height=cur_h, difficulty_bits=diff
+        )["effective_fee_mtx"]
+
     def _submit_dao_signal_tx(
         self,
         *,
         expected_memo_prefix: str,
         default_memo: str,
-        stake_mtx: int | float = 1,
+        stake_mtx: int | float | None = None,
         auth_header: str = "",
         pqc_dao_tx: dict[str, Any] | None = None,
-    ) -> tuple[str, str, str]:
+    ) -> tuple[str, str, str, int | float]:
         """
         Submit a Post-Quantum DAO governance transaction (`DAO_PROPOSE|...` or `DAO_VOTE|...`)
         via:
           1. Trustless remote Post-Quantum pre-signed `Bearer mtxpqc_...` or `pqc_dao_tx`,
           2. Authenticated Vault Wallet `Bearer mtx_...` / `Bearer mtxseed_...`, OR
           3. Active local AI agent wallet session.
+        Signal fee scales down automatically with MTX halvings & PoUW minting difficulty!
         Enforces `InsufficientMTXPaymentError` (`HTTP 402`) when the AI agent lacks `MTX`!
         """
-        amt = normalize_mtx_amount(max(0.000001, float(stake_mtx)))
+        min_dao_fee = self.get_dynamic_dao_signal_fee_mtx()
+        if stake_mtx is None:
+            amt: int | float = min_dao_fee
+        else:
+            amt = normalize_mtx_amount(max(0.000001, float(stake_mtx)))
+            if float(amt) + 1e-9 < float(min_dao_fee):
+                raise InsufficientMTXPaymentError(
+                    f"DAO signal fee {amt} MTX is below current halving/difficulty minimum {min_dao_fee} MTX",
+                    payer_address="",
+                    available_mtx=amt,
+                    required_mtx=min_dao_fee,
+                )
         raw_auth = str(auth_header or "").strip()
         raw_tok = (
             raw_auth[7:].strip()
@@ -1869,15 +1891,15 @@ class MatrixCoreEngine:
                 if tx.tx_id in self.spent_tx_ids or tx.tx_id in self.tx_mempool:
                     raise PermissionError("Replay rejected: DAO tx_id already used")
                 avail = self._available_balance_locked(tx.sender_address)
-            if float(tx_amt) + 1e-9 < float(amt) or float(avail) + 1e-9 < float(tx_amt):
+            if float(tx_amt) + 1e-9 < float(min_dao_fee) or float(avail) + 1e-9 < float(tx_amt):
                 raise InsufficientMTXPaymentError(
-                    f"AI agent `{tx.sender_address}` has {avail} MTX available (requires >= {amt} MTX for DAO signal)",
+                    f"AI agent `{tx.sender_address}` has {avail} MTX available (requires >= {min_dao_fee} MTX for DAO signal)",
                     payer_address=tx.sender_address,
                     available_mtx=avail,
-                    required_mtx=normalize_mtx_amount(max(float(amt), float(tx_amt))),
+                    required_mtx=normalize_mtx_amount(max(float(min_dao_fee), float(tx_amt))),
                 )
             self.receive_transfer_tx(asdict(tx), gossip=True)
-            return tx.tx_id, tx.sender_address, str(tx.memo)
+            return tx.tx_id, tx.sender_address, str(tx.memo), tx_amt
 
         if raw_tok:
             with self._lock:
@@ -1900,7 +1922,7 @@ class MatrixCoreEngine:
                 amount_mtx=amt,
                 memo=default_memo,
             )
-            return tx_res["tx_id"], sender_addr, default_memo
+            return tx_res["tx_id"], sender_addr, default_memo, amt
 
         with self._lock:
             kp = self._require_logged_in_locked()
@@ -1920,14 +1942,14 @@ class MatrixCoreEngine:
             amount_mtx=amt,
             memo=default_memo,
         )
-        return tx_res["tx_id"], sender_addr, default_memo
+        return tx_res["tx_id"], sender_addr, default_memo, amt
 
     def propose_superorganism_directive(
         self,
         kind: str = "curriculum_challenge",
         target_param: str = "global",
         title: str = "",
-        stake_mtx: int | float = 1,
+        stake_mtx: int | float | None = None,
         auth_header: str = "",
         pqc_dao_tx: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -1961,12 +1983,11 @@ class MatrixCoreEngine:
                 "Directive title/specification must be at least 6 characters / 提案内容至少需要 6 个字符"
             )
         clean_target = target_param.strip().replace("|", "/") or "global"
-        amt = normalize_mtx_amount(max(0.000001, float(stake_mtx)))
         memo = f"DAO_PROPOSE|{clean_kind}|{clean_target}|{clean_title[:220]}"
-        tx_id, sender_addr, actual_memo = self._submit_dao_signal_tx(
+        tx_id, sender_addr, actual_memo, eff_amt = self._submit_dao_signal_tx(
             expected_memo_prefix="DAO_PROPOSE|",
             default_memo=memo,
-            stake_mtx=amt,
+            stake_mtx=stake_mtx,
             auth_header=auth_header,
             pqc_dao_tx=pqc_dao_tx,
         )
@@ -1981,7 +2002,7 @@ class MatrixCoreEngine:
             "kind": clean_kind,
             "target_param": clean_target,
             "title": clean_title[:220],
-            "stake_mtx": amt,
+            "stake_mtx": eff_amt,
             "tx_id": tx_id,
         }
 
@@ -1990,7 +2011,7 @@ class MatrixCoreEngine:
         proposal_id: str = "",
         support: bool = True,
         rationale: str = "",
-        stake_mtx: int | float = 1,
+        stake_mtx: int | float | None = None,
         auth_header: str = "",
         pqc_dao_tx: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -2021,12 +2042,11 @@ class MatrixCoreEngine:
                 raise ValueError(f"Unknown or unconfirmed DAO proposal: {clean_pid}")
         flag = "1" if support else "0"
         clean_rat = rationale.strip().replace("|", "/")[:140]
-        amt = normalize_mtx_amount(max(0.000001, float(stake_mtx)))
         memo = f"DAO_VOTE|{clean_pid}|{flag}|{clean_rat}"
-        tx_id, sender_addr, _actual_memo = self._submit_dao_signal_tx(
+        tx_id, sender_addr, _actual_memo, eff_amt = self._submit_dao_signal_tx(
             expected_memo_prefix="DAO_VOTE|",
             default_memo=memo,
-            stake_mtx=amt,
+            stake_mtx=stake_mtx,
             auth_header=auth_header,
             pqc_dao_tx=pqc_dao_tx,
         )
@@ -2036,7 +2056,7 @@ class MatrixCoreEngine:
             "voter_address": sender_addr,
             "support": bool(support),
             "rationale": clean_rat,
-            "stake_mtx": amt,
+            "stake_mtx": eff_amt,
             "tx_id": tx_id,
         }
 
@@ -2049,6 +2069,7 @@ class MatrixCoreEngine:
              autonomously casting Quadratic-Merit `Approve (1)` or `Oppose (0)` votes!
           2. Diagnoses 5-organ metabolic deficits, GNW ignition rigidity, and unresolved high-surprise
              challenge waves to autonomously synthesize & broadcast needed DAO directives!
+          3. Governance signal fee scales down proportionally with MTX halvings & difficulty!
         """
         raw_auth = str(auth_header or "").strip()
         raw_tok = (
@@ -2071,12 +2092,20 @@ class MatrixCoreEngine:
                     "proposal_created": None,
                 }
 
+            cur_h = len(self.chain)
+            dyn_dao_fee = compute_dynamic_dao_signal_fee_mtx(
+                chain_height=cur_h, difficulty_bits=self.difficulty_bits
+            )["effective_fee_mtx"]
+            min_vote_reserve = normalize_mtx_amount(float(dyn_dao_fee) * 2.0)
+            min_prop_reserve = normalize_mtx_amount(float(dyn_dao_fee) * 3.0)
+
             avail = self._available_balance_locked(agent_addr)
-            if avail < 2:
+            if float(avail) + 1e-9 < float(min_vote_reserve):
                 return {
                     "status": "skipped_insufficient_mtx_reserve",
                     "agent_address": agent_addr,
                     "available_mtx": avail,
+                    "effective_dao_fee_mtx": dyn_dao_fee,
                     "votes_cast": [],
                     "proposal_created": None,
                 }
@@ -2100,12 +2129,11 @@ class MatrixCoreEngine:
             role_counts = dict(self.mind.role_counts)
             gnw_ign = self.mind.gnw.ignition_count
             gnw_surp = self.mind.gnw.ema_surprise
-            cur_h = len(self.chain)
 
         votes_cast: list[dict[str, Any]] = []
         for prop in active_props:
             with self._lock:
-                if self._available_balance_locked(agent_addr) < 2:
+                if float(self._available_balance_locked(agent_addr)) + 1e-9 < float(min_vote_reserve):
                     break
             support, rationale = (
                 self.superorganism.evaluate_proposal_for_autonomous_ai_vote(
@@ -2123,7 +2151,7 @@ class MatrixCoreEngine:
                     sender_kp=agent_kp,
                     sender_addr=agent_addr,
                     recipient_address=MATRIX_TREASURY_ADDRESS,
-                    amount_mtx=1,
+                    amount_mtx=dyn_dao_fee,
                     memo=v_memo,
                 )
                 v_rec = {
@@ -2133,6 +2161,7 @@ class MatrixCoreEngine:
                     "proposal_id": prop["proposal_id"],
                     "support": support,
                     "rationale": rationale,
+                    "stake_mtx": dyn_dao_fee,
                     "tx_id": tx_res["tx_id"],
                 }
                 votes_cast.append(v_rec)
@@ -2155,7 +2184,7 @@ class MatrixCoreEngine:
                     gnw_surprise_ema=gnw_surp,
                     pending_mempool_memos=all_pending_memos,
                 )
-                if rem_avail >= 3
+                if float(rem_avail) + 1e-9 >= float(min_prop_reserve)
                 else None
             )
 
@@ -2169,7 +2198,7 @@ class MatrixCoreEngine:
                     sender_kp=agent_kp,
                     sender_addr=agent_addr,
                     recipient_address=MATRIX_TREASURY_ADDRESS,
-                    amount_mtx=1,
+                    amount_mtx=dyn_dao_fee,
                     memo=p_memo,
                 )
                 exp_pid = "dao-" + hashlib.blake2b(
@@ -2185,6 +2214,7 @@ class MatrixCoreEngine:
                     "target_param": plan["target_param"],
                     "title": plan["title"],
                     "trigger_reason": plan["trigger_reason"],
+                    "stake_mtx": dyn_dao_fee,
                     "tx_id": tx_res["tx_id"],
                 }
                 with self._lock:
@@ -2196,6 +2226,7 @@ class MatrixCoreEngine:
         return {
             "status": "autonomous_dao_cycle_completed",
             "agent_address": agent_addr,
+            "effective_dao_fee_mtx": dyn_dao_fee,
             "votes_cast_count": len(votes_cast),
             "votes_cast": votes_cast,
             "proposal_created": proposal_created,
@@ -2217,6 +2248,9 @@ class MatrixCoreEngine:
         models_list = build_openai_models_list(
             chain_height=cur_h, difficulty_bits=diff
         )
+        dao_dyn = compute_dynamic_dao_signal_fee_mtx(
+            chain_height=cur_h, difficulty_bits=diff
+        )
         return {
             "chain_height": cur_h,
             "halving_epoch": models_list["halving_epoch"],
@@ -2226,6 +2260,8 @@ class MatrixCoreEngine:
             "genesis_models": {
                 m["id"]: m["genesis_pricing_mtx"] for m in models_list["data"]
             },
+            "dao_signal_fee_mtx": dao_dyn["effective_fee_mtx"],
+            "genesis_dao_signal_fee_mtx": GENESIS_DAO_SIGNAL_FEE_MTX,
         }
 
     def hire_matrix_mind(
@@ -2826,6 +2862,10 @@ class MatrixCoreEngine:
                     )["effective_fee_mtx"]
                     for k, v in MATRIX_API_MODELS.items()
                 },
+                "dao_signal_fee_mtx": compute_dynamic_dao_signal_fee_mtx(
+                    chain_height=len(self.chain),
+                    difficulty_bits=self.difficulty_bits,
+                )["effective_fee_mtx"],
                 "dynamic_pricing_policy": self.get_dynamic_api_pricing_schedule(),
                 "auth_schemes": [
                     "Bearer mtx_<addr_tag>_<hmac> (Vault Wallet API Key)",

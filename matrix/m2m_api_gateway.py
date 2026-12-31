@@ -115,6 +115,9 @@ class InsufficientMTXPaymentError(Exception):
         }
 
 
+GENESIS_DAO_SIGNAL_FEE_MTX: int = 1
+
+
 def compute_dynamic_api_fee_mtx(
     genesis_base_fee_mtx: int | float,
     chain_height: int = 0,
@@ -147,6 +150,23 @@ def compute_dynamic_api_fee_mtx(
         "difficulty_discount_factor": round(difficulty_factor, 8),
         "combined_scale_factor": round(combined_scale, 8),
     }
+
+
+def compute_dynamic_dao_signal_fee_mtx(
+    chain_height: int = 0,
+    difficulty_bits: int = BASELINE_MINT_DIFFICULTY_BITS,
+) -> dict[str, Any]:
+    """
+    Dynamic Halving-Linked & Minting-Difficulty-Adjusted `MTX` DAO Governance Signal Fee (v0.3.4):
+      Scales the `1 MTX` genesis DAO propose/vote anti-Sybil signal fee down proportionally
+      with every 210,000-block halving and PoUW minting difficulty increase (`1 -> 0.5 -> 0.25 ...`
+      down to `0.000001 MTX` micro-precision), in exact lockstep with Mother Mind API fees.
+    """
+    return compute_dynamic_api_fee_mtx(
+        GENESIS_DAO_SIGNAL_FEE_MTX,
+        chain_height=chain_height,
+        difficulty_bits=difficulty_bits,
+    )
 
 
 def resolve_api_model_and_fee(

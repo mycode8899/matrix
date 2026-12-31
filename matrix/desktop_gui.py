@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.3 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.4 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 

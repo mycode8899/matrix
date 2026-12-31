@@ -1,7 +1,7 @@
 """
-Matrix Core v0.3.3 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
+Matrix Core v0.3.4 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
 
-v0.3.3 Full-Width Unclipped Blocks Explorer Tab, Removed Redundant Safe-Quit Button & Mother Mind API Panel Edition:
+v0.3.4 Halving & Difficulty-Linked Dynamic DAO Governance Signal Fee Edition:
   - **Refined Electrum-Style Wallet Wizard**: Pinned bottom-right `上一步` (`Back`) & `下一步` (`Next`) buttons on
     `已有钱包登录` & `新建钱包登录`, plus per-wallet **`删除` (`Delete`)** buttons directly in the saved-wallet list
   - **Clear Method 1 / Method 2 AI Mining Page**: Labels **`【方法 1】`** (Local Ollama / Cloud LLM API) & **`【方法 2】`**
@@ -10,5 +10,5 @@ v0.3.3 Full-Width Unclipped Blocks Explorer Tab, Removed Redundant Safe-Quit But
   - **100% Canonical English On-Chain Blocks & Blockchain Explorer**, 5-Pillar Game-Theory Kernel & 1-Click Auto-Updater
 """
 
-__version__ = "0.3.3"
+__version__ = "0.3.4"
 CURRENCY_SYMBOL = "MTX"
