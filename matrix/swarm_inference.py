@@ -506,6 +506,7 @@ def run_swarm_evolutionary_inference(
     fetch_peer_fn: Callable[[str, float], dict[str, Any]] | None = None,
     m2m_external_neurons: list[dict[str, Any]] | None = None,
     game_theory_kernel: MatrixGameTheoryKernel | None = None,
+    hot_metacognition: Any = None,
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
@@ -1071,6 +1072,33 @@ def run_swarm_evolutionary_inference(
     gt_engine = game_theory_kernel or MatrixGameTheoryKernel()
     game_theory_report = gt_engine.evaluate_swarm_proposals_game(proposals)
 
+    # V0.3.6 Higher-Order Theories (HOT) Second-Order Reality Monitoring & Fleming Type-2 Calibration
+    hot_evaluations: list[dict[str, Any]] = []
+    if hot_metacognition is not None:
+        for prop in proposals:
+            sb_p = prop.get("sandbox_verification") or {}
+            p_txt = str(prop.get("answer", ""))[:500]
+            p_emb = embed_fn(p_txt) if embed_fn is not None else list(primed_vec)
+            p_fw = neural_router.forward(p_emb)
+            hot_ev = hot_metacognition.observe_swarm_inference_outcome(
+                domain=str(prop.get("capability") or neural_fw["routed_pillar"]),
+                first_order_hidden_24d=p_fw["hidden"],
+                first_order_probs_5d=p_fw["raw_probs"],
+                declared_confidence=float(prop.get("declared_confidence", 0.72)),
+                sandbox_passed=bool(sb_p.get("passed")),
+                sandbox_executed=bool(sb_p.get("executed")),
+                gnw_activation=float(prop.get("gnw_activation", 0.70)),
+            )
+            prop["hot_reality_prob"] = hot_ev["prm_reality_prob"]
+            prop["hot_reality_verdict"] = hot_ev["prm_verdict"]
+            prop["hot_second_order_confidence"] = hot_ev["second_order_confidence"]
+            prop["verification_score"] = round(
+                float(prop["verification_score"])
+                + 8.0 * (float(hot_ev["prm_reality_prob"]) - 0.50),
+                2,
+            )
+            hot_evaluations.append(hot_ev)
+
     proposals.sort(key=lambda p: p["verification_score"], reverse=True)
 
     if not proposals:
@@ -1146,6 +1174,7 @@ def run_swarm_evolutionary_inference(
             "gnw_workspace": gnw_snap,
             "honeybee_decision": honeybee_decision,
             "game_theory": game_theory_report,
+            "hot_metacognition_evaluations": [],
             "subtasks_plan": subtasks_plan,
             "capability_gap_report": cap_gap_report,
             "failover_events": failover_events,
@@ -1401,6 +1430,7 @@ def run_swarm_evolutionary_inference(
         "gnw_workspace": gnw_snap_live,
         "honeybee_decision": honeybee_decision,
         "game_theory": game_theory_report,
+        "hot_metacognition_evaluations": hot_evaluations,
         "subtasks_plan": subtasks_plan,
         "capability_gap_report": cap_gap_report,
         "failover_events": failover_events,

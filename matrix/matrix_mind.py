@@ -21,7 +21,8 @@ import re
 from typing import Any
 
 from matrix.global_workspace import GlobalNeuronalWorkspace
-from matrix.neural_router import OnChainNeuralRouter
+from matrix.higher_order_metacognition import HigherOrderMetacognitionLayer
+from matrix.neural_router import OnChainNeuralRouter, _fold_target_16d
 from matrix.self_evolution import (
     GENESIS_KERNEL_V1_CODE,
     evaluate_kernel_fitness,
@@ -242,6 +243,7 @@ class MatrixMind:
         self.neural_router = OnChainNeuralRouter()
         self.skill_library = OnChainSkillLibrary()
         self.gnw = GlobalNeuronalWorkspace()
+        self.hot_metacognition = HigherOrderMetacognitionLayer()
         self.reset()
 
     def reset(self) -> None:
@@ -281,6 +283,7 @@ class MatrixMind:
         self.neural_router = OnChainNeuralRouter()
         self.skill_library = OnChainSkillLibrary()
         self.gnw = GlobalNeuronalWorkspace()
+        self.hot_metacognition = HigherOrderMetacognitionLayer()
         self.dao_boosted_organ: str = ""
 
     def recommended_scarce_role(self) -> str:
@@ -942,6 +945,45 @@ class MatrixMind:
             )
             self.goal_queue = self.goal_queue[:24]
 
+        # V0.3.6 Higher-Order Theories (HOT) Second-Order Metacognitive Monitoring Cycle
+        # (Rosenthal 2005 · Hakwan Lau Neuron 2019 PRM · Stephen Fleming Type-2 AUROC2 / meta-d'):
+        target_16d = _fold_target_16d(emb)
+        recon_16d = fw_prior["recon_16d"]
+        recon_rmse = math.sqrt(
+            sum((recon_16d[m] - target_16d[m]) ** 2 for m in range(len(target_16d)))
+            / float(max(1, len(target_16d)))
+        )
+        hot_out = self.hot_metacognition.observe_first_order_cortical_block(
+            height=height,
+            organ_role=c.role,
+            first_order_hidden_24d=fw_prior["hidden"],
+            first_order_probs_5d=fw_prior["raw_probs"],
+            target_organ_prob=prior_prob,
+            recon_rmse=recon_rmse,
+            shannon_entropy_bits=c.entropy_bits,
+            gnw_ignited=bool(gnw_event["ignited"]),
+            gnw_activation=float(gnw_event["final_activation"]),
+            kernel_version=self.kernel_version,
+            evolution_generation=self.evolution_generation,
+        )
+        gnw_event["hot_metacognition"] = hot_out
+        hot_repair_q = str(hot_out.get("self_repair_inquiry_en", "")).strip()
+        if hot_repair_q:
+            hot_gid = f"hot-repair-{height}-" + hashlib.blake2b(
+                hot_repair_q.encode("utf-8"), digest_size=4
+            ).hexdigest()
+            self.goal_queue.insert(
+                0,
+                {
+                    "goal_id": hot_gid,
+                    "topic": f"HOT 高阶元认知盲区自修补议题 (#{height})",
+                    "topic_en": f"HOT Higher-Order Blind-Spot Self-Repair (#{height})",
+                    "question": hot_repair_q,
+                    "question_en": hot_repair_q,
+                },
+            )
+            self.goal_queue = self.goal_queue[:24]
+
         self.memory_root_hash = hashlib.blake2b(
             f"{self.memory_root_hash}|{height}|{c.role}|{c.content_digest}".encode(
                 "utf-8"
@@ -1064,6 +1106,14 @@ class MatrixMind:
             "active_kernel_code": self.active_kernel_code,
             "neural_router": self.neural_router.snapshot(),
             "gnw": self.gnw.snapshot(lang="en"),
+            "hot_metacognition": self.hot_metacognition.snapshot(
+                kernel_version=self.kernel_version,
+                evolution_generation=self.evolution_generation,
+                skill_count=len(self.skill_library.skills),
+                gnw_access_index=self.gnw.conscious_access_index(),
+                gnw_ema_confidence=self.gnw.ema_confidence,
+                lang="en",
+            ),
             "skill_library_count": len(self.skill_library.skills),
             "skill_library_root_hash": self.skill_library.skill_root_hash,
             "skills": self.skill_library.list_skills(),
@@ -1113,6 +1163,14 @@ class MatrixMind:
             "model_training_loss": nr_snap["empirical_loss"],
             "neural_router": nr_snap,
             "gnw": self.gnw.snapshot(lang=lang),
+            "hot_metacognition": self.hot_metacognition.snapshot(
+                kernel_version=self.kernel_version,
+                evolution_generation=self.evolution_generation,
+                skill_count=len(self.skill_library.skills),
+                gnw_access_index=self.gnw.conscious_access_index(),
+                gnw_ema_confidence=self.gnw.ema_confidence,
+                lang=lang,
+            ),
             "skill_count": len(self.skill_library.skills),
             "skill_root_hash": self.skill_library.skill_root_hash,
             "recent_skills": self.skill_library.list_skills()[-6:],

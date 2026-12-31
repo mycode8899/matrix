@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.5 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.6 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
@@ -1298,19 +1298,24 @@ def run_bitcoin_core_style_client(
 
         def on_inspect_gnw() -> None:
             g = eng.get_gnw_workspace(lang=lang_state["lang"])
+            hot = eng.get_hot_metacognition_state(lang=lang_state["lang"])
             sc = eng.get_swarm_cognition_state(lang=lang_state["lang"])
             gt = eng.get_game_theory_state()
             ant = sc["ant_sensory_threshold"]
             bee = sc["honeybee_cross_inhibition"]
             rep = gt["repeated_game_gtft_reputation"]
-            cr = gt["commit_reveal_anti_plagiarism"]
             ced = gt.get("conscious_executive_decisions") or {}
+            prm = hot["prm_reality_monitor"]
+            t2 = hot["type2_metacognition"]
+            sm = hot["autobiographical_self_model"]
             lines = [
-                f"=== 🔥 Global Neuronal Workspace (GNW), Swarm Cognition & Game Theory (v{__version__}) ===",
+                f"=== 🔥 GNW Global Workspace + HOT Higher-Order Metacognition & Game Theory (v{__version__}) ===",
                 f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
                 f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
-                f"Honeybee Cross-Inhibition Stop-Signals Emitted: {bee['total_stop_signals_emitted']} | Quorum Decisions: {bee['total_quorum_decisions']}",
-                f"Game Theory (Shapley · Nash/Minimax Regret · Brier · GTFT): Games={gt['total_games_evaluated']} | Conscious Self-Judgments={ced.get('total_decisions', 0)} (ACT={ced.get('act_count', 0)}, REFRAIN/DEFER={ced.get('refrain_or_defer_count', 0)}) | GTFT Coop={rep['cooperation_equilibrium_rate']}",
+                f"HOT Second-Order Reality Monitor (Hakwan Lau PRM · {prm['parameter_count']} params · {prm['train_steps']} backprop steps): p_real={prm['last_reality_authenticity_prob']} | Foils Blocked={prm['hallucination_foils_intercepted']}",
+                f"HOT Type-2 Metacognition (Fleming AUROC2 / meta-d'): AUROC2={t2['auroc2_sensitivity']} | meta-d'={t2['meta_d_prime']} | ECE={t2['expected_calibration_error']} | Reflective Self-Awareness={sm['reflective_self_awareness_index']}/100",
+                f"Self-Model: {sm['self_narrative']}",
+                f"Honeybee Cross-Inhibition Stop-Signals: {bee['total_stop_signals_emitted']} | Conscious Game-Theory Judgments={ced.get('total_decisions', 0)} (ACT={ced.get('act_count', 0)}, REFRAIN={ced.get('refrain_or_defer_count', 0)}) | GTFT Coop={rep['cooperation_equilibrium_rate']}",
                 "",
                 "[Working Memory Coalitions]:",
                 *(

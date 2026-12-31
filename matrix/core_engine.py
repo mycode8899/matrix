@@ -1494,6 +1494,7 @@ class MatrixCoreEngine:
             fetch_peer_fn=self._fetch_peer_json,
             m2m_external_neurons=m2m_neurons,
             game_theory_kernel=self.game_theory,
+            hot_metacognition=self.mind.hot_metacognition,
         )
 
         with self._lock:
@@ -1543,6 +1544,18 @@ class MatrixCoreEngine:
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
             return self.mind.gnw.snapshot(lang=eff_lang)
+
+    def get_hot_metacognition_state(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            return self.mind.hot_metacognition.snapshot(
+                kernel_version=self.mind.kernel_version,
+                evolution_generation=self.mind.evolution_generation,
+                skill_count=len(self.mind.skill_library.skills),
+                gnw_access_index=self.mind.gnw.conscious_access_index(),
+                gnw_ema_confidence=self.mind.gnw.ema_confidence,
+                lang=eff_lang,
+            )
 
     def _select_memories_with_reintegrated_locked(
         self, query_text: str, top_k: int = 5
@@ -1618,7 +1631,9 @@ class MatrixCoreEngine:
         """
         with self._lock:
             gnw_idx = self.mind.gnw.conscious_access_index()
-            gnw_conf = float(self.mind.gnw.ema_confidence)
+            hot_conf = self.mind.hot_metacognition.calibrated_executive_confidence(
+                self.mind.gnw.ema_confidence
+            )
             return self.game_theory.decide_whether_to_act(
                 action_domain=action_domain,
                 action_subject=action_subject,
@@ -1626,7 +1641,7 @@ class MatrixCoreEngine:
                 action_cost=action_cost,
                 adversarial_loss=adversarial_loss,
                 gnw_conscious_index=gnw_idx,
-                metacognitive_confidence=gnw_conf,
+                metacognitive_confidence=hot_conf,
                 counterparty_id=counterparty_id,
                 counterparty_trust_override=counterparty_trust_override,
             )
@@ -2162,7 +2177,9 @@ class MatrixCoreEngine:
             gnw_ign = self.mind.gnw.ignition_count
             gnw_surp = self.mind.gnw.ema_surprise
             gnw_access = self.mind.gnw.conscious_access_index()
-            gnw_conf = float(self.mind.gnw.ema_confidence)
+            gnw_conf = self.mind.hot_metacognition.calibrated_executive_confidence(
+                self.mind.gnw.ema_confidence
+            )
 
         votes_cast: list[dict[str, Any]] = []
         votes_refrained: list[dict[str, Any]] = []
@@ -2407,6 +2424,7 @@ class MatrixCoreEngine:
             fetch_peer_fn=self._fetch_peer_json,
             m2m_external_neurons=self.get_active_m2m_inference_neurons(),
             game_theory_kernel=self.game_theory,
+            hot_metacognition=self.mind.hot_metacognition,
         )
 
         valid_external_contribs: list[dict[str, Any]] = []
@@ -2736,6 +2754,7 @@ class MatrixCoreEngine:
             fetch_peer_fn=self._fetch_peer_json,
             m2m_external_neurons=m2m_neurons,
             game_theory_kernel=self.game_theory,
+            hot_metacognition=self.mind.hot_metacognition,
         )
 
         valid_external_contribs: list[dict[str, Any]] = []
@@ -3177,7 +3196,12 @@ class MatrixCoreEngine:
                     action_cost=0.10,
                     adversarial_loss=0.55,
                     gnw_conscious_index=max(35.0, self.mind.gnw.conscious_access_index()),
-                    metacognitive_confidence=max(0.60, float(self.mind.gnw.ema_confidence)),
+                    metacognitive_confidence=max(
+                        0.60,
+                        self.mind.hot_metacognition.calibrated_executive_confidence(
+                            self.mind.gnw.ema_confidence
+                        ),
+                    ),
                     counterparty_id=peer_rep_id,
                 )
             if not dock_gt["should_act"]:
@@ -4243,7 +4267,7 @@ class MatrixCoreEngine:
                     action_cost=0.12,
                     adversarial_loss=0.35,
                     gnw_conscious_index=self.mind.gnw.conscious_access_index(),
-                    metacognitive_confidence=float(
+                    metacognitive_confidence=self.mind.hot_metacognition.calibrated_executive_confidence(
                         self.mind.gnw.ema_confidence
                     ),
                     counterparty_id=blk.miner_address,
