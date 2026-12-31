@@ -1,7 +1,7 @@
 """
-Matrix Core v0.4.4 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Always-On Unified Agentic Cortex, Proprioceptive Self-Control Bus (`control_matrix_self`),
-Dynamic Complexity `MTX` Metering, 4-Tier Wallet Context Memory & 1-Click Auto-Updater.
+Matrix Core v0.4.5 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Host Browser/OS Actuators, Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`),
+Proprioceptive Self-Control Bus, Dynamic Complexity `MTX` Metering & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -1533,11 +1533,18 @@ def run_bitcoin_core_style_client(
         def on_inspect_skills() -> None:
             d = eng.list_mind_skills()
             ag_st = eng.get_agentic_runtime_status()
+            learned_mds = ag_st.get("learned_skill_mds") or []
             lines = [
-                f"=== 🧰 Matrix Unified Self-Expanding Tool & Skill Forge ({ag_st['unified_total_tools_count']} Total Tools: {ag_st['atomic_primitives_count']} Atomic Primitives + {d['skill_count']} On-Chain / Self-Forged Tools) ===",
-                f"Atomic Capability Primitives (`ctx.*`): {', '.join(ag_st['builtin_tools'])}",
+                f"=== 🧰 Matrix Unified Self-Expanding Tool & Skill Forge ({ag_st['unified_total_tools_count']} Active Tools + {len(learned_mds)} Learned SKILL.md Playbooks) ===",
+                f"Atomic & Embodied Primitives (`ctx.*`): {', '.join(ag_st['builtin_tools'])}",
+                f"Learned `SKILL.md` Directory: {ag_st.get('skills_root', '')} ({len(learned_mds)} installed)",
                 f"Self-Forged in Session: {ag_st.get('total_tools_self_forged', 0)} | Skill Root Hash: {d.get('skill_root_hash', '')[:16]}..\n",
             ]
+            if learned_mds:
+                lines.append("--- 📚 Autonomous Learned `SKILL.md` Playbooks ---")
+                for l_sk in learned_mds:
+                    lines.append(f"  • [{l_sk['name']}]: {l_sk['description']} ({l_sk['path']})")
+                lines.append("")
             for sk in d.get("skills", []):
                 k_tag = "🌍 Real-World Tool (ctx)" if sk.get("kind") == "real_world_tool" else "🧮 Algorithmic Skill"
                 lines.append(f"▶ {sk['signature']}  [{k_tag} | AST {sk['ast_hash'][:10]}..]")

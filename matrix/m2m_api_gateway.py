@@ -133,7 +133,15 @@ GENESIS_EXTRA_SWARM_PROPOSER_MTX: float = 0.60  # each extra parallel P2P/M2M pr
 GENESIS_SANDBOX_PROOF_MTX: float = 0.40         # deterministic AST sandbox verification proof
 
 _LIGHT_TOOLS: frozenset[str] = frozenset(
-    {"get_current_time", "get_matrix_chain_status", "list_files", "read_file"}
+    {
+        "get_current_time",
+        "get_matrix_chain_status",
+        "list_files",
+        "read_file",
+        "open_browser_or_app",
+        "read_learned_skill",
+        "control_matrix_self",
+    }
 )
 
 
@@ -240,7 +248,7 @@ def compute_dynamic_workload_mtx_fee(
     for t_nm in t_list:
         if t_nm == "forge_tool":
             forge_invocations += 1
-        elif t_nm == "run_python_script":
+        elif t_nm in ("run_python_script", "run_host_command"):
             tool_exec_mtx += GENESIS_SCRIPT_EXEC_STEP_MTX
         elif t_nm in _LIGHT_TOOLS or t_nm.startswith("skill_"):
             tool_exec_mtx += GENESIS_LIGHT_TOOL_STEP_MTX

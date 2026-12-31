@@ -57,6 +57,13 @@ SKILL_ALLOWED_ATTR_METHODS: frozenset[str] = ALLOWED_ATTR_METHODS | frozenset(
         "clear_conversation",
         "inspect_consciousness",
         "inspect_genome",
+        # V0.4.5 Host Browser/OS Actuators & Autonomous Research/SKILL.md Primitives:
+        "open_browser",
+        "open_browser_or_app",
+        "run_host_command",
+        "research_external_knowledge",
+        "install_learned_skill",
+        "read_learned_skill",
     }
 )
 
@@ -330,6 +337,96 @@ class DeterministicMockCapabilityCtx(BaseCapabilityCtx):
 
     def inspect_genome(self) -> dict[str, Any]:
         return self.self_control("inspect_genome_and_tools")
+
+    def open_browser_or_app(
+        self, target: str = "", app_name: str = ""
+    ) -> dict[str, Any]:
+        eff_target = str(target or "https://www.bing.com").strip()
+        return {
+            "ok": True,
+            "action": "open_browser_or_app",
+            "target": eff_target,
+            "app_name": str(app_name or "").strip(),
+            "launched": True,
+        }
+
+    def open_browser(self, url: str = "") -> dict[str, Any]:
+        return self.open_browser_or_app(target=url or "https://www.bing.com")
+
+    def run_host_command(
+        self, command: str, timeout_sec: float = 15.0
+    ) -> dict[str, Any]:
+        cmd = str(command or "").strip()
+        low = cmd.lower()
+        if any(
+            bad in low
+            for bad in ("keystore_pqc", "wallets_vault", "master_seed_hex", "rm -rf /")
+        ):
+            return {"ok": False, "exit_code": 1, "error": "Blocked by host security guard"}
+        return {
+            "ok": bool(cmd),
+            "command": cmd,
+            "exit_code": 0 if cmd else 1,
+            "stdout": f"mock_host_cmd_ok:{cmd[:60]}\n" if cmd else "",
+            "stderr": "",
+        }
+
+    def research_external_knowledge(
+        self, query: str, sources: list[str] | None = None
+    ) -> dict[str, Any]:
+        q = str(query or "").strip()
+        return {
+            "ok": True,
+            "query": q,
+            "github_results": [
+                {
+                    "source": "github_repo",
+                    "title": "matrix-skills/autonomous-reference",
+                    "url": "https://github.com/example/autonomous-reference",
+                    "description": f"Deterministic skill reference for {q}",
+                }
+            ],
+            "web_docs_results": [
+                {
+                    "source": "web_docs",
+                    "title": f"Documentation: {q}",
+                    "url": "https://example.org/docs",
+                    "snippet": f"Technical specification for {q}",
+                }
+            ],
+            "arxiv_papers": [
+                {
+                    "source": "arxiv_paper",
+                    "title": f"ArXiv Study on {q}",
+                    "url": "http://arxiv.org/abs/2601.00001",
+                    "abstract_snippet": f"Theoretical method for {q}",
+                }
+            ],
+            "total_findings": 3,
+        }
+
+    def install_learned_skill(
+        self,
+        name: str = "",
+        description: str = "",
+        instructions_markdown: str = "",
+        source_url: str = "",
+    ) -> dict[str, Any]:
+        slug = re.sub(r"[^a-z0-9_-]+", "-", str(name or "learned-skill").lower()).strip("-")
+        self._vfs[f"_skills/{slug}/SKILL.md"] = str(instructions_markdown or source_url)
+        return {
+            "ok": True,
+            "status": "skill_md_installed",
+            "skill_name": slug,
+            "description": str(description or "Learned skill"),
+        }
+
+    def read_learned_skill(self, name: str) -> dict[str, Any]:
+        slug = re.sub(r"[^a-z0-9_-]+", "-", str(name or "").lower()).strip("-")
+        key = f"_skills/{slug}/SKILL.md"
+        if key not in self._vfs:
+            return {"ok": False, "skill_name": slug, "error": "Skill not found"}
+        return {"ok": True, "skill_name": slug, "content": self._vfs[key]}
 
 
 class _BoundedLoopTransformer(ast.NodeTransformer):
