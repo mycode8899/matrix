@@ -997,9 +997,9 @@ class MatrixMind:
         ).hexdigest()
         return gnw_event
 
-    def run_dmn_resting_pulse(
-        self, *, now_ms: int | None = None, force: bool = False
-    ) -> dict[str, Any]:
+    def select_dmn_swr_memories(
+        self,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         all_memories = [
             *self.data_corpus,
             *self.compute_steps,
@@ -1007,18 +1007,7 @@ class MatrixMind:
             *self.storage_proofs,
             *self.survival_heartbeats,
         ]
-        return self.dmn.run_resting_reflection_pulse(
-            all_memories=all_memories,
-            neural_router=self.neural_router,
-            active_kernel_fn=self._active_kernel_fn,
-            hot_layer=self.hot_metacognition,
-            fold_target_16d_fn=_fold_target_16d,
-            embed_64d_fn=embed_text_64d,
-            kernel_version=self.kernel_version,
-            evolution_generation=self.evolution_generation,
-            now_ms=now_ms,
-            force=force,
-        )
+        return self.dmn.select_prioritized_swr_memories(all_memories)
 
     def select_memories_via_active_kernel(
         self, query_text: str, top_k: int = 5

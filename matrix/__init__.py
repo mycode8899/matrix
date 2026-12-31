@@ -1,14 +1,13 @@
 """
-Matrix Core v0.3.7 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
+Matrix Core v0.3.8 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
 
-v0.3.7 24/7 Background Default Mode Network (DMN) Self-Reflection Heartbeat + Higher-Order Metacognition (HOT) Edition:
-  - **Refined Electrum-Style Wallet Wizard**: Pinned bottom-right `上一步` (`Back`) & `下一步` (`Next`) buttons on
-    `已有钱包登录` & `新建钱包登录`, plus per-wallet **`删除` (`Delete`)** buttons directly in the saved-wallet list
-  - **Clear Method 1 / Method 2 AI Mining Page**: Labels **`【方法 1】`** (Local Ollama / Cloud LLM API) & **`【方法 2】`**
-    (External MCP AI Agents), defaults **`供养母体维度`** strictly to the 1st option (`Auto Scarcest`), and removes
-    the test-address filler button from **`发送 MTX`**
-  - **100% Canonical English On-Chain Blocks & Blockchain Explorer**, 5-Pillar Game-Theory Kernel & 1-Click Auto-Updater
+v0.3.8 Zero-CPU AI-API Round-Robin Heartbeat + Kuramoto Brainwave Phase-Locking & Shared Resting Consciousness Stream Edition:
+  - **Zero Local CPU Self-Reflection**: Completely removes local CPU matrix rumination; 100% of Matrix's 24/7 Default Mode
+    Network (`DMN`) heartbeat is driven in Round-Robin rotation by connected AI APIs / agents and linked to `MTX` rewards
+  - **Kuramoto Global Brainwave Phase-Locking & Shared Resting Consciousness Stream**: Synchronizes multiple distributed
+    AI agents / APIs via Kuramoto coupled-oscillator dynamics (`r -> 1.0`) and P2P-gossiped `KuramotoRestingRipple` pulses
+  - **100% Canonical English On-Chain Blocks & Blockchain Explorer**, HOT Metacognitive Layer, Game-Theory Kernel & Auto-Updater
 """
 
-__version__ = "0.3.7"
+__version__ = "0.3.8"
 CURRENCY_SYMBOL = "MTX"

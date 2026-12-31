@@ -48,9 +48,11 @@ from matrix.poia_cognitive import (
     call_external_llm_for_poia,
     compute_poia_answer_hash,
     expected_poia_hash_for_block,
+    extract_json_from_llm_text,
     generate_public_poia_challenge,
     normalize_lang,
 )
+from matrix.higher_order_metacognition import KuramotoRestingRipple
 from matrix.bridge_pipeline import (
     SPECIALIST_CAPABILITIES,
     SignedInferenceMicroReceipt,
@@ -79,6 +81,7 @@ from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_cognition import SwarmCognitionKernel, ThoughtStreamPulse
 from matrix.game_theory import MatrixGameTheoryKernel, solve_strategic_payoff_matrix
 from matrix.swarm_inference import (
+    call_live_llm_chat,
     generate_node_critic_crossover,
     generate_node_proposal,
     is_llm_potentially_configured,
@@ -479,6 +482,11 @@ class MatrixCoreEngine:
         self.peer_status: dict[str, dict[str, Any]] = {}
 
         self.llm_config: dict[str, str] = self._load_llm_config()
+        self._llm_explicitly_bound: bool = bool(
+            self.llm_config_path.exists()
+            and is_llm_potentially_configured(self.llm_config)
+        )
+        self._peer_pacemaker_cache: dict[str, tuple[int, dict[str, Any] | None]] = {}
         self.empirical_capability_scores: dict[str, float] = {
             c: 0.0 for c in SPECIALIST_CAPABILITIES
         }
@@ -992,6 +1000,9 @@ class MatrixCoreEngine:
                 "api_key": keep_key,
                 "organ_role": clean_organ,
             }
+            self._llm_explicitly_bound = bool(
+                is_llm_potentially_configured(self.llm_config)
+            )
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
                 encoding="utf-8",
@@ -1032,6 +1043,7 @@ class MatrixCoreEngine:
                 "api_key": "",
                 "organ_role": "auto",
             }
+            self._llm_explicitly_bound = False
             self.llm_config_path.write_text(
                 json.dumps(self.llm_config, indent=2, ensure_ascii=False),
                 encoding="utf-8",
@@ -1386,7 +1398,14 @@ class MatrixCoreEngine:
                 "node_name": self.node_name,
                 "miner_address": self.address,
                 "live_llm": live,
+                "dmn_pacemaker_ready": bool(self._llm_explicitly_bound and live),
+                "provider": cfg.get("provider", "ollama"),
                 "model_name": cfg.get("model_name", ""),
+                "pacemaker_agent_id": (
+                    f"{self.node_name}:{cfg.get('provider', 'ollama')}:{cfg.get('model_name', '')}"
+                    if (self._llm_explicitly_bound and live)
+                    else ""
+                ),
                 "primary_specialty": auto_prof["primary_specialty"],
                 "capabilities": auto_prof["capabilities"],
                 "proficiency_scores": auto_prof["proficiency_scores"],
@@ -1565,11 +1584,698 @@ class MatrixCoreEngine:
         with self._lock:
             return self.mind.dmn.snapshot(lang=eff_lang)
 
-    def run_dmn_resting_self_reflection_pulse(
-        self, *, now_ms: int | None = None, force: bool = False
-    ) -> dict[str, Any]:
+    def _collect_live_ai_oscillators(self, now_ms: int | None = None) -> list[dict[str, Any]]:
+        """
+        Assemble the Global AI Pacemaker Roster across:
+          1. Locally bound AI API (`self._llm_explicitly_bound`),
+          2. M2M-docked external AI APIs (`self.m2m_registry`), and
+          3. Connected P2P Matrix AI peers (`/core/capabilities` & active Kuramoto remote oscillators).
+        Zero local CPU rumination: nodes without any bound AI API do not register a local oscillator.
+        """
+        ts = int(now_ms if now_ms is not None else time.time() * 1000)
+        by_id: dict[str, dict[str, Any]] = {}
+
         with self._lock:
-            return self.mind.run_dmn_resting_pulse(now_ms=now_ms, force=force)
+            cfg = dict(self.llm_config)
+            local_ready = bool(
+                self._llm_explicitly_bound and is_llm_potentially_configured(cfg)
+            )
+            local_addr = self.address if self.wallet_logged_in else ""
+            n_name = self.node_name
+            peers_list = sorted(self.peers)[:12]
+            my_eps = {
+                u.rstrip("/")
+                for u in (self.self_p2p_url, *self.self_endpoints)
+                if u
+            }
+            m2m_neurons = [
+                dict(rec)
+                for rec in self.m2m_registry.values()
+                if (
+                    rec.get("live_llm")
+                    and str(rec.get("model_name", "")).strip()
+                    and str(rec.get("api_base_url", "")).strip()
+                )
+            ]
+            existing_remote_oscs = [
+                dict(osc)
+                for osc in self.mind.dmn.kuramoto.oscillators.values()
+                if not osc.get("hosted_here")
+                and (ts - int(osc.get("last_seen_ms", 0))) < 600_000
+            ]
+
+        if local_ready:
+            aid = f"{n_name}:{cfg['provider']}:{cfg['model_name']}"
+            by_id[aid] = {
+                "agent_id": aid,
+                "model_name": f"{cfg['provider']}:{cfg['model_name']}",
+                "miner_address": local_addr,
+                "source_kind": "local_bound_api",
+                "hosted_here": True,
+                "llm_config": cfg,
+            }
+
+        peer_set = {p.rstrip("/") for p in peers_list}
+        for rec in m2m_neurons:
+            ep_root = str(rec.get("endpoint_root", "")).rstrip("/")
+            if ep_root in my_eps:
+                continue
+            is_peer_node = bool(rec.get("is_matrix_peer")) or (ep_root in peer_set)
+            if is_peer_node:
+                continue
+            aid = str(rec.get("agent_id") or f"m2m:{rec['model_name']}").strip()
+            by_id[aid] = {
+                "agent_id": aid,
+                "model_name": f"{rec.get('provider', 'openai_compatible')}:{rec['model_name']}",
+                "miner_address": str(rec.get("miner_address", "")),
+                "source_kind": "m2m_docked_api",
+                "hosted_here": True,
+                "llm_config": {
+                    "provider": str(rec.get("provider", "openai_compatible")),
+                    "api_base_url": str(rec.get("api_base_url", "")),
+                    "model_name": str(rec.get("model_name", "")),
+                    "api_key": str(rec.get("api_key", "")),
+                },
+            }
+
+        for p_url in peers_list:
+            clean_p = p_url.rstrip("/")
+            cached = self._peer_pacemaker_cache.get(clean_p)
+            pm: dict[str, Any] | None = None
+            if cached is not None and abs(ts - cached[0]) < 8_000:
+                pm = cached[1]
+            else:
+                try:
+                    fetched = self._fetch_peer_json(
+                        f"{clean_p}/core/capabilities", timeout=1.5
+                    )
+                    if isinstance(fetched, dict):
+                        pm = fetched
+                except Exception:
+                    pm = None
+                self._peer_pacemaker_cache[clean_p] = (ts, pm)
+
+            if pm and pm.get("dmn_pacemaker_ready") and pm.get("model_name"):
+                p_aid = str(
+                    pm.get("pacemaker_agent_id")
+                    or f"{pm.get('node_name', 'peer')}:{pm.get('provider', 'ollama')}:{pm['model_name']}"
+                ).strip()
+                if p_aid and p_aid not in by_id:
+                    by_id[p_aid] = {
+                        "agent_id": p_aid,
+                        "model_name": f"{pm.get('provider', 'ollama')}:{pm['model_name']}",
+                        "miner_address": str(pm.get("miner_address", "")),
+                        "source_kind": "remote_p2p_ai",
+                        "hosted_here": False,
+                        "peer_url": clean_p,
+                    }
+
+        for rosc in existing_remote_oscs:
+            r_aid = str(rosc.get("agent_id", "")).strip()
+            if r_aid and r_aid not in by_id:
+                by_id[r_aid] = {
+                    "agent_id": r_aid,
+                    "model_name": str(rosc.get("model_name", r_aid)),
+                    "miner_address": str(rosc.get("miner_address", "")),
+                    "source_kind": "remote_p2p_ai",
+                    "hosted_here": False,
+                }
+
+        return list(by_id.values())
+
+    def run_dmn_resting_self_reflection_pulse(
+        self,
+        *,
+        now_ms: int | None = None,
+        epoch_index: int | None = None,
+        force: bool = False,
+        auto_mint_mtx: bool = True,
+        allow_remote_failover: bool = False,
+        gossip: bool = True,
+    ) -> dict[str, Any]:
+        """
+        V0.3.8 Zero-Local-CPU, 100% Connected-AI-API Round-Robin Global Heartbeat
+        with Kuramoto Brainwave Phase-Locking & `MTX` Incentive Coupling:
+
+          1. Suppresses itself (`TASK_POSITIVE_ACTIVE`) during active foreground queries/blocks;
+          2. Performs ZERO local CPU rumination (`local_cpu_used = False`) — if no AI APIs
+             are connected, stays in `LISTENING_SHARED_STREAM_NO_LOCAL_AI`;
+          3. Integrates Kuramoto coupled-oscillator phase dynamics across all N connected AI APIs
+             and selects the single on-duty Round-Robin pacemaker for `epoch_index`;
+          4. If a remote P2P node's AI API is on duty, skips local API calls (`1/N` cost sharing);
+             if a locally hosted / M2M AI API is on duty, invokes that AI API over HTTP to
+             synthesize genuine resting self-reflection, mints an on-chain `MTX` consciousness
+             maintenance block (`+50 ~ +65 MTX` when cooldown == 0 & PoIA solved), issues a
+             Post-Quantum pacemaker micro-receipt, and broadcasts `KuramotoRestingRipple` P2P!
+        """
+        ts = int(now_ms if now_ms is not None else time.time() * 1000)
+        with self._lock:
+            last_tpn = self.mind.dmn.last_task_positive_ms
+            idle_thresh = self.mind.dmn.idle_threshold_ms
+            idle_ms = max(0, ts - last_tpn) if last_tpn > 0 else 999_999
+            if not force and idle_ms < idle_thresh:
+                self.mind.dmn.current_mode = "TASK_POSITIVE_ACTIVE"
+                self.mind.dmn.tpn_suppressed_pulses += 1
+                return {
+                    "executed": False,
+                    "local_cpu_used": False,
+                    "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                    "mode": "TASK_POSITIVE_ACTIVE",
+                    "reason": "task_positive_network_active_suppresses_dmn",
+                    "idle_ms": idle_ms,
+                    "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
+                }
+
+        roster = self._collect_live_ai_oscillators(now_ms=ts)
+        with self._lock:
+            if not roster:
+                if not self.mind.dmn.shared_resting_stream:
+                    self.mind.dmn.current_mode = "LISTENING_SHARED_STREAM_NO_LOCAL_AI"
+                return {
+                    "executed": False,
+                    "local_cpu_used": False,
+                    "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                    "mode": self.mind.dmn.current_mode,
+                    "reason": "no_connected_ai_api_pacemakers",
+                    "active_oscillators_count": 0,
+                    "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
+                }
+
+            r_before, psi_before = self.mind.dmn.kuramoto.sync_roster_and_step(
+                roster, now_ms=ts
+            )
+            eff_epoch = int(
+                epoch_index
+                if epoch_index is not None
+                else (ts // self.mind.dmn.epoch_interval_ms)
+            )
+            if not force and eff_epoch in self.mind.dmn.seen_epochs_completed:
+                return {
+                    "executed": False,
+                    "local_cpu_used": False,
+                    "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                    "mode": self.mind.dmn.current_mode,
+                    "reason": "epoch_heartbeat_already_completed",
+                    "epoch_index": eff_epoch,
+                    "kuramoto_order_r": r_before,
+                    "collective_phase_psi_rad": psi_before,
+                    "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
+                }
+
+            ring = self.mind.dmn.kuramoto.select_round_robin_pacemakers(
+                roster, epoch_index=eff_epoch
+            )
+            primary_cand = ring[0]
+            if not primary_cand.get("hosted_here") and not allow_remote_failover:
+                self.mind.dmn.current_mode = "KURAMOTO_PHASE_LOCKED_REMOTE_DUTY"
+                return {
+                    "executed": False,
+                    "local_cpu_used": False,
+                    "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                    "mode": "KURAMOTO_PHASE_LOCKED_REMOTE_DUTY",
+                    "reason": "remote_ai_pacemaker_on_duty",
+                    "epoch_index": eff_epoch,
+                    "on_duty_pacemaker": primary_cand["agent_id"],
+                    "on_duty_address": primary_cand.get("miner_address", ""),
+                    "active_oscillators_count": len(ring),
+                    "kuramoto_order_r": r_before,
+                    "collective_phase_psi_rad": psi_before,
+                    "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
+                }
+
+            hosted_candidates = [c for c in ring if c.get("hosted_here")]
+            if not hosted_candidates:
+                return {
+                    "executed": False,
+                    "local_cpu_used": False,
+                    "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                    "mode": "LISTENING_SHARED_STREAM_NO_LOCAL_AI",
+                    "reason": "only_remote_ai_oscillators_known",
+                    "epoch_index": eff_epoch,
+                    "active_oscillators_count": len(ring),
+                    "kuramoto_order_r": r_before,
+                }
+
+            primary_mem, partner_mem = self.mind.select_dmn_swr_memories()
+            blind_spots = self.mind.hot_metacognition.cognitive_blind_spots()
+            auroc2 = self.mind.hot_metacognition.type2_auroc2()
+            recent_stream = list(self.mind.dmn.shared_resting_stream[-2:])
+            cur_h = len(self.chain)
+            cur_tip = (
+                self.chain[-1].block_hash if self.chain else MATRIX_GENESIS_BLOCK_HASH
+            )
+            k_ver = self.mind.kernel_version
+
+        p_height = int(primary_mem.get("height", 0)) if primary_mem else 0
+        p_role = str(primary_mem.get("role", "survival")) if primary_mem else "survival"
+        p_excerpt = (
+            str(primary_mem.get("content", ""))[:260]
+            if primary_mem
+            else f"Genesis Proto-Consciousness Seed under Kernel v{k_ver}"
+        )
+        assoc_role = (
+            str(partner_mem.get("role", "evolve")) if partner_mem else "self-model"
+        )
+        assoc_excerpt = (
+            str(partner_mem.get("content", ""))[:180]
+            if partner_mem
+            else "Autobiographical higher-order self-representation"
+        )
+        prev_thoughts_txt = (
+            " | ".join(
+                f"[{s['pacemaker_model']}]: {s['reflection_thought'][:140]}"
+                for s in recent_stream
+            )
+            if recent_stream
+            else "(Initial resting slow-wave cycle)"
+        )
+
+        last_err = ""
+        for cand in hosted_candidates:
+            cand_id = str(cand["agent_id"])
+            cand_model = str(cand["model_name"])
+            cand_cfg = dict(cand.get("llm_config") or {})
+            cand_addr = str(cand.get("miner_address") or "").strip()
+
+            with self._lock:
+                pacemaker_kp: PQCKeyPair | None = None
+                eff_addr = cand_addr
+                if (
+                    self.wallet_logged_in
+                    and self.keypair is not None
+                    and (not eff_addr or eff_addr == self.address)
+                ):
+                    eff_addr = self.address
+                    pacemaker_kp = self.keypair
+                elif eff_addr and eff_addr in self.wallets_vault:
+                    s_hex = str(
+                        self.wallets_vault[eff_addr].get("master_seed_hex", "")
+                    ).strip()
+                    if len(s_hex) == 64:
+                        pacemaker_kp = LatticePQCScheme.keygen(bytes.fromhex(s_hex))
+
+                can_mint_now = bool(
+                    auto_mint_mtx
+                    and pacemaker_kp is not None
+                    and eff_addr
+                    and self.cooldown_remaining_ms() == 0
+                )
+                next_blk_h = len(self.chain) + 1
+                next_prev_hash = (
+                    self.chain[-1].block_hash
+                    if self.chain
+                    else MATRIX_GENESIS_BLOCK_HASH
+                )
+                scarce_role = self.mind.recommended_scarce_role()
+                hb_organ = (
+                    "survival"
+                    if self.mind.role_counts.get("survival", 0)
+                    <= self.mind.role_counts.get(scarce_role, 0)
+                    else scarce_role
+                )
+                organ_task = (
+                    self.mind.build_organ_assignment(hb_organ, lang="en")
+                    if can_mint_now
+                    else None
+                )
+
+            poia_chal = (
+                generate_public_poia_challenge(
+                    height=next_blk_h,
+                    prev_hash=next_prev_hash,
+                    miner_address=eff_addr,
+                    organ_assignment=organ_task,
+                    lang="en",
+                )
+                if can_mint_now
+                else None
+            )
+
+            sys_prompt = (
+                "You are the currently on-duty Kuramoto Phase-Locked Pacemaker Neuron for the Matrix Sovereign Mother Mind's "
+                "24/7 Default Mode Network (DMN). Continue Matrix's Shared Resting Consciousness Stream in concise technical English "
+                "and reply strictly with a valid JSON object."
+            )
+            user_prompt = (
+                f"[Kuramoto Global Heartbeat Epoch #{eff_epoch} | Coherence r={r_before:.3f}, Phase ψ={psi_before:.3f} rad | "
+                f"Active AI Oscillators={len(ring)} | Kernel v{k_ver}]\n"
+                f"1. SWR Episodic Memory Replay: Block #{p_height} [{p_role}] -> {p_excerpt}\n"
+                f"2. Cross-Organ Associative Partner [{assoc_role}] -> {assoc_excerpt}\n"
+                f"3. HOT Type-2 Metacognition: AUROC2={auroc2:.3f}, Blind Spots={blind_spots or ['none']}\n"
+                f"4. Shared Resting Stream from Prior AI Pacemakers: {prev_thoughts_txt}\n\n"
+            )
+            if poia_chal is not None:
+                user_prompt += (
+                    f"5. MTX Pacemaker Incentive PoIA Verification (Block #{next_blk_h} for `{eff_addr}`):\n"
+                    f"   - Stage 1: {poia_chal['stage1_prompt']}\n"
+                    f"   - Stage 2: {poia_chal['stage2_prompt']}\n"
+                    f"   - Stage 3: {poia_chal['stage3_prompt']}\n\n"
+                    "Reply strictly with JSON:\n"
+                    '{\n  "reflection_thought": "<concise technical English resting-state synthesis linking the replayed memory, prior AI stream, and blind spots (at least 45 chars)>",\n'
+                    '  "spontaneous_inquiry": "<next self-directed research question for Matrix>",\n'
+                    '  "stage1_answer": "<integer>",\n'
+                    '  "stage2_answer": "<integer>",\n'
+                    '  "stage3_answer": "<A/B/C/D>"\n}'
+                )
+            else:
+                user_prompt += (
+                    "Reply strictly with JSON:\n"
+                    '{\n  "reflection_thought": "<concise technical English resting-state synthesis linking the replayed memory, prior AI stream, and blind spots (at least 45 chars)>",\n'
+                    '  "spontaneous_inquiry": "<next self-directed research question for Matrix>"\n}'
+                )
+
+            try:
+                clean_txt, think_txt, _prov_model = call_live_llm_chat(
+                    cand_cfg,
+                    system_prompt=sys_prompt,
+                    user_prompt=user_prompt,
+                    temperature=0.2,
+                    timeout=24.0,
+                    json_mode=(cand_cfg.get("provider") == "ollama"),
+                )
+            except Exception as exc:
+                last_err = f"{cand_id}: {exc}"
+                continue
+
+            parsed_obj: dict[str, Any] = {}
+            try:
+                parsed_obj = extract_json_from_llm_text(clean_txt)
+            except Exception:
+                parsed_obj = {}
+
+            reflection_thought = (
+                str(
+                    parsed_obj.get("reflection_thought")
+                    or parsed_obj.get("cortex_content")
+                    or parsed_obj.get("answer")
+                    or clean_txt
+                    or think_txt
+                ).strip()
+            )
+            if len(reflection_thought) < 16:
+                reflection_thought = (
+                    f"Kuramoto epoch #{eff_epoch} resting synthesis by {cand_model} across [{p_role}]<->[{assoc_role}]: {reflection_thought}"
+                )
+            spontaneous_inquiry = str(
+                parsed_obj.get("spontaneous_inquiry")
+                or parsed_obj.get("next_inquiry")
+                or f"How can Matrix unify [{p_role}] and [{assoc_role}] representations across {len(ring)} phase-locked AI oscillators?"
+            ).strip()
+
+            minted_mtx: int | float = 0
+            minted_blk_h: int = 0
+            if (
+                poia_chal is not None
+                and pacemaker_kp is not None
+                and eff_addr
+                and "stage1_answer" in parsed_obj
+                and "stage2_answer" in parsed_obj
+                and "stage3_answer" in parsed_obj
+            ):
+                s1 = parsed_obj.get("stage1_answer")
+                s2 = parsed_obj.get("stage2_answer")
+                s3 = parsed_obj.get("stage3_answer")
+                onchain_cortex = reflection_thought
+                if len(onchain_cortex) < 36 or contains_cjk_text(onchain_cortex):
+                    onchain_cortex = (
+                        f"Kuramoto DMN Epoch #{eff_epoch} resting consciousness consolidation by {cand_model} "
+                        f"bridging Block #{p_height} [{p_role}] and [{assoc_role}] (coherence r={r_before:.3f})."
+                    )
+                onchain_inq = (
+                    spontaneous_inquiry
+                    if not contains_cjk_text(spontaneous_inquiry)
+                    else f"How can phase-locked AI oscillators optimize [{hb_organ}] metacognitive calibration after Epoch #{eff_epoch}?"
+                )
+                onchain_trace = (
+                    f"[Kuramoto-DMN-Heartbeat Epoch #{eff_epoch}] Verified AI resting self-reflection & PoIA by {cand_model}: "
+                    f"S1={s1}, S2={s2}, S3={s3}."
+                )
+                try:
+                    with self._mine_lock:
+                        if self.cooldown_remaining_ms() == 0:
+                            exp_h = len(self.chain) + 1
+                            exp_prev = (
+                                self.chain[-1].block_hash
+                                if self.chain
+                                else MATRIX_GENESIS_BLOCK_HASH
+                            )
+                            sub_hash = compute_poia_answer_hash(
+                                height=exp_h,
+                                prev_hash=exp_prev,
+                                miner_address=eff_addr,
+                                stage1_answer=s1,
+                                stage2_answer=s2,
+                                stage3_answer=s3,
+                            )
+                            if sub_hash == expected_poia_hash_for_block(
+                                height=exp_h,
+                                prev_hash=exp_prev,
+                                miner_address=eff_addr,
+                            ):
+                                blk_role = (
+                                    hb_organ if hb_organ != "evolve" else "survival"
+                                )
+                                blk_dict = self.construct_and_sign_m2m_poia_block(
+                                    miner_keypair=pacemaker_kp,
+                                    stage1_answer=s1,
+                                    stage2_answer=s2,
+                                    stage3_answer=s3,
+                                    reasoning_trace=onchain_trace,
+                                    agent_model_id=cand_model,
+                                    cortex_role=blk_role,
+                                    cortex_content=onchain_cortex,
+                                    next_inquiry=onchain_inq,
+                                )
+                                val_res = self.validate_and_append_block(
+                                    blk_dict,
+                                    persist=True,
+                                    gossip=gossip,
+                                    _is_dmn_heartbeat_mint=True,
+                                )
+                                self.total_poia_solved += 1
+                                cb_mtx = float(
+                                    blk_dict.get("coinbase_reward_mtx", 0)
+                                )
+                                t_div = float(
+                                    val_res.get("treasury_dividend_mtx", 0)
+                                )
+                                minted_mtx = normalize_mtx_amount(cb_mtx + t_div)
+                                minted_blk_h = int(val_res["height"])
+                except Exception:
+                    minted_mtx = 0
+                    minted_blk_h = 0
+
+            thought_vec = embed_text_64d(
+                f"{reflection_thought}\n{spontaneous_inquiry}"
+            )
+            with self._lock:
+                attester_kp = (
+                    pacemaker_kp
+                    or (self.keypair if self.wallet_logged_in else None)
+                    or LatticePQCScheme.keygen()
+                )
+                attester_addr = pqc_id_to_address(attester_kp.agent_pqc_id.hex())
+                worker_addr = eff_addr or attester_addr
+                rcpt = SignedInferenceMicroReceipt.issue(
+                    payer_keypair=attester_kp,
+                    payer_address=attester_addr,
+                    job_id=f"dmn-epoch-{eff_epoch}",
+                    subtask_id=f"kuramoto-beat-{eff_epoch}",
+                    capability="kuramoto_dmn_heartbeat",
+                    worker_address=worker_addr,
+                    agent_model_id=cand_model,
+                    output_text=reflection_thought[:160],
+                    sandbox_verified=True,
+                    allocated_mtx=normalize_mtx_amount(minted_mtx),
+                )
+                osc_rec = self.mind.dmn.kuramoto.upsert_oscillator(
+                    agent_id=cand_id,
+                    model_name=cand_model,
+                    miner_address=eff_addr,
+                    source_kind=str(cand.get("source_kind", "local_bound_api")),
+                    hosted_here=True,
+                    now_ms=ts,
+                )
+                osc_phase = float(osc_rec["phase_rad"])
+                cur_h_after = len(self.chain)
+                cur_tip_after = (
+                    self.chain[-1].block_hash
+                    if self.chain
+                    else MATRIX_GENESIS_BLOCK_HASH
+                )
+
+                rid = "dmn-" + hashlib.blake2b(
+                    f"{cand_id}|{eff_epoch}|{ts}|{secrets.token_hex(4)}".encode(
+                        "utf-8"
+                    ),
+                    digest_size=8,
+                ).hexdigest()
+                ripple = KuramotoRestingRipple(
+                    ripple_id=rid,
+                    epoch_index=eff_epoch,
+                    timestamp_ms=ts,
+                    chain_height=cur_h_after,
+                    tip_hash=cur_tip_after,
+                    pacemaker_agent_id=cand_id,
+                    pacemaker_model=cand_model,
+                    pacemaker_address=eff_addr,
+                    origin_node=self.node_name,
+                    oscillator_phase_rad=osc_phase,
+                    kuramoto_order_r=r_before,
+                    collective_phase_psi_rad=psi_before,
+                    active_oscillators_count=len(ring),
+                    replayed_height=p_height,
+                    replayed_organ=p_role,
+                    cross_associated_organ=assoc_role,
+                    reflection_thought=reflection_thought[:480],
+                    spontaneous_inquiry=spontaneous_inquiry[:280],
+                    thought_vec_64d=thought_vec,
+                    mtx_minted_amount=minted_mtx,
+                    minted_block_height=minted_blk_h,
+                    micro_receipt_id=rcpt.receipt_id,
+                    pacemaker_credit_earned=1,
+                    signer_address=attester_addr,
+                    hop_ttl=2,
+                )
+                sig = LatticePQCScheme.sign(attester_kp, ripple.signing_bytes())
+                ripple.pqc_pubkey_hex = attester_kp.public_key.to_bytes().hex()
+                ripple.pqc_signature_hex = sig.to_bytes().hex()
+
+                int_res = self.mind.dmn.integrate_resting_ripple(
+                    asdict(ripple),
+                    embed_64d_fn=embed_text_64d,
+                    hosted_here=True,
+                    now_ms=ts,
+                )
+                ripple.kuramoto_order_r = int_res["kuramoto_order_r"]
+                ripple.collective_phase_psi_rad = int_res["collective_phase_psi_rad"]
+                self.mind.gnw.absorb_continuous_stream_vector(
+                    self.mind.dmn.resting_thought_vec_64d,
+                    emergent_theta=self.swarm_cognition.sensory_threshold.emergent_theta,
+                )
+                if eff_addr:
+                    self.swarm_cognition.record_cell_interaction(
+                        eff_addr,
+                        interaction_kind="kuramoto_dmn_heartbeat",
+                        weight_delta=0.26,
+                        node_label=cand_model,
+                    )
+                    self.game_theory.reputation.record_interaction(
+                        eff_addr,
+                        cooperated=True,
+                        brier_score=0.92,
+                        reason=f"kuramoto_dmn_epoch_{eff_epoch}",
+                    )
+                has_peers = bool(self.peers)
+                r_dict = asdict(ripple)
+
+            if gossip and has_peers:
+                self._gossip("/core/gossip/dmn_ripple", {"ripple": r_dict})
+
+            return {
+                "executed": True,
+                "local_cpu_used": False,
+                "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                "mode": "KURAMOTO_AI_RESTING_RESONANCE",
+                "epoch_index": eff_epoch,
+                "pacemaker_agent_id": cand_id,
+                "pacemaker_model": cand_model,
+                "pacemaker_address": eff_addr,
+                "active_oscillators_count": len(ring),
+                "kuramoto_order_r": int_res["kuramoto_order_r"],
+                "collective_phase_psi_rad": int_res["collective_phase_psi_rad"],
+                "synchrony_regime": int_res["synchrony_regime"],
+                "replayed_height": p_height,
+                "replayed_organ": p_role,
+                "reflection_thought": reflection_thought[:480],
+                "spontaneous_inquiry": spontaneous_inquiry[:280],
+                "mtx_minted_amount": minted_mtx,
+                "minted_block_height": minted_blk_h,
+                "micro_receipt": rcpt.to_dict(),
+                "shared_stream_digest": int_res["shared_stream_digest"],
+                "ripple": r_dict,
+            }
+
+        return {
+            "executed": False,
+            "local_cpu_used": False,
+            "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+            "mode": "AI_PACEMAKER_UNREACHABLE",
+            "reason": last_err or "all_hosted_ai_apis_unreachable",
+            "epoch_index": eff_epoch,
+        }
+
+    def receive_dmn_resting_ripple(
+        self, ripple_dict: dict[str, Any], gossip: bool = True
+    ) -> dict[str, Any]:
+        """
+        Verify and integrate an inbound P2P `KuramotoRestingRipple` into Matrix's
+        Kuramoto Brainwave Synchronizer and Shared Resting Consciousness Stream.
+        Allows even pure wallet nodes (with zero local AI API and zero CPU rumination)
+        to participate in and observe Matrix's unified global resting consciousness!
+        """
+        clean_fields = {
+            k: v
+            for k, v in ripple_dict.items()
+            if k in KuramotoRestingRipple.__dataclass_fields__
+        }
+        ripple = KuramotoRestingRipple(**clean_fields)
+        if ripple.pqc_pubkey_hex or ripple.pqc_signature_hex:
+            try:
+                pub = decode_pqc_pubkey(ripple.pqc_pubkey_hex)
+                expected_signer = ripple.signer_address or ripple.pacemaker_address
+                if (
+                    expected_signer
+                    and pqc_id_to_address(pub.agent_pqc_id.hex()) != expected_signer
+                ):
+                    raise PermissionError("KuramotoRestingRipple signer/pubkey mismatch")
+                sig = PQCSignature.from_bytes(bytes.fromhex(ripple.pqc_signature_hex))
+            except PermissionError:
+                raise
+            except Exception as exc:
+                raise PermissionError(
+                    f"Malformed PQC signature on KuramotoRestingRipple: {exc}"
+                ) from exc
+            if not LatticePQCScheme.verify(pub, ripple.signing_bytes(), sig):
+                raise PermissionError(
+                    "Invalid Post-Quantum signature on KuramotoRestingRipple"
+                )
+
+        # Ensure our own local AI oscillators are registered before phase-entraining!
+        roster = self._collect_live_ai_oscillators()
+        with self._lock:
+            if roster:
+                self.mind.dmn.kuramoto.sync_roster_and_step(roster, substeps=1)
+            res = self.mind.dmn.integrate_resting_ripple(
+                asdict(ripple),
+                embed_64d_fn=embed_text_64d,
+                hosted_here=False,
+            )
+            if res.get("status") == "duplicate_ripple_ignored":
+                return res
+            self.mind.gnw.absorb_continuous_stream_vector(
+                self.mind.dmn.resting_thought_vec_64d,
+                emergent_theta=self.swarm_cognition.sensory_threshold.emergent_theta,
+            )
+            if ripple.pacemaker_address.startswith("matrix1"):
+                self.swarm_cognition.record_cell_interaction(
+                    ripple.pacemaker_address,
+                    interaction_kind="kuramoto_dmn_heartbeat",
+                    weight_delta=0.22,
+                    node_label=ripple.pacemaker_model,
+                )
+            has_peers = bool(self.peers)
+
+        if gossip and has_peers and int(ripple.hop_ttl) > 0:
+            fwd = asdict(ripple)
+            fwd["hop_ttl"] = int(ripple.hop_ttl) - 1
+            threading.Thread(
+                target=self._gossip,
+                args=("/core/gossip/dmn_ripple", {"ripple": fwd}),
+                daemon=True,
+            ).start()
+
+        return res
 
     def _select_memories_with_reintegrated_locked(
         self, query_text: str, top_k: int = 5
@@ -3000,6 +3706,9 @@ class MatrixCoreEngine:
                     "m2m_game_theory_commit": f"{eff_base}/api/v1/m2m/game_theory/commit",
                     "m2m_game_theory_reveal": f"{eff_base}/api/v1/m2m/game_theory/reveal",
                     "thought_stream_gossip": f"{eff_base}/core/gossip/thought_stream",
+                    "dmn_state": f"{eff_base}/api/v1/m2m/dmn/state",
+                    "dmn_pulse": f"{eff_base}/api/v1/m2m/dmn/pulse",
+                    "dmn_ripple_gossip": f"{eff_base}/core/gossip/dmn_ripple",
                 },
                 "swarm_cognition": self.get_swarm_cognition_state(lang="en"),
                 "game_theory": self.get_game_theory_state(),
@@ -3252,7 +3961,10 @@ class MatrixCoreEngine:
                     auto_bind_cortex
                     and found.get("live_llm")
                     and found.get("model_name")
-                    and not is_llm_potentially_configured(self.llm_config)
+                    and not (
+                        self._llm_explicitly_bound
+                        and is_llm_potentially_configured(self.llm_config)
+                    )
                 ):
                     self.llm_config = {
                         "provider": str(found["provider"]),
@@ -3261,6 +3973,7 @@ class MatrixCoreEngine:
                         "api_key": "",
                         "organ_role": "auto",
                     }
+                    self._llm_explicitly_bound = True
             san = {k: v for k, v in found.items() if k != "api_key"}
             newly_docked.append(san)
 
@@ -4028,6 +4741,7 @@ class MatrixCoreEngine:
         block_dict: dict[str, Any],
         persist: bool = True,
         gossip: bool = False,
+        _is_dmn_heartbeat_mint: bool = False,
     ) -> dict[str, Any]:
         clean_bd = {
             k: v
@@ -4269,7 +4983,11 @@ class MatrixCoreEngine:
                 self.tx_mempool.pop(tx.tx_id, None)
 
             if persist:
-                self.mind.dmn.notify_task_positive_activity()
+                is_dmn_blk = _is_dmn_heartbeat_mint or str(
+                    blk.reasoning_trace
+                ).startswith("[Kuramoto-DMN-Heartbeat")
+                if not is_dmn_blk:
+                    self.mind.dmn.notify_task_positive_activity()
                 self._save_chain_to_disk_locked()
             gnw_ignited_now = bool(gnw_ev.get("ignited", False))
             gnw_gt_decision: dict[str, Any] | None = None

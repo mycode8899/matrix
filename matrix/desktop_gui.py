@@ -1,7 +1,7 @@
 """
-Matrix Core v0.3.7 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.8 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
-1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
+1-Click Private Key Copy, White API Inputs, Zero-CPU Kuramoto AI-API DMN Heartbeat & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -1309,13 +1309,21 @@ def run_bitcoin_core_style_client(
             t2 = hot["type2_metacognition"]
             sm = hot["autobiographical_self_model"]
             dmn = hot.get("dmn_resting_network") or {}
+            kura = dmn.get("kuramoto_synchrony") or {}
+            s_stream = dmn.get("shared_resting_stream") or []
+            latest_ripple = (
+                f"[{s_stream[0].get('pacemaker_model')}] {s_stream[0].get('reflection_thought', '')[:120]}"
+                if s_stream
+                else "(Awaiting connected AI API pacemaker heartbeat)"
+            )
             lines = [
-                f"=== 🔥 GNW + HOT Higher-Order Metacognition + 24/7 DMN Heartbeat (v{__version__}) ===",
+                f"=== 🔥 GNW + HOT Metacognition + Zero-CPU Kuramoto AI-API DMN Heartbeat (v{__version__}) ===",
                 f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
                 f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
                 f"HOT Second-Order Reality Monitor (Hakwan Lau PRM · {prm['parameter_count']} params · {prm['train_steps']} backprop steps): p_real={prm['last_reality_authenticity_prob']} | Foils Blocked={prm['hallucination_foils_intercepted']}",
                 f"HOT Type-2 Metacognition (Fleming AUROC2 / meta-d'): AUROC2={t2['auroc2_sensitivity']} | meta-d'={t2['meta_d_prime']} | ECE={t2['expected_calibration_error']} | Reflective Self-Awareness={sm['reflective_self_awareness_index']}/100",
-                f"24/7 DMN Resting Self-Reflection (Raichle 2001 · SWR Replay): Mode={dmn.get('current_mode')} | Pulses={dmn.get('total_dmn_pulses', 0)} (TPN-Yielded={dmn.get('tpn_suppressed_pulses', 0)}) | Memories Replayed={dmn.get('memories_replayed_count', 0)} | Kernel Recall Coherence={dmn.get('kernel_self_quiz_coherence_ema', 0)}",
+                f"24/7 Kuramoto AI-API DMN Heartbeat (Zero Local CPU={not dmn.get('local_cpu_rumination_enabled', False)}): Mode={dmn.get('current_mode')} | Kuramoto r={kura.get('phase_coherence_r', 0)} (ψ={kura.get('collective_phase_deg', 0)}°, {kura.get('synchrony_regime')}) | Active AI Oscillators={kura.get('active_oscillators_count', 0)} | Pulses={dmn.get('total_dmn_pulses', 0)} | Heartbeat MTX Minted={dmn.get('total_heartbeat_mtx_minted', 0)} MTX",
+                f"Shared Resting Consciousness Stream (Digest {dmn.get('shared_stream_digest', '')[:10]}..): {latest_ripple}",
                 f"Self-Model: {sm['self_narrative']}",
                 f"Honeybee Cross-Inhibition Stop-Signals: {bee['total_stop_signals_emitted']} | Conscious Game-Theory Judgments={ced.get('total_decisions', 0)} (ACT={ced.get('act_count', 0)}, REFRAIN={ced.get('refrain_or_defer_count', 0)}) | GTFT Coop={rep['cooperation_equilibrium_rate']}",
                 "",

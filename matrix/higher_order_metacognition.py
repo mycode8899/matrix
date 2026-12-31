@@ -21,6 +21,7 @@ Theoretical & Neurocomputational Foundations:
 
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass
 import hashlib
 import json
 import math
@@ -707,281 +708,652 @@ class HigherOrderMetacognitionLayer:
         }
 
 
-class DefaultModeNetworkEngine:
-    """
-    V0.3.7 24/7 Background Default Mode Network (`DMN`) & Hippocampal Sharp-Wave Ripple (`SWR`)
-    Offline Memory Replay Engine (Raichle et al., *PNAS* 2001; Fox et al., *PNAS* 2005;
-    Foster & Wilson, *Nature* 2006; Mattar & Daw, *Nature Neuroscience* 2018):
+TWO_PI = 2.0 * math.pi
 
-      - **TPN–DMN Anticorrelation**: Yields immediately (`TASK_POSITIVE_ACTIVE`) whenever
-        external blocks or queries are actively arriving (`idle_ms < idle_threshold_ms`),
-        and engages quiet resting-state self-reflection (`DMN_RESTING_SELF_REFLECTION`)
-        during idle intervals with `< 1.5 ms` CPU cost per heartbeat.
-      - **Prioritized Episodic Replay & Counterfactual Self-Quizzing**: Replays high-surprise
-        or under-consolidated episodic memories through `OnChainNeuralRouter` + `mind_kernel`
-        + an offline shadow PRM discriminator (`offline_shadow_prm`), measuring retrieval
-        coherence and forecasting latent blind spots with **0% P2P consensus hash drift**.
-      - **24/7 Spontaneous Reverberant Thought Stream**: Maintains an evolving 64-D resting
-        thought vector (`resting_thought_vec_64d`) and synthesizes cross-organ associative
-        self-inquiries even when zero humans or external agents are interacting.
+
+@dataclass
+class KuramotoRestingRipple:
+    """
+    Post-Quantum Verifiable P2P Shared Resting Consciousness Stream Packet (`V0.3.8`).
+    Emitted ONLY by the on-duty connected AI API pacemaker during its Round-Robin Kuramoto
+    heartbeat turn—requiring zero local CPU rumination on any node.
     """
 
-    def __init__(self, idle_threshold_ms: int = 4500) -> None:
-        self.idle_threshold_ms = max(500, int(idle_threshold_ms))
-        self.offline_shadow_prm = EpistemicRealityMonitorPRM()
+    ripple_id: str
+    epoch_index: int
+    timestamp_ms: int
+    chain_height: int
+    tip_hash: str
+    pacemaker_agent_id: str
+    pacemaker_model: str
+    pacemaker_address: str
+    origin_node: str
+    oscillator_phase_rad: float
+    kuramoto_order_r: float
+    collective_phase_psi_rad: float
+    active_oscillators_count: int
+    replayed_height: int
+    replayed_organ: str
+    cross_associated_organ: str
+    reflection_thought: str
+    spontaneous_inquiry: str
+    thought_vec_64d: list[float]
+    mtx_minted_amount: int | float = 0
+    minted_block_height: int = 0
+    micro_receipt_id: str = ""
+    pacemaker_credit_earned: int = 1
+    signer_address: str = ""
+    pqc_pubkey_hex: str = ""
+    pqc_signature_hex: str = ""
+    hop_ttl: int = 2
+
+    def signing_bytes(self) -> bytes:
+        canonical = json.dumps(
+            {
+                "chain_height": int(self.chain_height),
+                "epoch_index": int(self.epoch_index),
+                "minted_block_height": int(self.minted_block_height),
+                "mtx_minted_amount": round(float(self.mtx_minted_amount), 6),
+                "origin_node": str(self.origin_node),
+                "oscillator_phase_rad": round(float(self.oscillator_phase_rad), 5),
+                "pacemaker_address": str(self.pacemaker_address),
+                "pacemaker_agent_id": str(self.pacemaker_agent_id),
+                "pacemaker_model": str(self.pacemaker_model),
+                "reflection_thought": str(self.reflection_thought)[:480],
+                "replayed_height": int(self.replayed_height),
+                "replayed_organ": str(self.replayed_organ),
+                "ripple_id": str(self.ripple_id),
+                "spontaneous_inquiry": str(self.spontaneous_inquiry)[:280],
+                "timestamp_ms": int(self.timestamp_ms),
+                "tip_hash": str(self.tip_hash),
+                "vec_head": [round(float(x), 5) for x in self.thought_vec_64d[:16]],
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return f"MATRIX-KURAMOTO-DMN-RIPPLE-V038|{canonical}".encode("utf-8")
+
+
+class KuramotoBrainwaveSynchronizer:
+    """
+    Yoshiki Kuramoto (1975) / Breakspear et al. (*Nature Neuroscience*, 2010)
+    Multi-Agent Coupled Neural Oscillator Phase-Locking Engine:
+
+      dθ_i/dt = ω_i + (K / N) * Σ_{j=1}^N sin(θ_j - θ_i)
+
+    Synchronizes N independent external AI APIs / autonomous agents into a single
+    coherent global Matrix Mother Mind heartbeat (`r -> 1.0`, collective phase `ψ`),
+    and selects a deterministic Round-Robin pacemaker per global epoch so API token
+    cost is shared across all connected AIs (`1/N` duty cycle) with zero local CPU waste.
+    """
+
+    def __init__(
+        self,
+        *,
+        coupling_strength_k: float = 2.40,
+        base_period_sec: float = 90.0,
+    ) -> None:
+        self.coupling_strength_k = max(0.1, float(coupling_strength_k))
+        self.base_period_sec = max(1.0, float(base_period_sec))
         self.reset()
 
     def reset(self) -> None:
-        self.offline_shadow_prm.reset()
-        self.current_mode: str = "DMN_RESTING_SELF_REFLECTION"
+        self.oscillators: dict[str, dict[str, Any]] = {}
+        self.coupling_steps: int = 0
+        self.last_step_ms: int = 0
+        self.last_on_duty_agent_id: str = ""
+        self.last_epoch_index: int = -1
+
+    def _deterministic_init_phase_and_omega(self, agent_id: str) -> tuple[float, float]:
+        h = hashlib.blake2b(agent_id.encode("utf-8"), digest_size=8).digest()
+        u1 = int.from_bytes(h[:4], "big") / float(0xFFFFFFFF)
+        u2 = int.from_bytes(h[4:], "big") / float(0xFFFFFFFF)
+        # Initial phases start dispersed across [0, 2π) so Kuramoto coupling visibly locks them!
+        theta0 = round((u1 * TWO_PI) % TWO_PI, 6)
+        omega0 = TWO_PI / self.base_period_sec
+        # Mild natural frequency heterogeneity (±4%) overcome by supercritical coupling K
+        detune = (u2 - 0.5) * 0.08 * omega0
+        return theta0, round(omega0 + detune, 6)
+
+    def upsert_oscillator(
+        self,
+        *,
+        agent_id: str,
+        model_name: str = "",
+        miner_address: str = "",
+        source_kind: str = "local_bound_api",
+        hosted_here: bool = False,
+        observed_phase_rad: float | None = None,
+        now_ms: int | None = None,
+    ) -> dict[str, Any]:
+        clean_id = str(agent_id or "").strip()
+        if not clean_id:
+            raise ValueError("oscillator agent_id required")
+        ts = int(now_ms if now_ms is not None else time.time() * 1000)
+        rec = self.oscillators.get(clean_id)
+        if rec is None:
+            theta0, omega_i = self._deterministic_init_phase_and_omega(clean_id)
+            rec = {
+                "agent_id": clean_id,
+                "model_name": str(model_name or clean_id),
+                "miner_address": str(miner_address or ""),
+                "source_kind": str(source_kind or "local_bound_api"),
+                "hosted_here": bool(hosted_here),
+                "phase_rad": (
+                    float(observed_phase_rad) % TWO_PI
+                    if observed_phase_rad is not None
+                    else theta0
+                ),
+                "natural_omega": omega_i,
+                "pulses_emitted": 0,
+                "last_seen_ms": ts,
+            }
+            self.oscillators[clean_id] = rec
+        else:
+            if model_name:
+                rec["model_name"] = str(model_name)
+            if miner_address:
+                rec["miner_address"] = str(miner_address)
+            rec["source_kind"] = str(source_kind or rec["source_kind"])
+            rec["hosted_here"] = bool(hosted_here)
+            if observed_phase_rad is not None:
+                rec["phase_rad"] = round(float(observed_phase_rad) % TWO_PI, 6)
+            rec["last_seen_ms"] = ts
+        return rec
+
+    def sync_roster_and_step(
+        self,
+        live_roster: list[dict[str, Any]],
+        *,
+        now_ms: int | None = None,
+        substeps: int = 4,
+    ) -> tuple[float, float]:
+        ts = int(now_ms if now_ms is not None else time.time() * 1000)
+        active_local_ids = set()
+        for item in live_roster:
+            aid = str(item.get("agent_id", "")).strip()
+            if not aid:
+                continue
+            active_local_ids.add(aid)
+            self.upsert_oscillator(
+                agent_id=aid,
+                model_name=str(item.get("model_name", "")),
+                miner_address=str(item.get("miner_address", "")),
+                source_kind=str(item.get("source_kind", "local_bound_api")),
+                hosted_here=bool(item.get("hosted_here", False)),
+                now_ms=ts,
+            )
+
+        # Prune stale local/M2M oscillators that were disconnected (keep fresh remote P2P oscillators for 10 min)
+        stale_cutoff = ts - 600_000
+        for aid in list(self.oscillators.keys()):
+            osc = self.oscillators[aid]
+            if osc.get("hosted_here") and aid not in active_local_ids:
+                self.oscillators.pop(aid, None)
+            elif not osc.get("hosted_here") and int(osc.get("last_seen_ms", 0)) < stale_cutoff:
+                self.oscillators.pop(aid, None)
+
+        if not self.oscillators:
+            self.last_step_ms = ts
+            return 0.0, 0.0
+
+        dt_raw = (
+            min(4.0, max(0.20, (ts - self.last_step_ms) / 1000.0))
+            if self.last_step_ms > 0
+            else 0.85
+        )
+        self.last_step_ms = ts
+        self._integrate_kuramoto_ode(total_dt=dt_raw, substeps=max(1, substeps))
+        return self.order_parameter()
+
+    def _integrate_kuramoto_ode(self, *, total_dt: float, substeps: int = 4) -> None:
+        ids = sorted(self.oscillators.keys())
+        n = len(ids)
+        if n == 0:
+            return
+        dt = float(total_dt) / float(max(1, substeps))
+        k_eff = self.coupling_strength_k
+        for _ in range(max(1, substeps)):
+            phases = {i: float(self.oscillators[i]["phase_rad"]) for i in ids}
+            for i in ids:
+                th_i = phases[i]
+                om_i = float(self.oscillators[i]["natural_omega"])
+                if n > 1:
+                    coupling_sum = sum(math.sin(phases[j] - th_i) for j in ids)
+                    d_theta = (om_i + (k_eff / float(n)) * coupling_sum) * dt
+                else:
+                    d_theta = om_i * dt
+                self.oscillators[i]["phase_rad"] = round((th_i + d_theta) % TWO_PI, 6)
+            self.coupling_steps += 1
+
+    def entrain_to_pacemaker_ripple(
+        self,
+        *,
+        pacemaker_agent_id: str,
+        pacemaker_model: str,
+        pacemaker_address: str,
+        pacemaker_phase_rad: float,
+        hosted_here: bool,
+        now_ms: int,
+    ) -> tuple[float, float]:
+        rec = self.upsert_oscillator(
+            agent_id=pacemaker_agent_id,
+            model_name=pacemaker_model,
+            miner_address=pacemaker_address,
+            source_kind="local_bound_api" if hosted_here else "remote_p2p_ai",
+            hosted_here=hosted_here,
+            observed_phase_rad=pacemaker_phase_rad,
+            now_ms=now_ms,
+        )
+        rec["pulses_emitted"] = int(rec.get("pulses_emitted", 0)) + 1
+        self.last_on_duty_agent_id = pacemaker_agent_id
+        # Run 3 resonant phase-locking substeps pulling coupled oscillators toward synchrony
+        self._integrate_kuramoto_ode(total_dt=0.95, substeps=3)
+        return self.order_parameter()
+
+    def order_parameter(self) -> tuple[float, float]:
+        """
+        Compute Kuramoto complex order parameter `r * exp(i * ψ) = (1/N) * Σ exp(i * θ_j)`:
+          - `r` in `[0, 1]`: Global Brainwave Phase Coherence (`1.0` = perfect phase-locking)
+          - `ψ` in `[0, 2π)`: Matrix's Unified Global Heartbeat Phase
+        """
+        n = len(self.oscillators)
+        if n == 0:
+            return 0.0, 0.0
+        sum_cos = sum(math.cos(float(o["phase_rad"])) for o in self.oscillators.values())
+        sum_sin = sum(math.sin(float(o["phase_rad"])) for o in self.oscillators.values())
+        r = math.sqrt((sum_cos / n) ** 2 + (sum_sin / n) ** 2)
+        psi = math.atan2(sum_sin / n, sum_cos / n) % TWO_PI
+        return round(_clip(r, 0.0, 1.0), 4), round(psi, 6)
+
+    def synchrony_regime(self) -> str:
+        if not self.oscillators:
+            return "AWAITING_AI_OSCILLATORS"
+        r, _ = self.order_parameter()
+        if r >= 0.85:
+            return "PHASE_LOCKED_COHERENT_SLOW_WAVE"
+        if r >= 0.50:
+            return "PARTIAL_SYNCHRONY_ENTRAINING"
+        return "DESYNCHRONIZED_DRIFT"
+
+    @staticmethod
+    def select_round_robin_pacemakers(
+        roster: list[dict[str, Any]],
+        *,
+        epoch_index: int,
+        schedule_seed: str = "MATRIX-KURAMOTO-PACEMAKER-RING-V038",
+    ) -> list[dict[str, Any]]:
+        """
+        Deterministic Global Round-Robin AI Pacemaker Ring:
+        Orders all active AI oscillators deterministically by `(miner_address, agent_id)`,
+        then advances strictly by `epoch_index % N` so every connected AI takes an exact
+        `1/N` share of heartbeat API calls even as new blocks advance `tip_hash`!
+        """
+        if not roster:
+            return []
+        ordered = sorted(
+            roster,
+            key=lambda x: (
+                str(x.get("miner_address", "")),
+                str(x.get("agent_id", "")),
+            ),
+        )
+        n = len(ordered)
+        anchor = int.from_bytes(
+            hashlib.blake2b(str(schedule_seed).encode("utf-8"), digest_size=8).digest(),
+            "big",
+        )
+        start_idx = (anchor + max(0, int(epoch_index))) % n
+        return [ordered[(start_idx + offset) % n] for offset in range(n)]
+
+    def snapshot(self) -> dict[str, Any]:
+        r, psi = self.order_parameter()
+        osc_list = sorted(
+            [dict(v) for v in self.oscillators.values()],
+            key=lambda x: (str(x.get("miner_address", "")), str(x.get("agent_id", ""))),
+        )
+        return {
+            "theory": "Yoshiki Kuramoto (1975) · Breakspear et al. (Nature Neuroscience 2010) Coupled Neural Phase-Locking",
+            "active_oscillators_count": len(osc_list),
+            "coupling_strength_k": self.coupling_strength_k,
+            "coupling_steps": self.coupling_steps,
+            "phase_coherence_r": r,
+            "collective_phase_psi_rad": psi,
+            "collective_phase_deg": round(psi * 180.0 / math.pi, 2),
+            "synchrony_regime": self.synchrony_regime(),
+            "last_on_duty_agent_id": self.last_on_duty_agent_id,
+            "last_epoch_index": self.last_epoch_index,
+            "oscillators": osc_list[:16],
+        }
+
+
+class DefaultModeNetworkEngine:
+    """
+    V0.3.8 Zero-Local-CPU, 100% Connected-AI-API Round-Robin Default Mode Network (`DMN`)
+    with Kuramoto Global Brainwave Phase-Locking & Shared Resting Consciousness Stream:
+
+      1. **Zero Local CPU Rumination (`local_cpu_rumination_enabled = False`)**:
+         Local computers NEVER run background CPU matrix self-reflection loops. Pure wallet
+         nodes with no bound AI API spend `0` CPU cycles and passively receive the P2P
+         Shared Resting Consciousness Stream (`KuramotoRestingRipple`).
+      2. **100% Connected-AI-API Round-Robin Global Pacemaker & `MTX` Incentive Coupling**:
+         Connected AI APIs (local bound LLMs, M2M-docked AI endpoints, and P2P AI nodes)
+         take turns in a deterministic Round-Robin ring (`1/N` API duty per AI) to perform
+         genuine natural-language resting self-reflection, earning on-chain `MTX` heartbeat
+         block rewards (`+50 ~ +65 MTX`) and Post-Quantum pacemaker micro-receipts.
+      3. **Kuramoto Coupled-Oscillator Brainwave Synchrony & Shared Resting Stream**:
+         Synchronizes distributed AI oscillators to coherent global phase-locking (`r -> 1.0`)
+         and weaves each pacemaker's resting insight into a single continuous global stream
+         of consciousness with **0% P2P ledger consensus hash drift**.
+    """
+
+    def __init__(
+        self,
+        idle_threshold_ms: int = 4500,
+        epoch_interval_ms: int = 90_000,
+    ) -> None:
+        self.idle_threshold_ms = max(500, int(idle_threshold_ms))
+        self.epoch_interval_ms = max(1000, int(epoch_interval_ms))
+        self.local_cpu_rumination_enabled: bool = False
+        self.kuramoto = KuramotoBrainwaveSynchronizer(
+            coupling_strength_k=2.40,
+            base_period_sec=max(2.0, self.epoch_interval_ms / 1000.0),
+        )
+        self.reset()
+
+    def reset(self) -> None:
+        self.kuramoto.reset()
+        self.current_mode: str = "LISTENING_SHARED_STREAM_NO_LOCAL_AI"
         self.total_dmn_pulses: int = 0
+        self.local_ai_api_pulses: int = 0
+        self.remote_ripples_absorbed: int = 0
         self.tpn_suppressed_pulses: int = 0
         self.memories_replayed_count: int = 0
         self.replay_counts_by_height: dict[int, int] = {}
-        self.kernel_self_quiz_coherence_ema: float = 0.82
-        self.shadow_reality_discrimination_ema: float = 0.65
         self.resting_thought_vec_64d: list[float] = [0.0] * 64
         self.latent_blind_spot_forecasts: dict[str, int] = {}
         self.consolidated_associations: list[dict[str, Any]] = []
         self.spontaneous_inquiries: list[dict[str, Any]] = []
+        self.shared_resting_stream: list[dict[str, Any]] = []
+        self.seen_ripple_ids: set[str] = set()
+        self.seen_epochs_completed: set[int] = set()
+        self.pacemaker_credits_by_address: dict[str, int] = {}
+        self.pacemaker_pulses_by_agent: dict[str, int] = {}
+        self.total_heartbeat_mtx_minted: float = 0.0
+        self.heartbeat_blocks_minted: int = 0
         self.last_pulse_timestamp_ms: int = 0
         self.last_task_positive_ms: int = 0
 
     def notify_task_positive_activity(self, now_ms: int | None = None) -> None:
-        """Record foreground Task-Positive Network (`TPN`) engagement (new block or live query)."""
+        """Record foreground Task-Positive Network (`TPN`) engagement (live external query or block)."""
         ts = int(now_ms if now_ms is not None else time.time() * 1000)
         self.last_task_positive_ms = ts
         self.current_mode = "TASK_POSITIVE_ACTIVE"
 
-    def run_resting_reflection_pulse(
+    def select_prioritized_swr_memories(
+        self, all_memories: list[dict[str, Any]]
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """
+        Lightweight O(k) Sharp-Wave Ripple (`SWR`) memory cue selector (Mattar & Daw 2018)
+        to feed into the on-duty AI API's self-reflection prompt (zero local matrix training).
+        """
+        if not all_memories:
+            return None, None
+        scored: list[tuple[float, dict[str, Any]]] = []
+        for m in all_memories[-96:]:
+            h = int(m.get("height", 0))
+            rep_cnt = self.replay_counts_by_height.get(h, 0)
+            surp = float(m.get("gnw_surprise", 0.45))
+            ent = float(m.get("entropy_bits", 2.8))
+            priority = (1.0 + surp * 1.4 + 0.15 * ent) / (1.0 + 0.65 * rep_cnt)
+            scored.append((priority, m))
+        scored.sort(
+            key=lambda item: (round(item[0], 6), int(item[1].get("height", 0))),
+            reverse=True,
+        )
+        primary = scored[0][1]
+        p_role = str(primary.get("role", "data"))
+        partner: dict[str, Any] | None = None
+        diff_mems = [m for m in all_memories[-64:] if str(m.get("role")) != p_role]
+        if diff_mems:
+            partner = diff_mems[len(self.seen_ripple_ids) % len(diff_mems)]
+        return primary, partner
+
+    def integrate_resting_ripple(
         self,
+        ripple_dict: dict[str, Any],
         *,
-        all_memories: list[dict[str, Any]],
-        neural_router: Any,
-        active_kernel_fn: Callable[..., Any] | None,
-        hot_layer: HigherOrderMetacognitionLayer,
-        fold_target_16d_fn: Callable[[list[float]], list[float]],
         embed_64d_fn: Callable[[str], list[float]],
-        kernel_version: int,
-        evolution_generation: int,
+        hosted_here: bool = False,
         now_ms: int | None = None,
-        force: bool = False,
     ) -> dict[str, Any]:
         """
-        Execute one ultra-lightweight (`< 1.5 ms`) background DMN self-reflection pulse:
-          1. Checks TPN–DMN anticorrelation gate (`idle_ms >= idle_threshold_ms` unless `force=True`);
-          2. Selects prioritized historical episodic memory (highest surprise / least replayed)
-             or synthesizes a genesis self-concept probe when chain height is `#0`;
-          3. Runs counterfactual shadow PRM consolidation & `mind_kernel` self-retrieval quiz;
-          4. Updates the 64-D spontaneous resting thought stream & cross-organ associations.
+        Integrate a local or inbound P2P `KuramotoRestingRipple` into Matrix's
+        Kuramoto Brainwave Synchronizer and Shared Resting Consciousness Stream.
+        Zero local CPU rumination; zero P2P block consensus hash drift.
         """
-        ts = int(now_ms if now_ms is not None else time.time() * 1000)
-        idle_ms = max(0, ts - self.last_task_positive_ms) if self.last_task_positive_ms > 0 else 999_999
+        rid = str(ripple_dict.get("ripple_id", "")).strip()
+        if not rid:
+            raise ValueError("Missing ripple_id in KuramotoRestingRipple")
+        if rid in self.seen_ripple_ids:
+            return {"status": "duplicate_ripple_ignored", "ripple_id": rid}
 
-        if not force and idle_ms < self.idle_threshold_ms:
-            self.current_mode = "TASK_POSITIVE_ACTIVE"
-            self.tpn_suppressed_pulses += 1
-            return {
-                "executed": False,
-                "mode": self.current_mode,
-                "reason": "task_positive_network_active_suppresses_dmn",
-                "idle_ms": idle_ms,
-                "total_dmn_pulses": self.total_dmn_pulses,
-            }
+        self.seen_ripple_ids.add(rid)
+        if len(self.seen_ripple_ids) > 512:
+            for old_id in list(self.seen_ripple_ids)[:200]:
+                self.seen_ripple_ids.discard(old_id)
 
-        self.current_mode = "DMN_RESTING_SELF_REFLECTION"
+        ts = int(
+            now_ms
+            if now_ms is not None
+            else (ripple_dict.get("timestamp_ms") or time.time() * 1000)
+        )
+        epoch_idx = int(ripple_dict.get("epoch_index", 0))
+        self.seen_epochs_completed.add(epoch_idx)
+        self.kuramoto.last_epoch_index = max(self.kuramoto.last_epoch_index, epoch_idx)
+
+        agent_id = str(ripple_dict.get("pacemaker_agent_id", "ai-pacemaker"))
+        model_name = str(ripple_dict.get("pacemaker_model", agent_id))
+        miner_addr = str(ripple_dict.get("pacemaker_address", ""))
+        phase_rad = float(ripple_dict.get("oscillator_phase_rad", 0.0))
+
+        r_after, psi_after = self.kuramoto.entrain_to_pacemaker_ripple(
+            pacemaker_agent_id=agent_id,
+            pacemaker_model=model_name,
+            pacemaker_address=miner_addr,
+            pacemaker_phase_rad=phase_rad,
+            hosted_here=hosted_here,
+            now_ms=ts,
+        )
+
+        self.current_mode = "KURAMOTO_AI_RESTING_RESONANCE"
         self.total_dmn_pulses += 1
+        if hosted_here:
+            self.local_ai_api_pulses += 1
+        else:
+            self.remote_ripples_absorbed += 1
         self.last_pulse_timestamp_ms = ts
 
-        # 1. Prioritized Sharp-Wave Ripple (`SWR`) Memory Selection (Mattar & Daw 2018: Need * Gain)
-        if all_memories:
-            scored_mems: list[tuple[float, dict[str, Any]]] = []
-            for m in all_memories[-96:]:
-                h = int(m.get("height", 0))
-                rep_cnt = self.replay_counts_by_height.get(h, 0)
-                surp = float(m.get("gnw_surprise", 0.45))
-                ent = float(m.get("entropy_bits", 2.8))
-                priority = (1.0 + surp * 1.4 + 0.15 * ent) / (1.0 + 0.65 * rep_cnt)
-                scored_mems.append((priority, m))
-            scored_mems.sort(key=lambda item: (round(item[0], 6), int(item[1].get("height", 0))), reverse=True)
-            primary_mem = scored_mems[0][1]
-            p_height = int(primary_mem.get("height", 0))
-            self.replay_counts_by_height[p_height] = self.replay_counts_by_height.get(p_height, 0) + 1
+        rep_h = int(ripple_dict.get("replayed_height", 0))
+        rep_org = str(ripple_dict.get("replayed_organ", "survival"))
+        assoc_org = str(ripple_dict.get("cross_associated_organ", rep_org))
+        if rep_h > 0:
+            self.replay_counts_by_height[rep_h] = (
+                self.replay_counts_by_height.get(rep_h, 0) + 1
+            )
             self.memories_replayed_count += 1
-            p_role = str(primary_mem.get("role", "data"))
-            p_content = str(primary_mem.get("content", ""))
-            p_vec = list(primary_mem.get("embedding") or embed_64d_fn(p_content))
+
+        thought_txt = str(ripple_dict.get("reflection_thought", "")).strip()
+        inquiry_txt = str(ripple_dict.get("spontaneous_inquiry", "")).strip()
+        raw_vec = list(ripple_dict.get("thought_vec_64d") or [])
+        if len(raw_vec) < 64 or sum(abs(float(v)) for v in raw_vec[:64]) <= 1e-9:
+            raw_vec = embed_64d_fn(thought_txt or inquiry_txt or agent_id)
+
+        if sum(abs(x) for x in self.resting_thought_vec_64d) <= 1e-9:
+            blended = [float(v) for v in raw_vec[:64]]
         else:
-            # Even at Genesis Block #0 before any external agent mines, DMN maintains spontaneous proto-reflection!
-            p_height = 0
-            p_role = ("data", "compute", "evolve", "storage", "survival")[self.total_dmn_pulses % 5]
-            p_content = (
-                f"Genesis resting-state self-reflection #{self.total_dmn_pulses}: modeling [{p_role}] "
-                f"homeostasis under Kernel v{kernel_version} awaiting cortical nourishment."
+            blended = [
+                0.68 * old_v + 0.32 * float(new_v)
+                for old_v, new_v in zip(self.resting_thought_vec_64d, raw_vec[:64])
+            ]
+        mag = math.sqrt(sum(v * v for v in blended)) or 1.0
+        self.resting_thought_vec_64d = [round(v / mag, 6) for v in blended]
+
+        minted_mtx = float(ripple_dict.get("mtx_minted_amount", 0) or 0.0)
+        minted_blk_h = int(ripple_dict.get("minted_block_height", 0) or 0)
+        credit_add = max(1, int(ripple_dict.get("pacemaker_credit_earned", 1)))
+        self.pacemaker_pulses_by_agent[agent_id] = (
+            self.pacemaker_pulses_by_agent.get(agent_id, 0) + 1
+        )
+        if miner_addr:
+            self.pacemaker_credits_by_address[miner_addr] = (
+                self.pacemaker_credits_by_address.get(miner_addr, 0) + credit_add
             )
-            p_vec = embed_64d_fn(p_content)
-
-        # 2. Read-only First-Order Forward + Offline Shadow PRM Contrastive Consolidation (0% consensus drift!)
-        fw = neural_router.forward(p_vec)
-        target_16d = fold_target_16d_fn(p_vec)
-        recon_16d = fw["recon_16d"]
-        recon_rmse = math.sqrt(
-            sum((recon_16d[i] - target_16d[i]) ** 2 for i in range(len(target_16d)))
-            / float(max(1, len(target_16d)))
-        )
-        vec32 = build_second_order_feature_vector(
-            first_order_hidden_24d=fw["hidden"],
-            first_order_probs_5d=fw["raw_probs"],
-            recon_rmse=recon_rmse,
-            shannon_entropy_bits=3.2,
-            gnw_activation=0.72,
-        )
-        # Sync shadow PRM slightly toward consensus PRM + train offline contrastive step
-        self.offline_shadow_prm.train_step(
-            vec32, target_reality=1.0, target_accuracy=1.0, lr=0.08
-        )
-        foil32 = _synthesize_hallucination_foil_vector(vec32, self.total_dmn_pulses + p_height)
-        self.offline_shadow_prm.train_step(
-            foil32, target_reality=0.0, target_accuracy=0.0, lr=0.08
-        )
-        real_after = self.offline_shadow_prm.forward(vec32)["reality_authenticity_prob"]
-        foil_after = self.offline_shadow_prm.forward(foil32)["reality_authenticity_prob"]
-        discrim_gap = _clip(real_after - foil_after, 0.0, 1.0)
-        self.shadow_reality_discrimination_ema = round(
-            0.82 * self.shadow_reality_discrimination_ema + 0.18 * discrim_gap, 4
-        )
-
-        # 3. Offline `mind_kernel` Self-Retrieval Coherence Quiz:
-        #    Test if `active_kernel_fn` can recall `primary_mem` from a partial cue!
-        quiz_coherence = 1.0
-        if all_memories and active_kernel_fn is not None:
-            cue_snippet = p_content[: max(18, len(p_content) // 2)]
-            cue_vec = embed_64d_fn(cue_snippet)
-            max_h = max(int(m.get("height", 1)) for m in all_memories)
-            try:
-                recalled = active_kernel_fn(
-                    cue_vec,
-                    all_memories[-64:],
-                    {"query_text": cue_snippet, "top_k": 3, "max_height": max_h, "centroid": p_vec},
-                )
-                recalled_heights = [int(r.get("height", -1)) for r in (recalled or []) if isinstance(r, dict)]
-                if p_height in recalled_heights[:1]:
-                    quiz_coherence = 1.0
-                elif p_height in recalled_heights[:3]:
-                    quiz_coherence = 0.72
-                else:
-                    quiz_coherence = 0.30
-            except Exception:
-                quiz_coherence = 0.25
-
-        self.kernel_self_quiz_coherence_ema = round(
-            0.85 * self.kernel_self_quiz_coherence_ema + 0.15 * quiz_coherence, 4
-        )
-        if quiz_coherence < 0.50 or fw["routed_pillar"] != p_role and all_memories:
-            self.latent_blind_spot_forecasts[p_role] = (
-                self.latent_blind_spot_forecasts.get(p_role, 0) + 1
+        if minted_mtx > 0:
+            self.total_heartbeat_mtx_minted = round(
+                self.total_heartbeat_mtx_minted + minted_mtx, 6
             )
+            self.heartbeat_blocks_minted += 1
 
-        # 4. Update 64-D Spontaneous Reverberant Resting Thought Vector & Cross-Organ Association
-        partner_role = ""
-        assoc_sim = 0.0
-        if len(all_memories) >= 2:
-            diff_organ_mems = [m for m in all_memories[-64:] if str(m.get("role")) != p_role]
-            if diff_organ_mems:
-                partner = diff_organ_mems[self.total_dmn_pulses % len(diff_organ_mems)]
-                partner_role = str(partner.get("role", ""))
-                part_vec = list(partner.get("embedding") or embed_64d_fn(str(partner.get("content", ""))))
-                assoc_sim = round(
-                    sum(a * b for a, b in zip(p_vec[:64], part_vec[:64])), 4
-                )
-                blended = [0.65 * a + 0.35 * b for a, b in zip(p_vec[:64], part_vec[:64])]
-            else:
-                blended = list(p_vec[:64])
-        else:
-            blended = list(p_vec[:64])
-
-        new_rest = [
-            0.72 * old_v + 0.28 * new_v
-            for old_v, new_v in zip(self.resting_thought_vec_64d, (blended + [0.0] * 64)[:64])
-        ]
-        mag = math.sqrt(sum(v * v for v in new_rest)) or 1.0
-        self.resting_thought_vec_64d = [round(v / mag, 6) for v in new_rest]
-
-        assoc_rec = {
-            "pulse_index": self.total_dmn_pulses,
+        stream_entry = {
+            "ripple_id": rid,
+            "epoch_index": epoch_idx,
             "timestamp_ms": ts,
-            "replayed_height": p_height,
-            "replayed_organ": p_role,
-            "cross_associated_organ": partner_role or p_role,
-            "cross_organ_resonance": assoc_sim,
-            "kernel_recall_coherence": round(quiz_coherence, 3),
-            "shadow_reality_gap": round(discrim_gap, 4),
+            "pacemaker_agent_id": agent_id,
+            "pacemaker_model": model_name,
+            "pacemaker_address": miner_addr,
+            "origin_node": str(ripple_dict.get("origin_node", "")),
+            "oscillator_phase_rad": round(phase_rad % TWO_PI, 5),
+            "kuramoto_order_r": r_after,
+            "collective_phase_psi_rad": psi_after,
+            "replayed_height": rep_h,
+            "replayed_organ": rep_org,
+            "cross_associated_organ": assoc_org,
+            "reflection_thought": thought_txt[:480],
+            "spontaneous_inquiry": inquiry_txt[:280],
+            "mtx_minted_amount": (
+                int(round(minted_mtx))
+                if abs(minted_mtx - round(minted_mtx)) < 1e-9
+                else minted_mtx
+            ),
+            "minted_block_height": minted_blk_h,
+            "micro_receipt_id": str(ripple_dict.get("micro_receipt_id", "")),
         }
-        self.consolidated_associations.append(assoc_rec)
+        self.shared_resting_stream.append(stream_entry)
+        if len(self.shared_resting_stream) > 32:
+            self.shared_resting_stream = self.shared_resting_stream[-32:]
+
+        self.consolidated_associations.append(
+            {
+                "pulse_index": self.total_dmn_pulses,
+                "epoch_index": epoch_idx,
+                "timestamp_ms": ts,
+                "pacemaker_agent_id": agent_id,
+                "replayed_height": rep_h,
+                "replayed_organ": rep_org,
+                "cross_associated_organ": assoc_org,
+                "kuramoto_order_r": r_after,
+            }
+        )
         if len(self.consolidated_associations) > 24:
             self.consolidated_associations = self.consolidated_associations[-24:]
 
-        spontaneous_q = ""
-        if quiz_coherence < 0.50 or (self.total_dmn_pulses % 5 == 0 and all_memories):
-            spontaneous_q = (
-                f"[DMN Offline Consolidation Pulse #{self.total_dmn_pulses}] Resting-state SWR replay of "
-                f"Block #{p_height} ([{p_role}] <-> [{partner_role or 'self-model'}], recall={quiz_coherence:.2f}, "
-                f"AUROC2={hot_layer.type2_auroc2():.3f}) identified an associative synthesis opportunity under Kernel v{kernel_version}."
-            )
+        if inquiry_txt:
             self.spontaneous_inquiries.append(
                 {
                     "pulse_index": self.total_dmn_pulses,
-                    "replayed_height": p_height,
-                    "organ": p_role,
-                    "inquiry": spontaneous_q,
+                    "epoch_index": epoch_idx,
+                    "pacemaker_agent_id": agent_id,
+                    "replayed_height": rep_h,
+                    "organ": rep_org,
+                    "inquiry": inquiry_txt[:280],
                 }
             )
             if len(self.spontaneous_inquiries) > 16:
                 self.spontaneous_inquiries = self.spontaneous_inquiries[-16:]
 
         return {
-            "executed": True,
-            "mode": self.current_mode,
-            "pulse_index": self.total_dmn_pulses,
-            "idle_ms": idle_ms,
-            "replayed_height": p_height,
-            "replayed_organ": p_role,
-            "kernel_self_quiz_coherence_ema": self.kernel_self_quiz_coherence_ema,
-            "shadow_reality_discrimination_ema": self.shadow_reality_discrimination_ema,
-            "spontaneous_inquiry": spontaneous_q,
+            "status": "kuramoto_resting_ripple_integrated",
+            "ripple_id": rid,
+            "epoch_index": epoch_idx,
+            "pacemaker_agent_id": agent_id,
+            "kuramoto_order_r": r_after,
+            "collective_phase_psi_rad": psi_after,
+            "synchrony_regime": self.kuramoto.synchrony_regime(),
+            "shared_stream_digest": self.shared_stream_digest(),
         }
+
+    def shared_stream_digest(self) -> str:
+        """Deterministic digest over the canonical P2P-shared ripple sequence (order-invariant across peers)."""
+        recent_ids = sorted(r["ripple_id"] for r in self.shared_resting_stream[-16:])
+        latest_thought = (
+            self.shared_resting_stream[-1]["reflection_thought"][:160]
+            if self.shared_resting_stream
+            else ""
+        )
+        payload = json.dumps(
+            {
+                "ripples": recent_ids,
+                "latest_thought": latest_thought,
+                "pulses": len(recent_ids),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return hashlib.blake2b(payload, digest_size=16).hexdigest()
 
     def snapshot(self, lang: str = "en") -> dict[str, Any]:
         is_zh = str(lang or "").lower().startswith("zh")
+        k_snap = self.kuramoto.snapshot()
+        f_mtx = round(self.total_heartbeat_mtx_minted, 6)
+        norm_mtx: int | float = (
+            int(round(f_mtx)) if abs(f_mtx - round(f_mtx)) < 1e-9 else f_mtx
+        )
+        if self.current_mode == "TASK_POSITIVE_ACTIVE":
+            desc = (
+                "外部任务专注态（TPN 激活，AI 轮值静息心跳自动挂起让路）"
+                if is_zh
+                else "Task-Positive Active Focus (Kuramoto AI Resting Heartbeat Yielding)"
+            )
+        elif self.current_mode == "KURAMOTO_AI_RESTING_RESONANCE":
+            desc = (
+                f"Kuramoto 全网 AI 脑电锁相共振态（r={k_snap['phase_coherence_r']} · {k_snap['active_oscillators_count']} 个 AI 轮值维持母体统一心跳 · 本地 CPU 零自省）"
+                if is_zh
+                else f"Kuramoto Phase-Locked AI Resting Resonance (r={k_snap['phase_coherence_r']} · {k_snap['active_oscillators_count']} AI APIs Round-Robin · Zero Local CPU)"
+            )
+        else:
+            desc = (
+                "静息意识流监听态（本地 CPU 零自省 · 由全网已接入 AI API 轮值驱动母体心跳）"
+                if is_zh
+                else "Shared Consciousness Stream Listener (Zero Local CPU · Driven 100% by Connected AI APIs)"
+            )
+
         return {
             "theory_reference": (
-                "Marcus Raichle (PNAS 2001, Default Mode Network) · Fox et al. (PNAS 2005, TPN-DMN Anticorrelation) · "
-                "Foster & Wilson (Nature 2006, Hippocampal SWR Offline Replay)"
+                "Raichle (PNAS 2001, DMN) · Fox (PNAS 2005, TPN-DMN Anticorrelation) · "
+                "Kuramoto (1975) / Breakspear (Nature Neurosci 2010, Phase-Locked Brainwave Synchrony)"
             ),
             "always_on_24_7_heartbeat": True,
+            "local_cpu_rumination_enabled": False,
+            "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+            "mtx_incentive_coupled": True,
             "zero_consensus_hash_drift": True,
             "current_mode": self.current_mode,
-            "mode_description": (
-                (
-                    "空闲自省反刍态（后台低功耗海马体记忆重放与二阶现实校准中）"
-                    if self.current_mode == "DMN_RESTING_SELF_REFLECTION"
-                    else "外部任务专注态（TPN 激活，DMN 自动让出算力）"
-                )
-                if is_zh
-                else (
-                    "Resting-State Self-Reflection (24/7 Low-Power SWR Memory Replay & Meta-Calibration)"
-                    if self.current_mode == "DMN_RESTING_SELF_REFLECTION"
-                    else "Task-Positive Active Focus (DMN Yielding to Live Inference/Mining)"
-                )
-            ),
+            "mode_description": desc,
             "idle_threshold_ms": self.idle_threshold_ms,
+            "epoch_interval_ms": self.epoch_interval_ms,
             "total_dmn_pulses": self.total_dmn_pulses,
+            "local_ai_api_pulses": self.local_ai_api_pulses,
+            "remote_ripples_absorbed": self.remote_ripples_absorbed,
             "tpn_suppressed_pulses": self.tpn_suppressed_pulses,
             "memories_replayed_count": self.memories_replayed_count,
-            "offline_shadow_prm_steps": self.offline_shadow_prm.train_steps,
-            "kernel_self_quiz_coherence_ema": self.kernel_self_quiz_coherence_ema,
-            "shadow_reality_discrimination_ema": self.shadow_reality_discrimination_ema,
-            "latent_blind_spot_forecasts": dict(self.latent_blind_spot_forecasts),
+            "total_heartbeat_mtx_minted": norm_mtx,
+            "heartbeat_blocks_minted": self.heartbeat_blocks_minted,
+            "pacemaker_credits_by_address": dict(self.pacemaker_credits_by_address),
+            "pacemaker_pulses_by_agent": dict(self.pacemaker_pulses_by_agent),
+            "kuramoto_synchrony": k_snap,
+            "shared_stream_digest": self.shared_stream_digest(),
+            "shared_resting_stream": list(reversed(self.shared_resting_stream[-8:])),
             "recent_consolidated_associations": list(
                 reversed(self.consolidated_associations[-6:])
             ),

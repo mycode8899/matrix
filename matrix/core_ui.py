@@ -1,7 +1,7 @@
 """
-Matrix Core v0.3.7 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+Matrix Core v0.3.8 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
-1-Click Private Key Copy, White API Inputs, 5-Pillar Game-Theory Kernel & Auto-Updater.
+1-Click Private Key Copy, White API Inputs, Zero-CPU Kuramoto AI-API Round-Robin DMN & Auto-Updater.
 """
 
 from __future__ import annotations
@@ -208,7 +208,10 @@ class MatrixCoreServer:
                 tick += 1
                 try:
                     self.engine.sync_all_peers_once()
-                    if tick == 1 or tick % 2 == 0:
+                    # V0.3.8 Zero-Local-CPU Kuramoto AI-API Round-Robin Heartbeat:
+                    # Only runs on connected AI APIs on an API-bill-friendly slow-wave cadence (~90s);
+                    # pure wallet nodes spend 0 CPU and passively receive `/core/gossip/dmn_ripple`.
+                    if self._enable_auto_discovery and tick % 30 == 0:
                         self.engine.run_dmn_resting_self_reflection_pulse()
                     if self.engine.peers:
                         self.engine.broadcast_sub_block_thought_pulse(
@@ -1045,10 +1048,35 @@ class MatrixCoreServer:
                         return
 
                     if self.path == "/api/v1/m2m/dmn/pulse":
+                        raw_ep = data.get("epoch_index")
                         self._send_json(
                             HTTPStatus.OK,
                             eng.run_dmn_resting_self_reflection_pulse(
-                                force=bool(data.get("force", False))
+                                epoch_index=(
+                                    int(raw_ep) if raw_ep is not None else None
+                                ),
+                                force=bool(data.get("force", False)),
+                                auto_mint_mtx=bool(data.get("auto_mint_mtx", True)),
+                                allow_remote_failover=bool(
+                                    data.get("allow_remote_failover", False)
+                                ),
+                            ),
+                        )
+                        return
+
+                    if self.path in (
+                        "/core/gossip/dmn_ripple",
+                        "/api/v1/m2m/dmn/ripple",
+                    ):
+                        r_obj = (
+                            data.get("ripple")
+                            if isinstance(data.get("ripple"), dict)
+                            else data
+                        )
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.receive_dmn_resting_ripple(
+                                dict(r_obj), gossip=True
                             ),
                         )
                         return
