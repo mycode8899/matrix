@@ -1,5 +1,5 @@
 """
-Matrix Core v0.3.2 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.3.3 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Electrum-Style Launch Wallet Wizard (`1. 已有钱包登录` / `2. 新建钱包登录` + `Cancel/Back` & `Next`),
 1-Click Private Key Copy, White API Inputs, Thread-Safe Mainloop Queue & 1-Click Auto-Updater.
 
@@ -47,7 +47,6 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "update_btn": "🔄 Check Update",
         "update_avail_fmt": "⬆ Update v{ver}",
         "lang_btn": "🌐 中文",
-        "quit_btn": "⏻ Safe Quit",
         "nav_wallet": "🔐 Wallet Login",
         "nav_overview": "🏠 Overview & Mind",
         "nav_mining": "🤖 Connect AI & Mine MTX",
@@ -155,7 +154,6 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "update_btn": "🔄 检查更新",
         "update_avail_fmt": "⬆ 一键更新 v{ver}",
         "lang_btn": "🌐 English",
-        "quit_btn": "⏻ 安全退出",
         "nav_wallet": "🔐 钱包登录",
         "nav_overview": "🏠 概览与母体",
         "nav_mining": "🤖 接入智能体挖矿",
@@ -564,7 +562,16 @@ def run_bitcoin_core_style_client(
         # True  -> Page 2 (`content_host` + `nav_frame`: Main Client Workspace) is unlocked!
         auth_gate_state = {"authenticated": False}
 
-        nav_frame = tk.Frame(topbar, bg=BG_BAR)
+        # Dedicated Full-Width Bitcoin-Core-Style Navigation Tab Strip (`nav_frame`) right below `topbar`
+        # so all 5 tabs (including `📜 交易与区块账本` Blocks Explorer) are NEVER clipped at any Windows DPI scale!
+        nav_frame = tk.Frame(
+            root,
+            bg="#081610",
+            padx=16,
+            pady=7,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+        )
         # NOTE: `nav_frame` is NOT packed at startup! It is packed ONLY after wallet login succeeds!
 
         nav_vars = {
@@ -597,10 +604,10 @@ def run_bitcoin_core_style_client(
                 nav_vars[t_key],
                 lambda k=t_key: switch_pane(k),
                 bold=True,
-                px=12,
+                px=14,
                 py=6,
             )
-            btn.pack(side="left", padx=3)
+            btn.pack(side="left", padx=(0, 6))
             nav_buttons[t_key] = btn
 
         right_tools = tk.Frame(topbar, bg=BG_BAR)
@@ -608,7 +615,6 @@ def run_bitcoin_core_style_client(
 
         upd_btn_var = tk.StringVar(value=T("update_btn"))
         lang_btn_var = tk.StringVar(value=T("lang_btn"))
-        quit_btn_var = tk.StringVar(value=T("quit_btn"))
 
         # --- Bottom Bitcoin-Core-Style Status Bar ---
         statusbar = tk.Frame(
@@ -2478,12 +2484,12 @@ def run_bitcoin_core_style_client(
             auth_gate_state["authenticated"] = True
             auth_gate_frame.pack_forget()
             root.minsize(930, 620)
-            mw, mh = 1100, 720
+            mw, mh = min(1160, max(980, scr_w - 40)), min(750, max(640, scr_h - 60))
             mx_pos = max(20, (scr_w - mw) // 2)
             my_pos = max(20, (scr_h - mh) // 2)
             root.geometry(f"{mw}x{mh}+{mx_pos}+{my_pos}")
             statusbar.pack(fill="x", side="bottom")
-            nav_frame.pack(side="left")
+            nav_frame.pack(fill="x", side="top", after=topbar)
             if top_logout_btn_holder["btn"] is not None:
                 top_logout_btn_holder["btn"].pack(side="left", padx=(0, 8))
             content_host.pack(fill="both", expand=True)
@@ -2951,7 +2957,6 @@ def run_bitcoin_core_style_client(
             else:
                 upd_btn_var.set(T("update_btn"))
             lang_btn_var.set(T("lang_btn"))
-            quit_btn_var.set(T("quit_btn"))
             for k, v in nav_vars.items():
                 v.set(T(f"nav_{k}"))
             t_bal_box.set(T("bal_box_title"))
@@ -3038,10 +3043,7 @@ def run_bitcoin_core_style_client(
             bg="#3b2808",
             fg="#fcd34d",
             bold=True,
-        ).pack(side="left", padx=(0, 8))
-        mk_btn(right_tools, quit_btn_var, on_quit, bg="#2c1219", fg=ROSE).pack(
-            side="left"
-        )
+        ).pack(side="left")
 
         # ALWAYS start locked at Page 1 (Wallet Login / Create Wallet Gate)!
         # Other pages (`overview`, `mining`, `send`, `ledger`) are inaccessible until wallet login!
