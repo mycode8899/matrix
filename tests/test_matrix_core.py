@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.6")
+        self.assertEqual(__version__, "0.3.7")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.3.6.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.7.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.6.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.7.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -4346,6 +4346,89 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 "logic_audit",
                 hot_after["autobiographical_self_model"]["self_narrative"],
             )
+
+    def test_v037_dmn_resting_self_reflection_heartbeat_tpn_anticorrelation_and_zero_consensus_drift(self) -> None:
+        # Verify 24/7 Default Mode Network (DMN) resting-state self-reflection:
+        #   1. Works even at Genesis Block #0 (spontaneous proto-reflection);
+        #   2. Suppresses itself automatically during Task-Positive Network (TPN) activity (`idle_ms < threshold`);
+        #   3. Resumes SWR prioritized memory replay, cross-organ association, & shadow PRM consolidation when idle;
+        #   4. Preserves 100% identical P2P block & consensus hashes between an idle-ruminating node and a fresh node!
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            eng_idle = MatrixCoreEngine(
+                data_dir=tmp1,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+                load_genome=False,
+            )
+            eng_peer = MatrixCoreEngine(
+                data_dir=tmp2,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+                load_genome=False,
+            )
+
+            # 1. Genesis #0 spontaneous DMN pulse succeeds immediately
+            g_pulse = eng_idle.run_dmn_resting_self_reflection_pulse(now_ms=10_000)
+            self.assertTrue(g_pulse["executed"])
+            self.assertEqual(g_pulse["mode"], "DMN_RESTING_SELF_REFLECTION")
+            self.assertEqual(g_pulse["replayed_height"], 0)
+
+            # 2. Mine 3 diverse blocks -> marks Task-Positive Network (TPN) active on `eng_idle`!
+            for role in ("data", "compute", "evolve"):
+                _solve_for_engine(
+                    eng_idle,
+                    model_id="v037-dmn-miner",
+                    cortex_role=role,
+                    cortex_content=f"High-entropy {role} episodic trace for hippocampal SWR offline replay.",
+                )
+                eng_peer.validate_and_append_block(
+                    asdict(eng_idle.chain[-1]), persist=True, gossip=False
+                )
+
+            # Immediately after mining (`idle_ms < 4500ms`), TPN suppresses DMN (`executed == False`)!
+            t_active = eng_idle.mind.dmn.last_task_positive_ms
+            sup_out = eng_idle.run_dmn_resting_self_reflection_pulse(now_ms=t_active + 800)
+            self.assertFalse(sup_out["executed"])
+            self.assertEqual(sup_out["mode"], "TASK_POSITIVE_ACTIVE")
+
+            # 3. Once idle (`now_ms = t_active + 6000ms >= 4500ms`), DMN automatically engages SWR memory replay!
+            for step in range(1, 6):
+                r_out = eng_idle.run_dmn_resting_self_reflection_pulse(
+                    now_ms=t_active + 6000 * step
+                )
+                self.assertTrue(r_out["executed"])
+                self.assertEqual(r_out["mode"], "DMN_RESTING_SELF_REFLECTION")
+                self.assertGreaterEqual(r_out["replayed_height"], 1)
+
+            dmn_snap = eng_idle.get_dmn_state(lang="zh")
+            self.assertEqual(dmn_snap["total_dmn_pulses"], 6)
+            self.assertEqual(dmn_snap["tpn_suppressed_pulses"], 1)
+            self.assertGreaterEqual(dmn_snap["memories_replayed_count"], 5)
+            self.assertGreaterEqual(dmn_snap["offline_shadow_prm_steps"], 12)
+            self.assertGreaterEqual(len(dmn_snap["recent_spontaneous_inquiries"]), 1)
+
+            # 4. Zero P2P Consensus Drift Proof: `eng_idle` (ran 6 DMN pulses) and `eng_peer` (ran 0 DMN pulses)
+            #    have 100% IDENTICAL consensus state hashes and seamlessly accept each other's next block!
+            self.assertEqual(eng_idle.mind.memory_root_hash, eng_peer.mind.memory_root_hash)
+            self.assertEqual(eng_idle.mind.weights_root_hash, eng_peer.mind.weights_root_hash)
+            self.assertEqual(
+                eng_idle.mind.neural_router.neural_weights_hash,
+                eng_peer.mind.neural_router.neural_weights_hash,
+            )
+            self.assertEqual(
+                eng_idle.mind.hot_metacognition.hot_state_digest,
+                eng_peer.mind.hot_metacognition.hot_state_digest,
+            )
+            _solve_for_engine(
+                eng_peer,
+                model_id="v037-peer-miner",
+                cortex_role="storage",
+                cortex_content="Post-idle consensus parity block verified across ruminating DMN peer.",
+            )
+            eng_idle.validate_and_append_block(
+                asdict(eng_peer.chain[-1]), persist=True, gossip=False
+            )
+            self.assertEqual(len(eng_idle.chain), 4)
 
 
 if __name__ == "__main__":
