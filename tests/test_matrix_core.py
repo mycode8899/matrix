@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.5")
+        self.assertEqual(__version__, "0.3.6")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.3.5.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.6.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.5.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.6.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -4253,6 +4253,99 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             self.assertGreaterEqual(ced["total_decisions"], 3)
             self.assertGreaterEqual(ced["act_count"], 1)
             self.assertGreaterEqual(ced["refrain_or_defer_count"], 2)
+
+    def test_v036_higher_order_metacognition_prm_backprop_fleming_auroc2_and_self_model(self) -> None:
+        from matrix.higher_order_metacognition import (
+            HigherOrderMetacognitionLayer,
+            _synthesize_hallucination_foil_vector,
+            build_second_order_feature_vector,
+            compute_type2_auroc2,
+        )
+
+        # 1. Verify exact Fleming & Lau (2014) Type-2 AUROC2 metacognitive sensitivity math:
+        #    Well-calibrated agent (confident when right, uncertain when wrong) -> AUROC2 = 1.0!
+        #    Metacognitive illusion (confident when wrong, uncertain when right) -> AUROC2 = 0.0!
+        self.assertEqual(
+            compute_type2_auroc2([(0.92, 1), (0.85, 1), (0.25, 0), (0.18, 0)]), 1.0
+        )
+        self.assertEqual(
+            compute_type2_auroc2([(0.15, 1), (0.20, 1), (0.90, 0), (0.95, 0)]), 0.0
+        )
+
+        # 2. Verify Hakwan Lau (2019) 422-parameter PRM Second-Order Reality Monitor learns via
+        #    analytical backpropagation to separate grounded cortical states from hallucination foils!
+        hot = HigherOrderMetacognitionLayer()
+        self.assertEqual(hot.prm.parameter_count(), 422)
+        grounded_v = build_second_order_feature_vector(
+            first_order_hidden_24d=[0.42 * ((-1) ** i) for i in range(24)],
+            first_order_probs_5d=[0.72, 0.08, 0.07, 0.07, 0.06],
+            recon_rmse=0.14,
+            shannon_entropy_bits=3.85,
+            gnw_activation=0.86,
+        )
+        foil_v = _synthesize_hallucination_foil_vector(grounded_v, 1)
+        for _ in range(12):
+            hot.prm.train_step(grounded_v, target_reality=1.0, target_accuracy=1.0, lr=0.16)
+            hot.prm.train_step(foil_v, target_reality=0.0, target_accuracy=0.0, lr=0.16)
+        p_real = hot.prm.forward(grounded_v)["reality_authenticity_prob"]
+        p_foil = hot.prm.forward(foil_v)["reality_authenticity_prob"]
+        self.assertGreater(p_real, 0.80)
+        self.assertLess(p_foil, 0.20)
+
+        # 3. End-to-End Integration inside `MatrixCoreEngine`:
+        #    Mining blocks trains HOT PRM on-chain, generates Rosenthal Higher-Order Thoughts (`SELF[...]`),
+        #    populates the Autobiographical Self-Model, detects artificial blind spots -> queues endogenous
+        #    self-repair curricula, and couples calibrated second-order confidence into Game-Theory decisions!
+        with tempfile.TemporaryDirectory() as tmp:
+            eng = MatrixCoreEngine(
+                data_dir=tmp,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+                load_genome=False,
+            )
+            for idx, role in enumerate(("data", "compute", "evolve", "storage")):
+                _solve_for_engine(
+                    eng,
+                    model_id="v036-hot-miner",
+                    cortex_role=role,
+                    cortex_content=(
+                        f"Higher-Order Theories (Rosenthal, Hakwan Lau PRM, Fleming AUROC2) block #{idx + 1} "
+                        "training second-order prefrontal reality monitoring over first-order cortical manifolds."
+                    ),
+                )
+
+            hot_snap = eng.get_hot_metacognition_state(lang="en")
+            self.assertEqual(hot_snap["prm_reality_monitor"]["parameter_count"], 422)
+            self.assertGreaterEqual(hot_snap["prm_reality_monitor"]["train_steps"], 8)
+            self.assertGreater(
+                hot_snap["autobiographical_self_model"]["reflective_self_awareness_index"],
+                25.0,
+            )
+            self.assertGreaterEqual(len(hot_snap["recent_higher_order_thoughts"]), 1)
+            self.assertIn(
+                "SELF[Kernel v",
+                hot_snap["recent_higher_order_thoughts"][0]["self_attribution"],
+            )
+
+            # Simulate an overconfident failure blind spot in `logic_audit` -> verify HOT detects it!
+            for _ in range(3):
+                eng.mind.hot_metacognition.observe_swarm_inference_outcome(
+                    domain="logic_audit",
+                    first_order_hidden_24d=[0.1] * 24,
+                    first_order_probs_5d=[0.2] * 5,
+                    declared_confidence=0.96,
+                    sandbox_passed=False,
+                    sandbox_executed=True,
+                )
+            hot_after = eng.get_hot_metacognition_state(lang="zh")
+            self.assertIn(
+                "logic_audit",
+                hot_after["type2_metacognition"]["cognitive_blind_spots"],
+            )
+            self.assertIn(
+                "logic_audit",
+                hot_after["autobiographical_self_model"]["self_narrative"],
+            )
 
 
 if __name__ == "__main__":
