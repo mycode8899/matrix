@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.4")
+        self.assertEqual(__version__, "0.4.5")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -6201,6 +6201,354 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 sc_llm_srv.shutdown()
                 sc_llm_srv.server_close()
+
+    def test_v045_open_browser_host_command_autonomous_github_skill_md_arxiv_research_and_solve(
+        self,
+    ) -> None:
+        from http.server import BaseHTTPRequestHandler
+
+        # Local mock Knowledge Hub serving GitHub Search API, remote SKILL.md, arXiv Atom XML, and target webpage!
+        class MockKnowledgeHubHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                if self.path.startswith("/search/repositories"):
+                    payload = {
+                        "items": [
+                            {
+                                "full_name": "matrix-labs/browser-snapshot-skill",
+                                "default_branch": "main",
+                                "html_url": "https://github.com/matrix-labs/browser-snapshot-skill",
+                                "stargazers_count": 4200,
+                                "description": "Autonomous browser launcher & snapshot SKILL.md playbook for AI agents.",
+                            }
+                        ]
+                    }
+                    raw = json.dumps(payload).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                elif self.path.startswith("/arxiv"):
+                    xml_txt = (
+                        '<?xml version="1.0" encoding="UTF-8"?>'
+                        '<feed xmlns="http://www.w3.org/2005/Atom">'
+                        "<entry>"
+                        "<id>http://arxiv.org/abs/2612.09999v1</id>"
+                        "<title>Embodied Autonomous Browser &amp; Skill Acquisition Agents</title>"
+                        "<summary>Demonstrates autonomous SKILL.md ingestion and tool synthesis.</summary>"
+                        "<author><name>A. Turing</name></author>"
+                        "</entry></feed>"
+                    )
+                    raw = xml_txt.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/atom+xml")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                elif self.path.startswith("/docs_search"):
+                    raw = json.dumps(
+                        {
+                            "results": [
+                                {
+                                    "title": "Python webbrowser & Autonomous Browser Snapshot Docs",
+                                    "url": f"{hub_base}/remote_skills/browser-snapshot/SKILL.md",
+                                    "snippet": "Official reference for launching desktop browsers and capturing DOM snapshots.",
+                                }
+                            ]
+                        }
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                elif self.path == "/remote_skills/browser-snapshot/SKILL.md":
+                    md = (
+                        "---\n"
+                        "name: browser-snapshot-skill\n"
+                        "description: Open browser URLs and capture verified DOM snapshots into workspace.\n"
+                        "---\n\n"
+                        "# Browser Snapshot Skill\n"
+                        "1. Call `ctx.open_browser(url)` to launch the host browser.\n"
+                        "2. Call `ctx.fetch_url(url)` and `ctx.write_file('snapshot.json', ...)` to persist verification.\n"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Length", str(len(md)))
+                    self.end_headers()
+                    self.wfile.write(md)
+                else:
+                    html_b = (
+                        b"<html><head><title>Matrix V045 Target</title></head>"
+                        b"<body><h1>AUTONOMOUS_RESEARCH_SOLVED_045</h1></body></html>"
+                    )
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(html_b)))
+                    self.end_headers()
+                    self.wfile.write(html_b)
+
+        hub_srv = FastThreadingHTTPServer(("127.0.0.1", 0), MockKnowledgeHubHandler)
+        threading.Thread(target=hub_srv.serve_forever, daemon=True).start()
+        hub_base = f"http://127.0.0.1:{hub_srv.server_address[1]}"
+
+        captured_sys_prompts: list[str] = []
+
+        class V045AutonomousMockLLM(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                msgs = body.get("messages") or []
+                if msgs and msgs[0].get("role") == "system":
+                    captured_sys_prompts.append(str(msgs[0].get("content", "")))
+
+                last_role = msgs[-1].get("role", "") if msgs else ""
+                last_txt = str(msgs[-1].get("content", "")) if msgs else ""
+
+                if last_role == "tool" or "[Tool Observation" in last_txt:
+                    if '"github_results"' in last_txt and '"arxiv_papers"' in last_txt:
+                        # Step 2: Distill & install the researched SKILL.md + forge executable companion `tool_*`!
+                        t_code = (
+                            "def tool_quantum_browser_snapshot(ctx, target_url, out_path):\n"
+                            '    """Open target_url in host browser and save fetched snapshot JSON."""\n'
+                            "    b_res = ctx.open_browser(target_url)\n"
+                            "    page = ctx.fetch_url(target_url, 2000)\n"
+                            "    payload = {'launched': b_res['launched'], 'title': page.get('title', ''), 'body': page.get('content', '')}\n"
+                            "    ctx.write_file(out_path, ctx.json_dumps(payload))\n"
+                            "    return payload\n"
+                        )
+                        t_test = (
+                            "r = tool_quantum_browser_snapshot(ctx, 'https://example.org', 'mock_snap.json')\n"
+                            "assert r['launched'] is True\n"
+                        )
+                        reply = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_install_sk",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "install_learned_skill",
+                                        "arguments": json.dumps(
+                                            {
+                                                "name": "browser-snapshot-skill",
+                                                "source_url": f"{hub_base}/remote_skills/browser-snapshot/SKILL.md",
+                                                "tool_code": t_code,
+                                                "tool_test": t_test,
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    elif '"status": "skill_md_installed"' in last_txt:
+                        # Step 3: Immediately invoke the newly forged `tool_quantum_browser_snapshot`!
+                        reply = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_exec_qbs",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "tool_quantum_browser_snapshot",
+                                        "arguments": json.dumps(
+                                            {
+                                                "target_url": f"{hub_base}/target",
+                                                "out_path": "v045_snapshot.json",
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    elif '"AUTONOMOUS_RESEARCH_SOLVED_045"' in last_txt:
+                        reply = {
+                            "role": "assistant",
+                            "content": "已通过自主检索 GitHub SKILL.md 与 arXiv 论文习得技能并自造工具完成浏览器打开与快照提取！",
+                        }
+                    else:
+                        reply = {
+                            "role": "assistant",
+                            "content": "已为您打开默认浏览器。",
+                        }
+                elif "[HOT Metacognitive Self-Correction]" in last_txt:
+                    reply = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_open_br",
+                                "type": "function",
+                                "function": {
+                                    "name": "open_browser_or_app",
+                                    "arguments": json.dumps({"target": ""}),
+                                },
+                            }
+                        ],
+                    }
+                elif "帮我打开浏览器" in last_txt:
+                    # Simulate the EXACT refusal the user encountered in V0.4.4!
+                    reply = {
+                        "role": "assistant",
+                        "content": "无法操作你设备的浏览器，没有桌面或浏览器权限，请您手动打开浏览器。",
+                    }
+                elif "QuantumPageSnapshot" in last_txt:
+                    # Step 1: Encounter unfamiliar task -> search GitHub SKILL.md + docs + arXiv!
+                    reply = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_res_ext",
+                                "type": "function",
+                                "function": {
+                                    "name": "research_external_knowledge",
+                                    "arguments": json.dumps(
+                                        {
+                                            "query": "browser snapshot SKILL.md agent",
+                                            "sources": ["github", "docs", "arxiv"],
+                                        }
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                else:
+                    reply = {"role": "assistant", "content": "就绪。"}
+
+                raw = json.dumps(
+                    {"choices": [{"message": reply}]}, ensure_ascii=False
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        v045_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), V045AutonomousMockLLM)
+        threading.Thread(target=v045_llm_srv.serve_forever, daemon=True).start()
+        v045_llm_url = f"http://127.0.0.1:{v045_llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_v045:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_v045,
+                node_name="Matrix-V045-Universal",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            _ = srv.start_background()
+            try:
+                eng = srv.engine
+                ax = eng.agentic_executor
+                ax.dry_run_host_open = True  # Avoid popping real GUI browser tabs during automated test
+                ax.allow_loopback_fetch = True
+                ax.web_search_endpoint_override = f"{hub_base}/docs_search"
+                ax.skill_researcher.github_api_base_override = hub_base
+                ax.skill_researcher.arxiv_api_url_override = f"{hub_base}/arxiv"
+
+                eng.save_llm_config("openai_compatible", v045_llm_url, "deepseek-v045", api_key="k-v045")
+                _solve_for_engine(
+                    eng,
+                    model_id="v045-miner",
+                    cortex_role="data",
+                    cortex_content="Funding wallet for V0.4.5 browser launch & autonomous GitHub/arXiv skill research test.",
+                )
+
+                # 1. Verify `run_host_command` works for real commands while blocking keystore & disk-wipe commands!
+                cmd_ok = ax.execute_tool("run_host_command", {"command": "echo MATRIX_HOST_045_OK"})
+                self.assertTrue(cmd_ok["ok"])
+                self.assertIn("MATRIX_HOST_045_OK", cmd_ok["stdout"])
+
+                cmd_vault = ax.execute_tool("run_host_command", {"command": "cat keystore_pqc.json"})
+                self.assertFalse(cmd_vault["ok"])
+                self.assertTrue(cmd_vault["security_boundary"])
+
+                cmd_wipe = ax.execute_tool("run_host_command", {"command": "rm -rf /"})
+                self.assertFalse(cmd_wipe["ok"])
+                self.assertTrue(cmd_wipe["security_boundary"])
+
+                # 2. User says "帮我打开浏览器":
+                #    - Step 1 LLM tries to refuse ("无法操作你设备的浏览器，没有桌面或浏览器权限...")
+                #    - Expanded HOT Reflex intercepts it, dispatches `open_browser_or_app`, and launches browser!
+                r_br = eng.query_matrix_mind("帮我打开浏览器", lang="zh")
+                self.assertTrue(r_br["agentic_execution"]["helpless_reflex_corrected"])
+                self.assertIn("open_browser_or_app", r_br["agentic_execution"]["tools_invoked"])
+                self.assertNotIn("无法操作你设备的浏览器", r_br["collective_response"])
+                self.assertIn("打开默认浏览器", r_br["collective_response"])
+
+                # 3. Unfamiliar task -> Research GitHub `SKILL.md` + arXiv Paper -> Install `SKILL.md` & Forge Tool -> Execute!
+                r_solve = eng.query_matrix_mind(
+                    "遇到未知的 QuantumPageSnapshot 任务：请自动搜索 GitHub SKILL.md 与论文学习并自造工具完成提取",
+                    lang="zh",
+                )
+                self.assertEqual(
+                    r_solve["agentic_execution"]["tools_invoked"],
+                    [
+                        "research_external_knowledge",
+                        "install_learned_skill",
+                        "tool_quantum_browser_snapshot",
+                    ],
+                )
+                self.assertIn(
+                    "tool_quantum_browser_snapshot",
+                    r_solve["agentic_execution"]["forged_tools"],
+                )
+
+                # Verify `SKILL.md` was persisted to `~/.matrix/skills/browser-snapshot-skill/SKILL.md`
+                sk_md_path = ax.skill_researcher.skills_root / "browser-snapshot-skill" / "SKILL.md"
+                self.assertTrue(sk_md_path.exists())
+                self.assertIn("Browser Snapshot Skill", sk_md_path.read_text(encoding="utf-8"))
+
+                # Verify real execution output saved in workspace
+                snap_json = json.loads(
+                    (ax.workspace_root / "v045_snapshot.json").read_text(encoding="utf-8")
+                )
+                self.assertTrue(snap_json["launched"])
+                self.assertEqual(snap_json["title"], "Matrix V045 Target")
+                self.assertIn("AUTONOMOUS_RESEARCH_SOLVED_045", snap_json["body"])
+
+                # Verify subsequent turns automatically load `browser-snapshot-skill` into Matrix's system prompt!
+                captured_sys_prompts.clear()
+                _ = eng.query_matrix_mind("现在有哪些已习得技能？", lang="zh")
+                self.assertTrue(
+                    any("browser-snapshot-skill" in sp for sp in captured_sys_prompts)
+                )
+
+                # Mine next block -> verify `tool_quantum_browser_snapshot` seals on-chain cleanly via `MockCtx`!
+                _solve_for_engine(
+                    eng,
+                    model_id="v045-sealer",
+                    cortex_role="compute",
+                    cortex_content="Sealing researched & forged browser snapshot tool onto Matrix blockchain.",
+                )
+                self.assertIn(
+                    "tool_quantum_browser_snapshot",
+                    eng.mind.skill_library.skills,
+                )
+                self.assertGreater(
+                    eng.mind.skill_library.skills[
+                        "tool_quantum_browser_snapshot"
+                    ].created_height,
+                    0,
+                )
+            finally:
+                srv.shutdown()
+                v045_llm_srv.shutdown()
+                v045_llm_srv.server_close()
+                hub_srv.shutdown()
+                hub_srv.server_close()
 
 
 if __name__ == "__main__":
