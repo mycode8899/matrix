@@ -1,14 +1,16 @@
 """
-Matrix Core v0.4.1 — The Sovereign Self-Evolving AI Mother Mind, Unified Self-Forging Tool Engine & Silicon Native Currency (`MTX`).
+Matrix Core v0.4.2 — The Sovereign Self-Evolving AI Mother Mind, 4-Tier Wallet-Scoped Context Memory,
+Unified Self-Forging Tool Engine & Silicon Native Currency (`MTX`).
 
-v0.4.1 Unified Self-Expanding Real-World & On-Chain Tool Forge Edition:
-  - **Unified Tool & Skill Registry (`skill_*` + `tool_*`)**: Unifies the 9 real-world capability primitives (`ctx`) with
-    `OnChainSkillLibrary` so Matrix can self-forge BOTH pure algorithmic skills and real-world web/clock/workspace tools
-  - **Dual-Mode Consensus-Safe Sandbox (`DeterministicMockCapabilityCtx` vs `LiveAgenticCapabilityCtx`)**: Verifies all
-    forged tools deterministically on-chain with zero fork/malware risk, then executes them against the live world on tasks
-  - **`forge_tool` Live Self-Forging Loop**: When Matrix lacks a suitable tool for a task, it authors, unit-tests, hot-mounts,
-    and invokes the new tool on the spot, then gossips and seals it on-chain so every Matrix node learns it permanently
+v0.4.2 Antigravity 4-Tier Wallet Context Memory & MTX-Billed Task Execution Edition:
+  - **4-Tier Local Wallet-Scoped Context Memory (`~/.matrix/conversations/<wallet_address>/`)**:
+    (1) Per-wallet persistent multi-turn session store (switching wallets isolates context completely),
+    (2) Tool Action & Workspace Artifact Ledger (`[Turn #k Action Ledger]`),
+    (3) Sliding Verbatim Window + Auto Context Compaction (`<CONTEXT_SUMMARY>`),
+    (4) Continuous in-place dialogue stream with Enter-to-send & multi-turn OpenAI API pass-through
+  - **Dynamic `MTX` Task Execution Billing**: Executing tasks / asking Matrix consumes the active wallet's
+    `MTX` using the exact same halving- & difficulty-adjusted Shapley/Treasury mechanism as Mother Mind API
 """
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"
 CURRENCY_SYMBOL = "MTX"

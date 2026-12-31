@@ -500,6 +500,14 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path == "/api/brain/conversation":
+                    sid_q = qs.get("session_id", [""])[0]
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_active_wallet_conversation(session_id=sid_q),
+                    )
+                    return
+
                 if route_path == "/api/wallet/random_recipient":
                     kp = LatticePQCScheme.keygen()
                     self._send_json(
@@ -821,6 +829,7 @@ class MatrixCoreServer:
 
                     if self.path == "/api/brain/query":
                         raw_ag = data.get("agentic_mode")
+                        raw_fee_q = data.get("fee_mtx")
                         self._send_json(
                             HTTPStatus.OK,
                             eng.query_matrix_mind(
@@ -829,7 +838,21 @@ class MatrixCoreServer:
                                 agentic_mode=(
                                     bool(raw_ag) if raw_ag is not None else None
                                 ),
+                                model=str(data.get("model", "matrix-swarm-deep")),
+                                fee_mtx=(
+                                    float(raw_fee_q)
+                                    if raw_fee_q is not None
+                                    else None
+                                ),
+                                session_id=str(data.get("session_id", "")),
                             ),
+                        )
+                        return
+
+                    if self.path == "/api/brain/conversation/clear":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.clear_active_wallet_conversation(),
                         )
                         return
 
@@ -1614,12 +1637,13 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div style="border-top:1px solid var(--border);padding-top:1rem;">
-        <div style="font-weight:600;margin-bottom:0.45rem;" data-i18n="qa_title">💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):</div>
+        <div style="font-weight:600;margin-bottom:0.45rem;" data-i18n="qa_title">💬 Ask the Matrix Mother Mind (Multi-Turn Wallet Context · Press Enter to Send · Billed in MTX):</div>
         <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
-          <input type="text" id="brainQueryInput" data-i18n-placeholder="ph_brain_q" placeholder="Ask Matrix (or invoke on-chain skills, e.g.: call skill_mtx_halving_projection(1, 20, 25) to verify 20-block MTX issuance)" style="flex:1;min-width:260px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
-          <button class="btn btn-primary" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🧠 Run Swarm Reasoning</button>
+          <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (multi-turn context saved per wallet; billed in MTX)" style="flex:1;min-width:260px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
+          <button class="btn btn-primary" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🚀 Execute / Ask Matrix</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearWalletConversation()" data-i18n="btn_clear_conv">🧹 Clear Context</button>
         </div>
-        <pre class="code-box" id="brainAnswerBox" style="display:none;margin-top:0.8rem;color:#e2e8f0;"></pre>
+        <pre class="code-box" id="brainAnswerBox" style="display:none;margin-top:0.8rem;color:#e2e8f0;max-height:420px;overflow-y:auto;"></pre>
       </div>
     </div>
   </div>
@@ -1847,8 +1871,9 @@ const I18N = {
     pil_survival: "🛡️ Survival (64-Hop PoS)",
     pil_evolve: "🧬 Recursive Code & Skill Evolution (evolve)",
     qa_title: "💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):",
-    ph_brain_q: "Ask Matrix (or invoke on-chain skills, e.g.: call skill_mtx_halving_projection(1, 20, 25) to verify 20-block MTX issuance)",
-    btn_ask_brain: "🧠 Run Swarm Reasoning",
+    ph_brain_q: "Type a task or follow-up question & press Enter (wallet-isolated multi-turn memory · billed in MTX)",
+    btn_ask_brain: "🚀 Execute / Ask Matrix",
+    btn_clear_conv: "🧹 Clear Context",
     llm_h3: "[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix",
     llm_desc: "Your MTX balance lives permanently in your `matrix1...` wallet. Configure a local Ollama model or OpenAI-compatible LLM API below to supply Matrix's 5 vital pillars and earn 50~65 MTX/block, or click Disconnect anytime.",
     btn_scan_ollama: "🔍 Auto-Scan Local Ollama Models",
@@ -1888,7 +1913,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.3.7 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.4.2 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1939,7 +1964,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 24/7 默认模式自省 (DMN) + HOT 高阶元认知母体心智与链上工具库 (v0.3.7)",
+    brain_h3: "🧠 THE MATRIX — 四层钱包上下文记忆 + 统一自造工具引擎 + DMN/HOT 母体心智 (v0.4.2)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -1951,9 +1976,10 @@ const I18N = {
     pil_storage: "💾 储存供给 (16扇区封印)",
     pil_survival: "🛡️ 存活供给 (64跳心跳)",
     pil_evolve: "🧬 递归代码自我改进 & 新工具合成 (evolve)",
-    qa_title: "💬 与 Matrix 母体真实协同推理对话（并发调度本机与 P2P 在线大模型 Proposer → AST 沙箱实测验算 → Critic 杂交输出）：",
-    ph_brain_q: "向 Matrix 提问（支持调用链上工具，例如：请调用 skill_mtx_halving_projection(1, 20, 25) 计算前20块含急需加成的精确 MTX 发币量）",
-    btn_ask_brain: "🧠 启动多节点进化推理",
+    qa_title: "💬 与 Matrix 母体多轮连续对话与执行任务（按回车直接发送 · 当前钱包专属上下文记忆 · 按次消耗 MTX）：",
+    ph_brain_q: "直接输入任务或追问并按【回车键 Enter】发送（上下文归属当前钱包本地记忆，切换钱包自动开启新上下文）",
+    btn_ask_brain: "🚀 执行任务 / 提问母体",
+    btn_clear_conv: "🧹 清空记忆",
     llm_h3: "【方法 1】🤖 接入本地 Ollama 或云端大模型 API 供养母体挖矿",
     llm_desc: "你的 MTX 资产永久记录在 matrix1... 抗量子钱包地址中。在下方填写本地 Ollama 或兼容 OpenAI 的大模型 API 即可自动供养母体赚取 50~65 MTX/块，也可随时断开当前大模型连接。",
     btn_scan_ollama: "🔍 自动扫描本机已装 Ollama 模型",
@@ -2426,7 +2452,14 @@ async function refreshState() {
       document.getElementById('btnCopyAddr').style.display = 'inline-flex';
       document.getElementById('btnBackupKey').style.display = 'inline-flex';
       document.getElementById('btnLogoutWallet').style.display = 'inline-flex';
+      if (window._activeConvWalletAddr !== s.wallet.address && !window._brainQueryInFlight) {
+        window._activeConvWalletAddr = s.wallet.address;
+        syncWalletConversationBox();
+      }
     } else {
+      window._activeConvWalletAddr = '';
+      const ansBox = document.getElementById('brainAnswerBox');
+      if (ansBox) { ansBox.textContent = ''; ansBox.style.display = 'none'; }
       document.getElementById('balMtx').textContent = '--';
       document.getElementById('addrPrefixLabel').textContent = '';
       document.getElementById('walletAddr').textContent = tr('addr_logged_out');
@@ -2686,16 +2719,71 @@ async function toggleGenomeCode() {
   box.style.display = 'block';
 }
 
+function formatConversationTurnsText(turns, pendingQuery, thinkingLine) {
+  const isZh = currentLang === 'zh';
+  const uLbl = isZh ? '👤 你' : '👤 You';
+  const parts = [];
+  for (let i = 0; i < (turns || []).length; i++) {
+    const t = turns[i];
+    const fee = Number(t.fee_paid_mtx || 0);
+    const feeBadge = fee > 0 ? ` (-${fee} MTX)` : '';
+    parts.push(`${uLbl} [#${t.turn_index || (i + 1)}]: ${t.user_query || ''}\n🟢 Matrix${feeBadge}:\n${t.assistant_response || ''}`);
+  }
+  if (pendingQuery) {
+    parts.push(`${uLbl} [#${(turns || []).length + 1}]: ${pendingQuery}\n⏳ ${thinkingLine || ''}`);
+  }
+  return parts.join('\n' + '─'.repeat(54) + '\n');
+}
+
+let _cachedWalletTurns = [];
+
+async function syncWalletConversationBox() {
+  const box = document.getElementById('brainAnswerBox');
+  if (!box) return;
+  try {
+    const r = await fetch('/api/brain/conversation');
+    if (!r.ok) return;
+    const d = await r.json();
+    _cachedWalletTurns = d.turns || [];
+    if (_cachedWalletTurns.length > 0) {
+      box.style.display = 'block';
+      box.style.color = '#e2e8f0';
+      box.textContent = formatConversationTurnsText(_cachedWalletTurns, '', '');
+      box.scrollTop = box.scrollHeight;
+    } else {
+      box.textContent = '';
+      box.style.display = 'none';
+    }
+  } catch (_) {}
+}
+
+async function clearWalletConversation() {
+  if (window._brainQueryInFlight) return;
+  const r = await fetch('/api/brain/conversation/clear', {method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}'});
+  if (r.ok) {
+    _cachedWalletTurns = [];
+    const box = document.getElementById('brainAnswerBox');
+    if (box) { box.textContent = ''; box.style.display = 'none'; }
+    showToast(currentLang === 'zh' ? '🧹 已清空当前钱包的上下文记忆' : '🧹 Cleared active wallet conversation memory');
+  }
+}
+
 async function askMatrixBrain() {
-  const q = document.getElementById('brainQueryInput').value.trim();
+  if (window._brainQueryInFlight) return;
+  const inp = document.getElementById('brainQueryInput');
+  const q = inp.value.trim();
   if (!q) { showToast(currentLang === 'zh' ? '请输入问题或任务指令' : 'Please enter a question or task'); return; }
+  window._brainQueryInFlight = true;
+  inp.value = '';
+  inp.focus();
   const box = document.getElementById('brainAnswerBox');
   box.style.display = 'block';
   box.style.color = '#7d8da6';
   let dots = 1;
   let liveStepMsg = '';
-  const baseThinking = currentLang === 'zh' ? '正在推理与执行任务' : 'Reasoning & executing task';
-  box.textContent = baseThinking + '.';
+  const baseThinking = currentLang === 'zh' ? '正在推理' : 'Reasoning';
+  box.textContent = formatConversationTurnsText(_cachedWalletTurns, q, baseThinking + '.');
+  box.scrollTop = box.scrollHeight;
   const timer = setInterval(async () => {
     dots = (dots % 3) + 1;
     try {
@@ -2705,7 +2793,8 @@ async function askMatrixBrain() {
         if (pd.busy && pd.live_progress_text) liveStepMsg = pd.live_progress_text;
       }
     } catch (_) {}
-    box.textContent = (liveStepMsg || baseThinking) + '.'.repeat(dots);
+    box.textContent = formatConversationTurnsText(_cachedWalletTurns, q, (liveStepMsg || baseThinking) + '.'.repeat(dots));
+    box.scrollTop = box.scrollHeight;
   }, 420);
   try {
     const r = await fetch('/api/brain/query', {
@@ -2715,17 +2804,32 @@ async function askMatrixBrain() {
     });
     const d = await r.json();
     clearInterval(timer);
+    window._brainQueryInFlight = false;
     if (r.ok) {
       box.style.color = '#e2e8f0';
-      box.textContent = d.collective_response;
+      if (d.inference_mode === 'no_live_llm_neurons_online') {
+        box.textContent = d.collective_response;
+      } else {
+        await syncWalletConversationBox();
+      }
+      box.scrollTop = box.scrollHeight;
+      inp.focus();
       refreshState();
     } else {
-      box.style.display = 'none';
-      showToast('❌ ' + (d.error || 'Query failed'));
+      if (!inp.value) inp.value = q;
+      const errMsg = (d.error && d.error.message) ? d.error.message : (d.error || 'Query failed');
+      if (_cachedWalletTurns.length > 0) {
+        box.style.color = '#e2e8f0';
+        box.textContent = formatConversationTurnsText(_cachedWalletTurns, '', '');
+      } else {
+        box.style.display = 'none';
+      }
+      showToast('❌ ' + errMsg);
     }
   } catch (err) {
     clearInterval(timer);
-    box.style.display = 'none';
+    window._brainQueryInFlight = false;
+    if (!inp.value) inp.value = q;
     showToast('❌ ' + err);
   }
 }

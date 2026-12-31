@@ -269,6 +269,7 @@ def generate_node_proposal(
     gnw_context: str = "",
     subtask_spec: dict[str, Any] | None = None,
     upstream_relay_context: str = "",
+    local_conversation_context: str = "",
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t0 = time.perf_counter()
@@ -309,9 +310,15 @@ def generate_node_proposal(
         mem_section = (
             f"[Relevant On-Chain Context]\n{mem_block}\n\n" if mem_block else ""
         )
+        conv_section = (
+            f"[Active Wallet Multi-Turn Conversation Memory]\n{local_conversation_context}\n\n"
+            if local_conversation_context.strip()
+            else ""
+        )
         user_prompt = (
             f"{clock_line}"
-            f"[User Question / Task]\n{query}\n\n"
+            f"{conv_section}"
+            f"[Current User Question / Task]\n{query}\n\n"
             f"{sub_section}"
             f"{relay_section}"
             f"{mem_section}"
@@ -346,9 +353,15 @@ def generate_node_proposal(
             else ""
         )
         mem_section = f"【相关链上参考背景】\n{mem_block}\n\n" if mem_block else ""
+        conv_section = (
+            f"【当前钱包本地多轮会话记忆（供连续上下文参考）】\n{local_conversation_context}\n\n"
+            if local_conversation_context.strip()
+            else ""
+        )
         user_prompt = (
             f"{clock_line}"
-            f"【用户提问 / 任务】\n{query}\n\n"
+            f"{conv_section}"
+            f"【当前用户提问 / 任务】\n{query}\n\n"
             f"{sub_section}"
             f"{relay_section}"
             f"{mem_section}"
@@ -409,6 +422,7 @@ def generate_node_critic_crossover(
     timeout: float = 28.0,
     lang: str = "zh",
     gnw_context: str = "",
+    local_conversation_context: str = "",
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     cand_blocks: list[str] = []
@@ -449,7 +463,13 @@ def generate_node_critic_crossover(
             "2. Match response length to the complexity of the question (concise and direct for simple questions like `1+1=?`, thorough and clear for complex tasks).\n"
             "3. NEVER mention internal proposals, node names, AST sandboxes, cross-check logs, or `skill_*` tools unless the user explicitly asked about them."
         )
+        conv_sec_en = (
+            f"[Active Wallet Multi-Turn Conversation Memory]\n{local_conversation_context}\n\n"
+            if local_conversation_context.strip()
+            else ""
+        )
         user_prompt = (
+            f"{conv_sec_en}"
             f"[Original User Question]\n{query}\n\n"
             f"[Internal Verified Proposals — DO NOT expose internal headers to user]\n"
             + "\n".join(cand_blocks)
@@ -463,7 +483,13 @@ def generate_node_critic_crossover(
             "2. 详略程度必须贴合用户问题本身（简单问题如 `1+1=多少` 直接给出简洁明确的结论，复杂问题给出条理清晰的解答）；\n"
             "3. 严禁在回答中打印“交叉核验结论”、“候选方案 #1”、“沙箱实测报告”或任何内部推理过程文字！"
         )
+        conv_sec_zh = (
+            f"【当前钱包本地多轮会话记忆】\n{local_conversation_context}\n\n"
+            if local_conversation_context.strip()
+            else ""
+        )
         user_prompt = (
+            f"{conv_sec_zh}"
             f"【用户原始提问】\n{query}\n\n"
             f"【内部多节点方案与沙箱验真参考（严禁把内部报告格式暴露给用户）】\n"
             + "\n".join(cand_blocks)
@@ -516,6 +542,7 @@ def run_swarm_evolutionary_inference(
     m2m_external_neurons: list[dict[str, Any]] | None = None,
     game_theory_kernel: MatrixGameTheoryKernel | None = None,
     hot_metacognition: Any = None,
+    local_conversation_context: str = "",
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
@@ -713,6 +740,7 @@ def run_swarm_evolutionary_inference(
                 gnw_context=gnw_ctx,
                 subtask_spec=sub_spec,
                 upstream_relay_context=relay_ctx,
+                local_conversation_context=local_conversation_context,
             )
         if neuron["kind"] == "m2m_external":
             prop = generate_node_proposal(
@@ -1240,6 +1268,7 @@ def run_swarm_evolutionary_inference(
                     evaluated_proposals=unsuppressed_proposals,
                     timeout=28.0,
                     lang=lang,
+                    local_conversation_context=local_conversation_context,
                 )
                 synthesized_body = cross_out["synthesized_answer"]
                 critic_summary = (

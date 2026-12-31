@@ -1084,7 +1084,7 @@ class MatrixAgenticExecutor:
         lib = self.skill_library
         onchain_and_forged = lib.list_skills() if lib is not None else []
         return {
-            "version": "matrix-unified-tool-forge/0.4.1",
+            "version": "matrix-unified-tool-forge/0.4.2",
             "workspace_root": str(self.workspace_root),
             "atomic_primitives_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
             "builtin_tools_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
@@ -1369,10 +1369,15 @@ def _flatten_tool_messages_for_legacy_proxy(
     return out
 
 
-def query_likely_needs_agentic_tools(query: str) -> bool:
+def query_likely_needs_agentic_tools(
+    query: str,
+    *,
+    active_artifacts: list[str] | None = None,
+) -> bool:
     """
     Detect whether a user request asks for real-world time/date, live web search/URL fetch,
-    blockchain status inspection, or workspace file creation/editing/script execution.
+    blockchain status inspection, workspace file creation/editing/script execution, or a
+    multi-turn follow-up operating on previously touched workspace artifacts.
     """
     q = str(query or "").strip().lower()
     if not q:
@@ -1387,7 +1392,24 @@ def query_likely_needs_agentic_tools(query: str) -> bool:
         r"区块高度|母体状态|我的余额|钱包余额|链上状态|\b(get_matrix_chain_status|chain height|wallet balance)\b",
         r"自造工具|造个工具|造一个工具|编写新工具|锻造.{0,8}工具|\b(forge_tool|self-forge|forge a new tool|tool_[a-z0-9_]+)\b",
     )
-    return any(re.search(pat, q, flags=re.IGNORECASE) for pat in patterns)
+    if any(re.search(pat, q, flags=re.IGNORECASE) for pat in patterns):
+        return True
+
+    if active_artifacts:
+        for art in active_artifacts:
+            art_clean = str(art or "").strip().lower()
+            if not art_clean:
+                continue
+            base_nm = Path(art_clean).name.lower()
+            if art_clean in q or (base_nm and base_nm in q):
+                return True
+        followup_file_cues = (
+            r"刚才.{0,12}(文件|脚本|代码|程序|目录|报告|配置)|那个(文件|脚本|代码|程序)|把(它|这个|那个).{0,16}(改|修|换|加|删|跑|运行)|改成|改为|修改|替换|修复|修一下|再跑|再运行|重新运行",
+            r"\b(that file|that script|the script|the file|modify it|update it|change it|edit it|fix it|run it again|re-run)\b",
+        )
+        if any(re.search(fp, q, flags=re.IGNORECASE) for fp in followup_file_cues):
+            return True
+    return False
 
 
 def run_builtin_agentic_react_loop(
@@ -1397,12 +1419,14 @@ def run_builtin_agentic_react_loop(
     query: str,
     lang: str = "zh",
     memories_context: list[dict[str, Any]] | None = None,
+    prior_messages: list[dict[str, Any]] | None = None,
+    active_artifacts: list[str] | None = None,
     max_steps: int = 8,
     on_progress: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """
-    Execute an Antigravity-style Multi-Step Autonomous ReAct Loop:
-      `Plan -> Invoke Tool(s) -> Inspect Real Observation -> Self-Correct if Error -> Final Answer`
+    Execute an Antigravity-style Multi-Step Autonomous ReAct Loop with 4-Tier Multi-Turn Context Memory:
+      `Load Session Context -> Plan -> Invoke Tool(s) -> Observe -> Self-Correct -> Final Answer`
     """
     is_en = str(lang or "").lower().startswith("en")
     init_schemas = executor.get_unified_tools_schema()
@@ -1411,20 +1435,29 @@ def run_builtin_agentic_react_loop(
         for t in init_schemas
     ]
     tools_catalog_txt = "\n".join(tools_desc_lines)
+    active_files_txt = (
+        f"Active Session Workspace Files (created/edited in earlier turns of this wallet's session): "
+        + ", ".join(f"`{a}`" for a in active_artifacts)
+        + "\n"
+        if active_artifacts
+        else ""
+    )
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.1 — an autonomous self-expanding agentic AI assistant with a UNIFIED "
-        "Tool & Skill Forge inside the user's controlled Agent Workspace.\n"
-        f"Controlled Workspace Directory: `{executor.workspace_root}`\n\n"
+        "You are Matrix Mother Mind V0.4.2 — an autonomous self-expanding agentic AI assistant with a UNIFIED "
+        "Tool & Skill Forge and Antigravity 4-Tier Multi-Turn Context Memory inside the user's controlled Agent Workspace.\n"
+        f"Controlled Workspace Directory: `{executor.workspace_root}`\n"
+        f"{active_files_txt}\n"
         "UNIFIED AVAILABLE TOOLS (Atomic Primitives + Self-Forged Real-World `tool_*` & On-Chain `skill_*`):\n"
         f"{tools_catalog_txt}\n\n"
-        "EXECUTION & SELF-FORGING RULES:\n"
+        "EXECUTION, MULTI-TURN MEMORY & SELF-FORGING RULES:\n"
         "1. NEVER claim you lack a tool! If an existing tool fits, call it directly; if NO existing tool fits a specialized workflow, call `forge_tool` FIRST to author & unit-test a reusable `def tool_<name>(ctx, ...):` (composing `ctx.get_current_time()`, `ctx.web_search(...)`, `ctx.fetch_url(...)`, `ctx.read_file(...)`, `ctx.write_file(...)`, `ctx.edit_file(...)`, `ctx.json_loads(...)`, `ctx.json_dumps(...)`, `ctx.call_tool(...)`) or `def skill_<name>(...):`!\n"
         "2. As soon as `forge_tool` returns `tool_forged_and_hot_mounted`, your new tool is LIVE—invoke that newly forged tool on your very next step to solve the task!\n"
-        "3. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
+        "3. Use the multi-turn conversation messages, `<CONTEXT_SUMMARY>`, and `[Turn #k Action Ledger]` entries to resolve references to earlier questions, user facts, or previously touched workspace files.\n"
+        "4. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
         '   {"thought": "brief step plan", "tool_calls": [{"name": "<tool_name>", "arguments": {...}}]}\n'
-        "4. After writing standalone scripts, run `run_python_script` to verify; if any tool or forge test fails, inspect the error, fix it, and retry.\n"
-        "5. Once all steps are verified, reply directly with the clean, helpful final answer in "
+        "5. After writing standalone scripts, run `run_python_script` to verify; if any tool or forge test fails, inspect the error, fix it, and retry.\n"
+        "6. Once all steps are verified, reply directly with the clean, helpful final answer in "
         + ("English" if is_en else "Chinese (中文)")
         + ' (or `{"final_answer": "..."}`). Do NOT output internal roleplay prefixes.'
     )
@@ -1437,10 +1470,13 @@ def run_builtin_agentic_react_loop(
         ]
         mem_block = "\n\n[Relevant On-Chain Matrix Memories]:\n" + "\n".join(lines_m)
 
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": sys_prompt},
-        {"role": "user", "content": f"{query}{mem_block}"},
-    ]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
+    for pm in prior_messages or []:
+        if isinstance(pm, dict) and pm.get("role") in ("user", "assistant"):
+            pm_content = str(pm.get("content") or "").strip()
+            if pm_content:
+                messages.append({"role": str(pm["role"]), "content": pm_content})
+    messages.append({"role": "user", "content": f"{query}{mem_block}"})
 
     steps_trace: list[dict[str, Any]] = []
     tools_invoked: list[str] = []

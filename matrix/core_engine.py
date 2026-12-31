@@ -60,6 +60,7 @@ from matrix.agentic_executor import (
     query_likely_needs_agentic_tools,
     run_builtin_agentic_react_loop,
 )
+from matrix.conversation_memory import WalletConversationMemoryManager
 from matrix.bridge_pipeline import (
     SPECIALIST_CAPABILITIES,
     SignedInferenceMicroReceipt,
@@ -536,6 +537,9 @@ class MatrixCoreEngine:
         self._disk_original_height: int = 0
         self._live_agentic_progress_text: str = ""
         self._live_agentic_busy: bool = False
+        self.conversation_memory = WalletConversationMemoryManager(
+            self.data_dir / "conversations"
+        )
         self.agentic_executor = MatrixAgenticExecutor(
             workspace_dir=self.data_dir / "workspace",
             chain_status_fn=self._build_agentic_chain_status_snapshot,
@@ -1663,6 +1667,146 @@ class MatrixCoreEngine:
                 )
         return cands
 
+    def get_active_wallet_conversation(
+        self, session_id: str = ""
+    ) -> dict[str, Any]:
+        """Return the strictly per-wallet isolated 4-tier conversation history for the currently logged-in wallet."""
+        with self._lock:
+            if not self.wallet_logged_in or not self.address:
+                return {
+                    "logged_in": False,
+                    "wallet_address": "",
+                    "session_id": "",
+                    "total_turns": 0,
+                    "compacted_turn_count": 0,
+                    "compaction_count": 0,
+                    "rolling_summary": "",
+                    "active_artifacts": [],
+                    "turns": [],
+                }
+            active_addr = self.address
+            cur_h = len(self.chain)
+            cur_diff = self.difficulty_bits
+        snap = self.conversation_memory.get_wallet_conversation_snapshot(
+            active_addr, session_id=session_id
+        )
+        _mid, _tt, eff_fee = resolve_api_model_and_fee(
+            "matrix-swarm-deep",
+            None,
+            chain_height=cur_h,
+            difficulty_bits=cur_diff,
+        )
+        snap["current_task_fee_mtx"] = eff_fee
+        return snap
+
+    def clear_active_wallet_conversation(self) -> dict[str, Any]:
+        """Clear and start a fresh 4-tier context memory session for the currently logged-in wallet."""
+        with self._lock:
+            self._require_logged_in_locked()
+            active_addr = self.address
+        return self.conversation_memory.reset_active_wallet_session(active_addr)
+
+    def _settle_wallet_inference_fee(
+        self,
+        *,
+        payer_kp: PQCKeyPair,
+        payer_addr: str,
+        paid_amt: int | float,
+        clean_mode: str,
+        prompt_text: str,
+        contributing_peer_miners: list[dict[str, Any]],
+        coverage_counts: dict[str, Any],
+        memo_prefix: str = "MIND_TASK",
+    ) -> dict[str, Any]:
+        """Settle `MTX` deduction from `payer_addr` using the exact same Shapley + Matrix Treasury mechanism as Mother Mind API."""
+        valid_external_contribs: list[dict[str, Any]] = []
+        for c in contributing_peer_miners:
+            c_addr = str(c.get("miner_address", "")).strip()
+            if not c_addr or c_addr == payer_addr or c_addr == MATRIX_TREASURY_ADDRESS:
+                continue
+            try:
+                address_to_pqc_id(c_addr)
+                valid_external_contribs.append(c)
+            except Exception:
+                continue
+
+        fee_alloc = compute_dynamic_fee_allocation(
+            total_fee_mtx=paid_amt,
+            external_contributions=valid_external_contribs,
+            coverage_counts=coverage_counts,
+        )
+        job_nonce_seed = f"{payer_addr}|{int(time.time() * 1000)}|{prompt_text[:120]}"
+        job_id = "job-" + hashlib.blake2b(
+            job_nonce_seed.encode("utf-8"), digest_size=6
+        ).hexdigest()
+
+        micro_receipts: list[dict[str, Any]] = []
+        for contrib_alloc in fee_alloc["per_contribution_mtx"]:
+            rcpt = SignedInferenceMicroReceipt.issue(
+                payer_keypair=payer_kp,
+                payer_address=payer_addr,
+                job_id=job_id,
+                subtask_id=str(contrib_alloc.get("subtask_id", "sub-1")),
+                capability=str(contrib_alloc.get("capability", "domain_synthesis")),
+                worker_address=str(contrib_alloc["miner_address"]),
+                agent_model_id=str(contrib_alloc.get("agent_model_id", "")),
+                output_text=str(
+                    contrib_alloc.get("answer_excerpt", prompt_text[:120])
+                ),
+                sandbox_verified=bool(contrib_alloc.get("sandbox_passed", False)),
+                allocated_mtx=normalize_mtx_amount(contrib_alloc["allocated_mtx"]),
+            )
+            micro_receipts.append(rcpt.to_dict())
+
+        peer_settlement_tx_ids: dict[str, str] = {}
+        actual_peer_paid: float = 0.0
+        for p_addr, p_amt in fee_alloc["aggregated_peer_payouts"].items():
+            if float(p_amt) <= 0:
+                continue
+            try:
+                p_rcpt_cnt = sum(
+                    1 for r in micro_receipts if r["worker_address"] == p_addr
+                )
+                norm_p_amt = normalize_mtx_amount(p_amt)
+                p_tx = self._create_and_submit_transfer_from_keypair(
+                    sender_kp=payer_kp,
+                    sender_addr=payer_addr,
+                    recipient_address=p_addr,
+                    amount_mtx=norm_p_amt,
+                    memo=f"SWARM_PEER_INFER|{clean_mode}|{job_id}|rcpts={p_rcpt_cnt}|{prompt_text[:90]}",
+                )
+                peer_settlement_tx_ids[p_addr] = p_tx["tx_id"]
+                actual_peer_paid += float(norm_p_amt)
+            except Exception:
+                continue
+
+        peer_reward_mtx = normalize_mtx_amount(actual_peer_paid)
+        treasury_fee_mtx = normalize_mtx_amount(
+            float(paid_amt) - float(peer_reward_mtx)
+        )
+        pay_res = self._create_and_submit_transfer_from_keypair(
+            sender_kp=payer_kp,
+            sender_addr=payer_addr,
+            recipient_address=MATRIX_TREASURY_ADDRESS,
+            amount_mtx=treasury_fee_mtx,
+            memo=f"{memo_prefix}|{clean_mode}|{job_id}|{prompt_text[:140]}",
+        )
+        with self._lock:
+            if fee_alloc.get("shapley_report"):
+                self.game_theory.last_shapley = fee_alloc["shapley_report"]
+            rem_avail = self._available_balance_locked(payer_addr)
+
+        return {
+            "job_id": job_id,
+            "fee_paid_mtx": normalize_mtx_amount(paid_amt),
+            "treasury_fee_mtx": treasury_fee_mtx,
+            "peer_inference_reward_mtx": peer_reward_mtx,
+            "payment_tx_id": pay_res["tx_id"],
+            "peer_settlement_tx_ids": peer_settlement_tx_ids,
+            "micro_receipts": micro_receipts,
+            "remaining_available_mtx": rem_avail,
+        }
+
     def query_matrix_mind(
         self,
         query: str,
@@ -1670,6 +1814,10 @@ class MatrixCoreEngine:
         *,
         on_progress: Any = None,
         agentic_mode: bool | None = None,
+        model: str = "matrix-swarm-deep",
+        fee_mtx: int | float | None = None,
+        charge_mtx: bool = True,
+        session_id: str = "",
     ) -> dict[str, Any]:
         clean_q = query.strip()
         if not clean_q:
@@ -1677,6 +1825,38 @@ class MatrixCoreEngine:
 
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
+            cur_h = len(self.chain)
+            cur_diff = self.difficulty_bits
+
+        model_id, clean_mode, required_fee_mtx = resolve_api_model_and_fee(
+            str(model or "matrix-swarm-deep"),
+            float(fee_mtx) if fee_mtx is not None else None,
+            chain_height=cur_h,
+            difficulty_bits=cur_diff,
+        )
+
+        payer_kp: PQCKeyPair | None = None
+        with self._lock:
+            if charge_mtx:
+                payer_kp = self._require_logged_in_locked()
+                my_addr = self.address
+                avail = self._available_balance_locked(my_addr)
+                if float(avail) + 1e-9 < float(required_fee_mtx):
+                    err_msg = (
+                        f"Wallet `{my_addr}` has {avail} MTX available, but executing this task / query requires {required_fee_mtx} MTX (mine or receive MTX first)"
+                        if eff_lang == "en"
+                        else f"当前钱包（{my_addr[:18]}..）可用余额为 {avail} MTX，本次执行任务/提问母体需消耗 {required_fee_mtx} MTX（请先接入智能体挖矿或转入 MTX）"
+                    )
+                    raise InsufficientMTXPaymentError(
+                        err_msg,
+                        payer_address=my_addr,
+                        available_mtx=avail,
+                        required_mtx=required_fee_mtx,
+                    )
+            else:
+                my_addr = self.address if self.wallet_logged_in else ""
+                payer_kp = self.keypair if self.wallet_logged_in else None
+
             self.mind.dmn.notify_task_positive_activity()
             matched = self._select_memories_with_reintegrated_locked(clean_q, top_k=5)
             citations = self.mind.format_citations(matched)
@@ -1689,13 +1869,29 @@ class MatrixCoreEngine:
             k_ver = self.mind.kernel_version
             k_fit = self.mind.active_kernel_fitness
             evo_gen = self.mind.evolution_generation
-            my_addr = self.address
             m2m_neurons = self.get_active_m2m_inference_neurons()
+
+        if my_addr:
+            ctx_pkg = self.conversation_memory.build_context_for_turn(
+                my_addr, session_id=session_id
+            )
+        else:
+            ctx_pkg = {
+                "session_id": "",
+                "prior_messages": [],
+                "swarm_context_block": "",
+                "active_artifacts": [],
+                "turn_number": 1,
+                "compacted_turn_count": 0,
+                "compaction_count": 0,
+            }
 
         use_agentic = (
             bool(agentic_mode)
             if agentic_mode is not None
-            else query_likely_needs_agentic_tools(clean_q)
+            else query_likely_needs_agentic_tools(
+                clean_q, active_artifacts=ctx_pkg["active_artifacts"]
+            )
         )
         if use_agentic:
             agent_cands = self._candidate_agentic_llm_configs()
@@ -1718,9 +1914,62 @@ class MatrixCoreEngine:
                             query=clean_q,
                             lang=eff_lang,
                             memories_context=matched,
+                            prior_messages=ctx_pkg["prior_messages"],
+                            active_artifacts=ctx_pkg["active_artifacts"],
                             max_steps=8,
                             on_progress=_emit_prog,
                         )
+                        contrib_peer = (
+                            [
+                                {
+                                    "miner_address": ac["miner_address"],
+                                    "agent_model_id": ag_out["model_used"],
+                                    "subtask_id": "agentic-1",
+                                    "capability": "systems_arch",
+                                    "sandbox_passed": True,
+                                    "verification_score": 98.0,
+                                    "answer_excerpt": ag_out["final_answer"][:160],
+                                }
+                            ]
+                            if ac.get("miner_address")
+                            and ac["miner_address"] != my_addr
+                            else []
+                        )
+                        settlement_info: dict[str, Any] = {
+                            "fee_paid_mtx": 0,
+                            "treasury_fee_mtx": 0,
+                            "peer_inference_reward_mtx": 0,
+                            "payment_tx_id": "",
+                            "remaining_available_mtx": (
+                                self.get_balance(my_addr)["balance_mtx"]
+                                if my_addr
+                                else 0
+                            ),
+                        }
+                        if charge_mtx and payer_kp is not None and my_addr:
+                            settlement_info = self._settle_wallet_inference_fee(
+                                payer_kp=payer_kp,
+                                payer_addr=my_addr,
+                                paid_amt=required_fee_mtx,
+                                clean_mode=clean_mode,
+                                prompt_text=clean_q,
+                                contributing_peer_miners=contrib_peer,
+                                coverage_counts={},
+                                memo_prefix="MIND_TASK",
+                            )
+                        conv_rec: dict[str, Any] = {}
+                        if my_addr:
+                            conv_rec = self.conversation_memory.record_completed_turn(
+                                my_addr,
+                                user_query=clean_q,
+                                assistant_response=ag_out["final_answer"],
+                                inference_mode="agentic_multi_step_react_executor",
+                                fee_paid_mtx=settlement_info["fee_paid_mtx"],
+                                payment_tx_id=settlement_info["payment_tx_id"],
+                                agentic_execution=ag_out,
+                                minted_skills=list(ag_out.get("forged_tools") or []),
+                                session_id=session_id,
+                            )
                         with self._lock:
                             cur_loss = self.mind.model_training_loss()
                             cur_iq = self.mind.mind_iq_index()
@@ -1728,6 +1977,7 @@ class MatrixCoreEngine:
                         resp_ag: dict[str, Any] = {
                             "query": clean_q,
                             "lang": eff_lang,
+                            "model": model_id,
                             "inference_mode": "agentic_multi_step_react_executor",
                             "honest_zero_template": True,
                             "proposers_count": 1,
@@ -1739,6 +1989,24 @@ class MatrixCoreEngine:
                             "neural_routing": self.mind.neural_router.forward(q_vec),
                             "gnw_workspace": gnw_snap,
                             "agentic_execution": ag_out,
+                            "fee_paid_mtx": settlement_info["fee_paid_mtx"],
+                            "treasury_fee_mtx": settlement_info["treasury_fee_mtx"],
+                            "peer_inference_reward_mtx": settlement_info[
+                                "peer_inference_reward_mtx"
+                            ],
+                            "payment_tx_id": settlement_info["payment_tx_id"],
+                            "remaining_available_mtx": settlement_info[
+                                "remaining_available_mtx"
+                            ],
+                            "conversation_session_id": conv_rec.get("session_id", ""),
+                            "conversation_turn_index": conv_rec.get("turn_index", 0),
+                            "conversation_total_turns": conv_rec.get("total_turns", 0),
+                            "conversation_compacted_turns": conv_rec.get(
+                                "compacted_turn_count", 0
+                            ),
+                            "conversation_active_artifacts": conv_rec.get(
+                                "active_artifacts", []
+                            ),
                             "evolution_generation": evo_gen,
                             "kernel_version": k_ver,
                             "kernel_fitness_score": k_fit,
@@ -1779,7 +2047,47 @@ class MatrixCoreEngine:
             m2m_external_neurons=m2m_neurons,
             game_theory_kernel=self.game_theory,
             hot_metacognition=self.mind.hot_metacognition,
+            local_conversation_context=ctx_pkg["swarm_context_block"],
         )
+
+        settlement_sw: dict[str, Any] = {
+            "fee_paid_mtx": 0,
+            "treasury_fee_mtx": 0,
+            "peer_inference_reward_mtx": 0,
+            "payment_tx_id": "",
+            "remaining_available_mtx": (
+                self.get_balance(my_addr)["balance_mtx"] if my_addr else 0
+            ),
+        }
+        is_real_delivery = swarm_out["inference_mode"] != "no_live_llm_neurons_online"
+        if charge_mtx and is_real_delivery and payer_kp is not None and my_addr:
+            cap_cov = (swarm_out.get("capability_gap_report") or {}).get(
+                "coverage_counts", {}
+            )
+            settlement_sw = self._settle_wallet_inference_fee(
+                payer_kp=payer_kp,
+                payer_addr=my_addr,
+                paid_amt=required_fee_mtx,
+                clean_mode=clean_mode,
+                prompt_text=clean_q,
+                contributing_peer_miners=swarm_out["contributing_peer_miners"],
+                coverage_counts=cap_cov,
+                memo_prefix="MIND_TASK",
+            )
+
+        conv_rec_sw: dict[str, Any] = {}
+        if my_addr and is_real_delivery:
+            conv_rec_sw = self.conversation_memory.record_completed_turn(
+                my_addr,
+                user_query=clean_q,
+                assistant_response=swarm_out["final_answer"],
+                inference_mode=swarm_out["inference_mode"],
+                fee_paid_mtx=settlement_sw["fee_paid_mtx"],
+                payment_tx_id=settlement_sw["payment_tx_id"],
+                agentic_execution=None,
+                minted_skills=swarm_out.get("minted_skills") or [],
+                session_id=session_id,
+            )
 
         with self._lock:
             self.swarm_cognition.record_bee_decision(
@@ -1796,6 +2104,7 @@ class MatrixCoreEngine:
         resp: dict[str, Any] = {
             "query": clean_q,
             "lang": eff_lang,
+            "model": model_id,
             "inference_mode": swarm_out["inference_mode"],
             "honest_zero_template": True,
             "proposers_count": swarm_out["proposers_count"],
@@ -1811,6 +2120,16 @@ class MatrixCoreEngine:
             "subtasks_plan": swarm_out.get("subtasks_plan", []),
             "capability_gap_report": swarm_out.get("capability_gap_report", {}),
             "failover_events": swarm_out.get("failover_events", []),
+            "fee_paid_mtx": settlement_sw["fee_paid_mtx"],
+            "treasury_fee_mtx": settlement_sw["treasury_fee_mtx"],
+            "peer_inference_reward_mtx": settlement_sw["peer_inference_reward_mtx"],
+            "payment_tx_id": settlement_sw["payment_tx_id"],
+            "remaining_available_mtx": settlement_sw["remaining_available_mtx"],
+            "conversation_session_id": conv_rec_sw.get("session_id", ""),
+            "conversation_turn_index": conv_rec_sw.get("turn_index", 0),
+            "conversation_total_turns": conv_rec_sw.get("total_turns", 0),
+            "conversation_compacted_turns": conv_rec_sw.get("compacted_turn_count", 0),
+            "conversation_active_artifacts": conv_rec_sw.get("active_artifacts", []),
             "evolution_generation": evo_gen,
             "kernel_version": k_ver,
             "kernel_fitness_score": k_fit,
@@ -3793,13 +4112,46 @@ class MatrixCoreEngine:
             else []
         )
         caller_tool_choice = payload.get("tool_choice", "auto")
+        api_session_id = str(payload.get("session_id") or "").strip()
+        api_ctx_pkg = (
+            self.conversation_memory.build_context_for_turn(
+                payer_addr, session_id=api_session_id
+            )
+            if (api_session_id and payer_addr)
+            else {
+                "prior_messages": [],
+                "swarm_context_block": "",
+                "active_artifacts": [],
+            }
+        )
+        raw_req_msgs = [
+            m
+            for m in (payload.get("messages") or [])
+            if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+        ]
+        caller_prior_msgs: list[dict[str, str]] = list(api_ctx_pkg["prior_messages"])
+        single_turn_query = prompt_text
+        if len(raw_req_msgs) >= 2 and raw_req_msgs[-1].get("role") == "user":
+            last_c = raw_req_msgs[-1].get("content", "")
+            if isinstance(last_c, str) and last_c.strip():
+                single_turn_query = last_c.strip()
+                for m_prev in raw_req_msgs[:-1]:
+                    c_prev = m_prev.get("content", "")
+                    if isinstance(c_prev, str) and c_prev.strip():
+                        caller_prior_msgs.append(
+                            {"role": str(m_prev["role"]), "content": c_prev.strip()}
+                        )
+
         use_external_fc = bool(caller_tools and caller_tool_choice != "none")
         use_server_agentic = (
             not use_external_fc
             and (
                 bool(payload["matrix_agentic"])
                 if payload.get("matrix_agentic") is not None
-                else query_likely_needs_agentic_tools(prompt_text)
+                else query_likely_needs_agentic_tools(
+                    single_turn_query,
+                    active_artifacts=api_ctx_pkg["active_artifacts"],
+                )
             )
         )
 
@@ -3865,9 +4217,11 @@ class MatrixCoreEngine:
                     ag_res = run_builtin_agentic_react_loop(
                         executor=self.agentic_executor,
                         llm_config=ac["llm_config"],
-                        query=prompt_text,
+                        query=single_turn_query,
                         lang=eff_lang,
                         memories_context=matched,
+                        prior_messages=caller_prior_msgs,
+                        active_artifacts=api_ctx_pkg["active_artifacts"],
                         max_steps=8,
                     )
                     agentic_exec_meta = ag_res
@@ -3911,7 +4265,7 @@ class MatrixCoreEngine:
 
         if swarm_out is None:
             swarm_out = run_swarm_evolutionary_inference(
-                query=prompt_text,
+                query=single_turn_query,
                 task_type=clean_mode,
                 local_miner_address=payer_addr,
                 local_node_label=self.node_name,
@@ -3931,6 +4285,23 @@ class MatrixCoreEngine:
                 m2m_external_neurons=m2m_neurons,
                 game_theory_kernel=self.game_theory,
                 hot_metacognition=self.mind.hot_metacognition,
+                local_conversation_context=api_ctx_pkg["swarm_context_block"],
+            )
+
+        if (
+            api_session_id
+            and payer_addr
+            and swarm_out["inference_mode"] != "no_live_llm_neurons_online"
+        ):
+            self.conversation_memory.record_completed_turn(
+                payer_addr,
+                user_query=single_turn_query,
+                assistant_response=swarm_out["final_answer"],
+                inference_mode=swarm_out["inference_mode"],
+                fee_paid_mtx=paid_amt,
+                agentic_execution=agentic_exec_meta,
+                minted_skills=swarm_out.get("minted_skills") or [],
+                session_id=api_session_id,
             )
 
         valid_external_contribs: list[dict[str, Any]] = []

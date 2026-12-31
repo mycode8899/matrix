@@ -1,7 +1,7 @@
 """
-Matrix Core v0.4.1 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Unified Self-Forging Real-World & On-Chain Tool Engine (`forge_tool` + `MockCtx`/`LiveCtx`),
-Electrum-Style Launch Wallet Wizard, OpenAI `tools` API & 1-Click Auto-Updater.
+Matrix Core v0.4.2 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Antigravity 4-Tier Wallet-Scoped Multi-Turn Context Memory, `MTX`-Billed Task Execution,
+Unified Self-Forging Tool Engine (`forge_tool`), Launch Wallet Wizard & 1-Click Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -68,13 +68,15 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_scarce": "🎯 Urgent Scarcest Need:",
         "k_treasury": "🏛️ Treasury & Vitality:",
         "recent_tx_title": "Recent Wallet Transactions",
-        "qa_box_title": "💬 Matrix Agentic Mother Mind (Multi-Step Tasks · Time · Web Search · Workspace Files & Code)",
+        "qa_box_title": "💬 Matrix Agentic Mother Mind (Multi-Turn Context · Press Enter to Send · Billed in MTX)",
         "thinking_gray_msg": "Reasoning & executing",
+        "conv_empty_hint": "💬 Wallet-isolated multi-turn memory ready — type above and press Enter to send (billed at dynamic MTX rate; switching wallets starts a fresh context).",
         "btn_ask": "🚀 Execute / Ask Matrix",
         "btn_gnw": "🔥 Inspect GNW Workspace",
         "btn_skills": "🧰 Inspect On-Chain Skills",
         "btn_genome": "🧬 Inspect Kernel & Weights",
         "btn_workspace": "📂 Open Agent Workspace",
+        "btn_clear_ctx": "🧹 Clear Context",
         "llm_box_title": "[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix & Earn 50–65 MTX/Block",
         "f_provider": "LLM Protocol:",
         "f_base_url": "API Base URL:",
@@ -176,13 +178,15 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_scarce": "🎯 母体当前最急需:",
         "k_treasury": "🏛️ 母体金库 & 存活率:",
         "recent_tx_title": "最近钱包收支记录 (Recent Transactions)",
-        "qa_box_title": "💬 Matrix 母体多步自主干活与对话（实时时间 · 联网搜索 · 工作区写代码/运行脚本）",
-        "thinking_gray_msg": "正在推理与执行",
+        "qa_box_title": "💬 Matrix 母体多轮连续干活与对话（按回车直接发送 · 当前钱包专属上下文记忆 · 按次消耗 MTX）",
+        "thinking_gray_msg": "正在推理",
+        "conv_empty_hint": "💬 当前钱包专属多轮上下文记忆已就绪：直接在上方会话框输入并按【回车键 Enter】即可连续对话或执行任务（按动态 MTX 费率扣费，切换钱包自动开启新上下文）。",
         "btn_ask": "🚀 执行任务 / 提问母体",
         "btn_gnw": "🔥 查看 GNW 工作空间",
         "btn_skills": "🧰 查看链上工具箱源码",
         "btn_genome": "🧬 查看自修改内核与权重",
         "btn_workspace": "📂 打开母体工作区目录",
+        "btn_clear_ctx": "🧹 清空记忆",
         "llm_box_title": "【方法 1】🤖 接入本地 Ollama 或云端大模型 API 挖矿（每块赚取 50–65 MTX）",
         "f_provider": "大模型接口协议:",
         "f_base_url": "API 地址 (Base URL):",
@@ -1222,20 +1226,17 @@ def run_bitcoin_core_style_client(
             font=(FONT_FAMILY, 10),
             highlightthickness=1,
             highlightbackground=BORDER,
-        )
-        qa_entry.insert(
-            0,
-            "现在几点了？并在工作区创建 hello_matrix.py 脚本运行验证"
-            if lang_state["lang"] == "zh"
-            else "What time is it right now? Also write & run hello_matrix.py in workspace",
+            highlightcolor=EMERALD,
         )
         qa_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
+        attach_edit_context_menu(qa_entry)
 
         btn_ask_var = tk.StringVar(value=T("btn_ask"))
         btn_gnw_var = tk.StringVar(value=T("btn_gnw"))
         btn_skills_var = tk.StringVar(value=T("btn_skills"))
         btn_genome_var = tk.StringVar(value=T("btn_genome"))
         btn_workspace_var = tk.StringVar(value=T("btn_workspace"))
+        btn_clear_ctx_var = tk.StringVar(value=T("btn_clear_ctx"))
 
         qa_out_frame = tk.Frame(c_qa, bg=BG_INPUT)
         qa_out_frame.pack(fill="both", expand=True)
@@ -1255,18 +1256,30 @@ def run_bitcoin_core_style_client(
         )
         qa_text.pack(fill="both", expand=True)
         qa_scroll.config(command=qa_text.yview)
+        attach_edit_context_menu(qa_text, readonly=True)
         qa_text.tag_configure("thinking_gray", foreground="#7d8da6")
         qa_text.tag_configure("final_answer", foreground=TEXT)
+        qa_text.tag_configure(
+            "user_turn_hdr", foreground=CYAN, font=(MONO_FAMILY, 10, "bold")
+        )
+        qa_text.tag_configure("user_turn_body", foreground="#ffffff")
+        qa_text.tag_configure(
+            "matrix_turn_hdr", foreground=EMERALD_SOFT, font=(MONO_FAMILY, 10, "bold")
+        )
+        qa_text.tag_configure("turn_divider", foreground="#1e3a2f")
+        qa_text.tag_configure("error_rose", foreground=ROSE)
         thinking_anim_state: dict[str, Any] = {
             "active": False,
             "dots": 1,
             "job": None,
             "live_step": "",
+            "pending_query": "",
         }
 
         def _stop_thinking_anim() -> None:
             thinking_anim_state["active"] = False
             thinking_anim_state["live_step"] = ""
+            thinking_anim_state["pending_query"] = ""
             if thinking_anim_state.get("job") is not None:
                 try:
                     root.after_cancel(thinking_anim_state["job"])
@@ -1283,44 +1296,164 @@ def run_bitcoin_core_style_client(
             qa_text.insert("1.0", txt, tag_name)
             qa_text.configure(state="disabled")
 
+        def render_wallet_conversation_stream(
+            *,
+            pending_query: str = "",
+            thinking_line: str = "",
+            error_line: str = "",
+        ) -> None:
+            is_zh = lang_state["lang"] == "zh"
+            snap = eng.get_active_wallet_conversation()
+            turns = snap.get("turns") or []
+            user_lbl = "👤 你" if is_zh else "👤 You"
+            qa_text.configure(state="normal")
+            qa_text.delete("1.0", "end")
+
+            if not turns and not pending_query and not error_line:
+                qa_text.insert("end", T("conv_empty_hint"), "thinking_gray")
+                qa_text.configure(state="disabled")
+                return
+
+            for idx_t, t in enumerate(turns):
+                if idx_t > 0:
+                    qa_text.insert("end", "\n" + ("─" * 56) + "\n", "turn_divider")
+                t_num = t.get("turn_index", idx_t + 1)
+                fee_v = t.get("fee_paid_mtx", 0)
+                fee_badge = (
+                    f" (-{format_mtx_display(fee_v)} MTX)"
+                    if float(fee_v or 0) > 0
+                    else ""
+                )
+                qa_text.insert("end", f"{user_lbl} [#{t_num}]: ", "user_turn_hdr")
+                qa_text.insert(
+                    "end", f"{t.get('user_query', '')}\n", "user_turn_body"
+                )
+                qa_text.insert(
+                    "end", f"🟢 Matrix{fee_badge}:\n", "matrix_turn_hdr"
+                )
+                qa_text.insert(
+                    "end", f"{t.get('assistant_response', '')}\n", "final_answer"
+                )
+
+            if pending_query:
+                if turns:
+                    qa_text.insert("end", "\n" + ("─" * 56) + "\n", "turn_divider")
+                next_num = len(turns) + 1
+                qa_text.insert("end", f"{user_lbl} [#{next_num}]: ", "user_turn_hdr")
+                qa_text.insert("end", f"{pending_query}\n", "user_turn_body")
+                if thinking_line:
+                    qa_text.insert("end", f"⏳ {thinking_line}\n", "thinking_gray")
+
+            if error_line:
+                if turns or pending_query:
+                    qa_text.insert("end", "\n", "final_answer")
+                qa_text.insert("end", f"❌ {error_line}\n", "error_rose")
+
+            qa_text.see("end")
+            qa_text.configure(state="disabled")
+
         def _tick_thinking_gray() -> None:
             if not thinking_anim_state["active"]:
                 return
             dots = "." * int(thinking_anim_state["dots"])
             base_msg = thinking_anim_state.get("live_step") or T("thinking_gray_msg")
-            write_console(f"{base_msg}{dots}", is_thinking=True)
+            render_wallet_conversation_stream(
+                pending_query=str(thinking_anim_state.get("pending_query") or ""),
+                thinking_line=f"{base_msg}{dots}",
+            )
             thinking_anim_state["dots"] = (int(thinking_anim_state["dots"]) % 3) + 1
             thinking_anim_state["job"] = root.after(450, _tick_thinking_gray)
 
         def on_ask_mind() -> None:
+            if thinking_anim_state["active"]:
+                return
             q = qa_entry.get().strip()
             if not q:
                 return
             cur_l = lang_state["lang"]
+            qa_entry.delete(0, "end")
+            qa_entry.focus_set()
             _stop_thinking_anim()
             thinking_anim_state["active"] = True
             thinking_anim_state["dots"] = 1
             thinking_anim_state["live_step"] = ""
+            thinking_anim_state["pending_query"] = q
             _tick_thinking_gray()
 
             def _on_step(step_txt: str) -> None:
                 def _upd() -> None:
                     if thinking_anim_state["active"]:
                         thinking_anim_state["live_step"] = step_txt
-                        write_console(step_txt, is_thinking=True)
+                        render_wallet_conversation_stream(
+                            pending_query=q,
+                            thinking_line=step_txt,
+                        )
 
                 post_ui(_upd)
 
             def _work() -> None:
                 try:
                     res = eng.query_matrix_mind(q, lang=cur_l, on_progress=_on_step)
-                    out = res.get("collective_response", "")
-                    # Once reasoning/tool execution completes, hide all gray intermediate steps and show ONLY the clean final deliverable
-                    post_ui(lambda: (write_console(out, is_thinking=False), refresh_all()))
+                    fee_paid = res.get("fee_paid_mtx", 0)
+                    rem_mtx = res.get("remaining_available_mtx", 0)
+                    turn_idx = res.get("conversation_turn_index", 1)
+
+                    def _on_ok() -> None:
+                        _stop_thinking_anim()
+                        if res.get("inference_mode") == "no_live_llm_neurons_online":
+                            write_console(
+                                str(res.get("collective_response", "")),
+                                is_thinking=False,
+                            )
+                        else:
+                            render_wallet_conversation_stream()
+                            if float(fee_paid or 0) > 0:
+                                msg_done = (
+                                    f"已完成第 #{turn_idx} 轮对话 · 消耗 {format_mtx_display(fee_paid)} MTX（剩余可用 {format_mtx_display(rem_mtx)} MTX）"
+                                    if lang_state["lang"] == "zh"
+                                    else f"Completed Turn #{turn_idx} · Paid {format_mtx_display(fee_paid)} MTX ({format_mtx_display(rem_mtx)} MTX remaining)"
+                                )
+                                set_status(msg_done)
+                        qa_entry.focus_set()
+                        refresh_all()
+
+                    post_ui(_on_ok)
                 except Exception as exc:
-                    post_ui(lambda m=str(exc): (_stop_thinking_anim(), write_console(""), set_status(m, is_error=True)))
+                    err_txt = str(exc)
+
+                    def _on_err() -> None:
+                        _stop_thinking_anim()
+                        if not qa_entry.get().strip():
+                            qa_entry.insert(0, q)
+                        render_wallet_conversation_stream(error_line=err_txt)
+                        set_status(err_txt, is_error=True)
+                        qa_entry.focus_set()
+
+                    post_ui(_on_err)
 
             threading.Thread(target=_work, daemon=True).start()
+
+        def _on_qa_entry_return(_ev: Any = None) -> str:
+            on_ask_mind()
+            return "break"
+
+        qa_entry.bind("<Return>", _on_qa_entry_return)
+        qa_entry.bind("<KP_Enter>", _on_qa_entry_return)
+
+        def on_clear_conversation() -> None:
+            if thinking_anim_state["active"]:
+                return
+            try:
+                eng.clear_active_wallet_conversation()
+                render_wallet_conversation_stream()
+                qa_entry.focus_set()
+                set_status(
+                    "🧹 已清空当前钱包的上下文会话记忆，开启全新对话"
+                    if lang_state["lang"] == "zh"
+                    else "🧹 Cleared current wallet's conversation context"
+                )
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
 
         def on_inspect_gnw() -> None:
             g = eng.get_gnw_workspace(lang=lang_state["lang"])
@@ -1424,7 +1557,8 @@ def run_bitcoin_core_style_client(
         mk_btn(insp_row, btn_gnw_var, on_inspect_gnw).pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_skills_var, on_inspect_skills).pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_genome_var, on_inspect_genome).pack(side="left", padx=(0, 6))
-        mk_btn(insp_row, btn_workspace_var, on_open_agent_workspace, bg="#153243", fg=CYAN).pack(side="left")
+        mk_btn(insp_row, btn_workspace_var, on_open_agent_workspace, bg="#153243", fg=CYAN).pack(side="left", padx=(0, 6))
+        mk_btn(insp_row, btn_clear_ctx_var, on_clear_conversation, bg="#261c14", fg="#fcd34d").pack(side="left")
 
         # ===================================================================
         # PANE 2: Connect AI Agent & Mine MTX
@@ -2568,11 +2702,17 @@ def run_bitcoin_core_style_client(
                 top_logout_btn_holder["btn"].pack(side="left", padx=(0, 8))
             content_host.pack(fill="both", expand=True)
             switch_pane("overview")
-            on_inspect_gnw()
+            _stop_thinking_anim()
+            qa_entry.delete(0, "end")
+            render_wallet_conversation_stream()
+            qa_entry.focus_set()
             refresh_all()
 
         def lock_to_auth_gate() -> None:
             auth_gate_state["authenticated"] = False
+            _stop_thinking_anim()
+            qa_entry.delete(0, "end")
+            write_console("")
             content_host.pack_forget()
             nav_frame.pack_forget()
             statusbar.pack_forget()
@@ -3042,6 +3182,9 @@ def run_bitcoin_core_style_client(
             btn_skills_var.set(T("btn_skills"))
             btn_genome_var.set(T("btn_genome"))
             btn_workspace_var.set(T("btn_workspace"))
+            btn_clear_ctx_var.set(T("btn_clear_ctx"))
+            if auth_gate_state["authenticated"] and not thinking_anim_state["active"]:
+                render_wallet_conversation_stream()
             t_llm_box.set(T("llm_box_title"))
             lbl_prov_var.set(T("f_provider"))
             lbl_url_var.set(T("f_base_url"))
