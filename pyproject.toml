@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.3.6"
-description = "Matrix Core v0.3.6: Higher-Order Theories (HOT) Metacognitive Monitoring Layer (Lau PRM Reality Backprop · Fleming Type-2 AUROC2/meta-d' · Self-Model) & Post-Quantum MTX"
+version = "0.3.7"
+description = "Matrix Core v0.3.7: 24/7 Background Default Mode Network (DMN) Self-Reflection Heartbeat, HOT Metacognitive Layer (Lau PRM · Fleming AUROC2) & Post-Quantum MTX"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
