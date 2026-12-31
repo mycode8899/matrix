@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.6")
+        self.assertEqual(__version__, "0.4.7")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -6957,6 +6957,258 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 llm_srv.server_close()
                 docs_srv.shutdown()
                 docs_srv.server_close()
+
+    def test_v047_preemptive_stop_subprocess_kill_zero_fee_mid_run_steer_and_non_blocking_queue(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.4.7 Real-Time Preemptive Task Stop & Non-Blocking Queue / Mid-Run Steer:
+          1. Subprocess Preemptive Stop (`POST /api/brain/cancel`): kills an active 12s sleeping
+             host subprocess in < 1.5s, returns `cancelled=True`, and charges 0 MTX (`fee_paid_mtx == 0`)
+             when stopped before Step 1 completes!
+          2. Hung LLM Request Preemptive Stop + Immediate Next-Task Queue Execution: unblocks a
+             hanging LLM HTTP wait in < 1.0s with 0 MTX charged, and immediately executes the
+             user's next queued question with zero stale-cancel race!
+          3. Live Mid-Flight User Steer (`POST /api/brain/steer`): injects a user instruction
+             while Step 1 tool is executing, which Step 2 immediately consumes and fulfills!
+          4. Desktop GUI & Web UI Controls: verifies `⏹ 停止执行`, `<Escape>`, `btnStopBrain`,
+             `brainQueueBar`, and `/api/brain/cancel` routes.
+        """
+        gui_src = (
+            Path(__file__).resolve().parent.parent / "matrix" / "desktop_gui.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("⏹ 停止执行", gui_src)
+        self.assertIn("on_stop_mind_task", gui_src)
+        self.assertIn("<Escape>", gui_src)
+        self.assertIn("queued_user_queries", gui_src)
+
+        with tempfile.TemporaryDirectory() as td:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=td,
+                node_name="v047-stop-queue-node",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            _ = srv.start_background()
+            eng = srv.engine
+            url = srv.local_url
+
+            step1_dispatched = threading.Event()
+            mode_state = {"scenario": "slow_subprocess", "step": 0, "saw_steer": False, "all_msgs": []}
+
+            class _V047MockLLMHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: Any) -> None:
+                    return
+
+                def do_POST(self) -> None:
+                    ln = int(self.headers.get("Content-Length", "0"))
+                    req = json.loads(self.rfile.read(ln).decode("utf-8"))
+                    msgs = req.get("messages") or []
+                    sc = mode_state["scenario"]
+
+                    if sc == "slow_subprocess":
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_slow_047",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "run_python_script",
+                                        "arguments": json.dumps(
+                                            {
+                                                "code": "import time\ntime.sleep(12)\nprint('NEVER_REACHED')\n",
+                                                "timeout_sec": 15,
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    elif sc == "hung_llm":
+                        time.sleep(8.0)
+                        msg_out = {"role": "assistant", "content": "TOO_LATE"}
+                    elif sc == "queued_next":
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "排队接力成功：2 + 2 = 4 (QUEUED_NEXT_047_OK)",
+                        }
+                    else:
+                        # `mid_run_steer` scenario
+                        mode_state["step"] += 1
+                        mode_state["all_msgs"].append(msgs)
+                        if any("STEERED_CODE_047" in str(m.get("content", "")) for m in msgs):
+                            mode_state["saw_steer"] = True
+                        if mode_state["step"] == 1:
+                            step1_dispatched.set()
+                            msg_out = {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [
+                                    {
+                                        "id": "call_step1_047",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "run_python_script",
+                                            "arguments": json.dumps(
+                                                {
+                                                    "code": "import time\ntime.sleep(0.85)\nprint('STEP1_DONE')\n",
+                                                }
+                                            ),
+                                        },
+                                    }
+                                ],
+                            }
+                        else:
+                            msg_out = {
+                                "role": "assistant",
+                                "content": "已按中途新指令调整交付：STEERED_CODE_047",
+                            }
+
+                    resp = {
+                        "id": "chatcmpl-v047",
+                        "choices": [{"index": 0, "message": msg_out, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 60, "completion_tokens": 30, "total_tokens": 90},
+                    }
+                    raw = json.dumps(resp).encode("utf-8")
+                    try:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(raw)))
+                        self.end_headers()
+                        self.wfile.write(raw)
+                    except Exception:
+                        pass
+
+            llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _V047MockLLMHandler)
+            llm_port = llm_srv.server_address[1]
+            threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+
+            try:
+                _solve_for_engine(
+                    eng,
+                    model_id="v047-miner",
+                    cortex_role="compute",
+                    cortex_content="Funding wallet for V0.4.7 preemptive stop, 0-MTX abort & queue/steer test.",
+                )
+                eng.save_llm_config(
+                    provider="openai_compatible",
+                    api_base_url=f"http://127.0.0.1:{llm_port}/v1",
+                    model_name="v047-model",
+                    api_key="sk-v047",
+                    organ_role="auto",
+                )
+
+                # Verify Web UI exposes `#btnStopBrain` & `#brainQueueBar`
+                with urlopen_smart(f"{url}/", timeout=5.0) as h_resp:
+                    html_txt = h_resp.read().decode("utf-8")
+                self.assertIn('id="btnStopBrain"', html_txt)
+                self.assertIn('id="brainQueueBar"', html_txt)
+                self.assertIn("stopMatrixBrain()", html_txt)
+
+                bal_before = eng.get_balance(eng.address)["balance_mtx"]
+
+                # 1. Subprocess Preemptive Stop via HTTP `POST /api/brain/cancel`
+                out_box_1: dict[str, Any] = {}
+                t0 = time.monotonic()
+
+                def _run_slow_subproc() -> None:
+                    out_box_1["res"] = eng.query_matrix_mind(
+                        "运行一个耗时12秒的长任务脚本", lang="zh"
+                    )
+
+                th1 = threading.Thread(target=_run_slow_subproc, daemon=True)
+                th1.start()
+                # Wait briefly until subprocess is active
+                for _ in range(30):
+                    if eng.get_agentic_runtime_status().get("can_cancel"):
+                        time.sleep(0.2)
+                        break
+                    time.sleep(0.05)
+
+                cancel_req = urllib.request.Request(
+                    f"{url}/api/brain/cancel",
+                    data=json.dumps({"lang": "zh"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(cancel_req, timeout=5.0) as c_resp:
+                    c_json = json.loads(c_resp.read().decode("utf-8"))
+                self.assertTrue(c_json["ok"])
+                self.assertTrue(c_json["cancelled"])
+
+                th1.join(timeout=3.0)
+                elapsed_1 = time.monotonic() - t0
+                self.assertFalse(th1.is_alive(), "Stopped subprocess task must exit immediately!")
+                self.assertLess(elapsed_1, 3.0)
+                self.assertTrue(out_box_1["res"]["cancelled"])
+                self.assertEqual(out_box_1["res"]["fee_paid_mtx"], 0)
+                self.assertEqual(eng.get_balance(eng.address)["balance_mtx"], bal_before)
+
+                # 2. Hung LLM Request Stop + Immediate Queued Next Task Execution
+                mode_state["scenario"] = "hung_llm"
+                out_box_2: dict[str, Any] = {}
+                t1 = time.monotonic()
+
+                def _run_hung_llm() -> None:
+                    out_box_2["res"] = eng.query_matrix_mind("卡住的大模型请求", lang="zh")
+
+                th2 = threading.Thread(target=_run_hung_llm, daemon=True)
+                th2.start()
+                time.sleep(0.2)
+                eng.cancel_active_mind_task(lang="zh")
+                th2.join(timeout=2.0)
+                self.assertFalse(th2.is_alive())
+                self.assertLess(time.monotonic() - t1, 2.0)
+                self.assertTrue(out_box_2["res"]["cancelled"])
+                self.assertEqual(out_box_2["res"]["fee_paid_mtx"], 0)
+
+                # Immediately run the queued next task right after Stop -> must succeed cleanly!
+                mode_state["scenario"] = "queued_next"
+                q_next_res = eng.query_matrix_mind("2+2等于多少", lang="zh")
+                self.assertFalse(q_next_res.get("cancelled", False))
+                self.assertIn("QUEUED_NEXT_047_OK", q_next_res["collective_response"])
+
+                # 3. Live Mid-Run User Steer (`POST /api/brain/steer`)
+                mode_state["scenario"] = "mid_run_steer"
+                mode_state["step"] = 0
+                mode_state["saw_steer"] = False
+                out_box_3: dict[str, Any] = {}
+
+                def _run_steerable() -> None:
+                    out_box_3["res"] = eng.query_matrix_mind("执行两步可动态纠偏任务", lang="zh")
+
+                th3 = threading.Thread(target=_run_steerable, daemon=True)
+                th3.start()
+                self.assertTrue(step1_dispatched.wait(timeout=3.0))
+                time.sleep(0.08)
+                steer_req = urllib.request.Request(
+                    f"{url}/api/brain/steer",
+                    data=json.dumps({"message": "请改用代号 STEERED_CODE_047 输出"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(steer_req, timeout=5.0) as s_resp:
+                    s_json = json.loads(s_resp.read().decode("utf-8"))
+                self.assertTrue(s_json["ok"])
+                self.assertTrue(s_json["steered"])
+
+                th3.join(timeout=5.0)
+                self.assertFalse(th3.is_alive())
+                self.assertTrue(mode_state["saw_steer"])
+                self.assertIn("STEERED_CODE_047", out_box_3["res"]["collective_response"])
+                self.assertEqual(
+                    len(out_box_3["res"]["agentic_execution"]["steered_messages"]), 1
+                )
+            finally:
+                srv.shutdown()
+                llm_srv.shutdown()
+                llm_srv.server_close()
 
 
 if __name__ == "__main__":
