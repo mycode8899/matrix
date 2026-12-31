@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.4.3"
-description = "Matrix Core v0.4.3: Unified Dynamic Complexity & Workload MTX Metering (Client + OpenAI API Parity), 4-Tier Wallet Context Memory & Self-Forging Tool Engine"
+version = "0.4.4"
+description = "Matrix Core v0.4.4: Always-On Embodied Agentic Cortex, Proprioceptive Self-Control Bus (control_matrix_self), Dynamic Complexity MTX Metering & Unified Tool Forge"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
