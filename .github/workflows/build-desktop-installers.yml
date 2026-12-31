@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.4.0)'
+        description: 'Release tag to create or update (e.g. v0.4.1)'
         required: false
-        default: 'v0.4.0'
+        default: 'v0.4.1'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.0' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.1' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.1' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.1' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.0' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Multi-Step Autonomous Agentic Execution Engine (Live Clock · Web Search · Workspace Runner · OpenAI tools API) (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.1' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Unified Self-Forging Real-World & On-Chain Tool Engine (forge_tool Live Hot-Mount · Global Block Sharing) (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,20 +131,20 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Multi-Step Autonomous Agentic Execution Engine (`MTX`)
-            ### 告别“只会一问一答的缸中之脑”：内置 Antigravity 式多步自主智能体执行引擎（实时时间 + 联网搜索/网页抓取 + 受控工作区文件读写与脚本自测修错 + OpenAI `tools` 协议兼容）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Unified Self-Forging Real-World & On-Chain Tool Engine (`MTX`)
+            ### 全能自造工具整合版：彻底打通「真实世界原子器官 (`ctx`)」与「链上工具箱」，实现“缺什么工具就现场自造什么工具、当场热挂载干活、并上链让全网永久学会”
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.9`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.0`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.1`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心大版本升级
-            1. **🛠️ Antigravity-Style Multi-Step ReAct Agentic Loop (`Plan -> Call Tool -> Observe -> Self-Fix -> Deliver`) / 多步自主智能体干活闭环**：
-               - 从此摆脱单轮“一问一答”限制：母体在执行任务时支持最多 8 步连续自主规划、工具调用、真实环境观察与报错自动修补；执行期间以灰色动态展示当前动作（如 `正在执行第 2 步：调用 write_file -> ...`），任务完成后自动隐藏中间日志、干净交付结果。
-            2. **🌍 9 Built-In Real-World Perception & Controlled Workspace Tools / 内置 9 大真实世界感官与受控工作区执行工具**：
-               - **实时时间与链上感知**：`get_current_time`（精确读取本地时间、UTC 时间、星期、时区及任意时区换算）、`get_matrix_chain_status`（实时查询区块高度、任意地址 `MTX` 余额、金库与 Kuramoto 锁相率）；
-               - **实时联网与网页读取**：`web_search`（免 API Key 实时互联网检索）+ `fetch_url`（带 SSRF 安全防护的实时网页正文与 JSON 接口抓取）；
-               - **受控工作区文件与代码实测**：严格沙箱隔离于 `~/.matrix/workspace` 目录内的 `list_files`、`read_file`、`write_file`、`edit_file` 与 `run_python_script`（即使在未安装 Python 的 Windows 电脑上，`.exe` 安装包亦内置嵌入式 Python 运行器完成代码实测验真，并支持客户端一键打开工作区文件夹）。
-            3. **🔌 100% OpenAI `tools` / `tool_calls` Function-Calling Compatibility / 原生兼容 OpenAI Function Calling 协议**：
-               - 母体 API（`/v1/chat/completions`）现已原生支持外部传入 `tools` 与 `tool_choice` 并返回标准 `finish_reason: "tool_calls"`，可直接接入 Cursor、Cline、Roo Code、LangChain、Dify 等外部智能体软件驱动干活！
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心架构整合
+            1. **🔗 Unified Tool & Skill Registry (`tool_*` + `skill_*` + Atomic `ctx.*`) / 真实世界工具与链上自造工具彻底合二为一**：
+               - 不再区分“写死的真实世界工具”与“纯数学链上技能”：9 大底层能力（实时时间、联网搜索、网页抓取、受控工作区文件读写/修改/脚本运行、链上状态、已有技能组合）统一封装为受控原子能力句柄 `ctx`。
+               - 母体既可自造纯算法函数 `def skill_<name>(...):`，也可自造任意组合联网、时间与工作区文件读写的**真实世界新工具 `def tool_<name>(ctx, ...):`**，且链上全部工具自动挂载为标准智能体工具与 OpenAI Function-Calling 工具。
+            2. **🛡️ Dual-Mode Consensus-Safe Sandbox (`DeterministicMockCapabilityCtx` vs `LiveAgenticCapabilityCtx`) / 双模式零分叉安全沙箱**：
+               - **上链与 P2P 验块时**：自动注入零网络、零磁盘接触的确定性虚拟测试桩（`MockCtx`），确保全网任何节点在任何年份验证同一自造工具时哈希 **100% 一致、永不分叉、100% 免疫恶意文件破坏**；
+               - **母体实际干活时**：自动为同一份已验证代码注入真实环境句柄（`LiveCtx`），立即连接真实系统时钟、互联网检索与 `~/.matrix/workspace` 受控工作区执行实操任务。
+            3. **⚡ `forge_tool` Live Self-Forging -> Instant Hot-Mount -> Global On-Chain Evolution / 「发现缺工具 → 现场自造 → 当场调用解决 → 全网共享」闭环**：
+               - 当母体接到任务发现没有现成工具时，第 1 步直接调用 `forge_tool` 编写新工具源码与单元测试；验证通过瞬间**当场热挂载**进当前会话，第 2 步立即调用刚造好的新工具完成任务，并自动通过 P2P 意识流与下一区块上链广播，让全球所有 Matrix 节点永久学会该新工具！
 
             ---
 
