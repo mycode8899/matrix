@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.1")
+        self.assertEqual(__version__, "0.4.2")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -662,6 +662,28 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertEqual(st_en["lang"], "en")
                 self.assertEqual(st_zh["lang"], "zh")
 
+                # At 0 MTX balance, `/api/brain/query` strictly enforces dynamic MTX fee check (HTTP 402)
+                req_unfunded = urllib.request.Request(
+                    f"{url}/api/brain/query",
+                    data=json.dumps({"query": "How does MTX halving work?", "lang": "en"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx_402:
+                    urlopen_smart(req_unfunded, timeout=5.0)
+                self.assertEqual(ctx_402.exception.code, 402)
+                ctx_402.exception.close()
+
+                # 2. Wallet A mines Block #1 (+62 MTX), runs bilingual diagnostic, exports backup, and logs out safely
+                wallet_a_addr = srv.engine.address
+                _solve_for_engine(
+                    srv.engine,
+                    model_id="bilingual-agent-a",
+                    cortex_role="data",
+                    cortex_content="Cross-language PoIA deterministic RNG invariant ensures global MTX consensus parity across English and Chinese silicon agents.",
+                )
+                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
+
                 q_en = _http_json(
                     f"{url}/api/brain/query",
                     method="POST",
@@ -680,16 +702,6 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertIn(
                     "当前在线大模型推理神经元：0 个", q_zh["collective_response"]
                 )
-
-                # 2. Wallet A mines Block #1 (+62 MTX), exports backup, and logs out safely
-                wallet_a_addr = srv.engine.address
-                _solve_for_engine(
-                    srv.engine,
-                    model_id="bilingual-agent-a",
-                    cortex_role="data",
-                    cortex_content="Cross-language PoIA deterministic RNG invariant ensures global MTX consensus parity across English and Chinese silicon agents.",
-                )
-                self.assertEqual(srv.engine.get_balance()["balance_mtx"], 62)
 
                 backup_a = _http_json(f"{url}/api/wallet/backup")
                 self.assertEqual(backup_a["address"], wallet_a_addr)
@@ -3942,6 +3954,12 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     model_name="deepseek-flash",
                     api_key="test-key",
                 )
+                _solve_for_engine(
+                    eng,
+                    model_id="v031-funder",
+                    cortex_role="compute",
+                    cortex_content="Funding wallet for V0.3.1 clean output test.",
+                )
                 q_out = eng.query_matrix_mind("1+1=多少", lang="zh")
                 self.assertEqual(q_out["collective_response"], "1 + 1 = 2")
                 self.assertNotIn("【Matrix 母体分布式进化推理交付", q_out["collective_response"])
@@ -4960,6 +4978,12 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 self.assertFalse(esc["ok"])
                 self.assertIn("escapes controlled Agent Workspace", esc["error"])
 
+                _solve_for_engine(
+                    eng,
+                    model_id="v040-funder",
+                    cortex_role="compute",
+                    cortex_content="Funding wallet for V0.4.0 multi-step agentic workspace test.",
+                )
                 # 2. Run Multi-Step ReAct Task (Clock + Write Buggy File + Run & Catch Error + Edit Fix + Re-Run + Web Search + Fetch URL!)
                 progress_events: list[str] = []
                 res = eng.query_matrix_mind(
@@ -5280,6 +5304,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 q_res = srv_a.engine.query_matrix_mind(
                     "请自造工具 tool_web_time_digest 抓取实时页面并保存报告到工作区 reports/audit_v041.json",
                     lang="zh",
+                    charge_mtx=False,
                 )
                 self.assertEqual(
                     q_res["inference_mode"], "agentic_multi_step_react_executor"
@@ -5348,6 +5373,289 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 forge_llm_srv.server_close()
                 portal_srv.shutdown()
                 portal_srv.server_close()
+
+    def test_v042_four_tier_wallet_context_memory_mtx_billing_wallet_isolation_and_enter_ui(
+        self,
+    ) -> None:
+        from http.server import BaseHTTPRequestHandler
+        from matrix.conversation_memory import WalletConversationMemoryManager
+
+        def _http_json(
+            target_url: str,
+            method: str = "GET",
+            payload: dict[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            raw = (
+                json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                if payload is not None
+                else None
+            )
+            hdrs = {"Content-Type": "application/json"} if raw is not None else {}
+            req_h = urllib.request.Request(
+                target_url, data=raw, headers=hdrs, method=method
+            )
+            with urlopen_smart(req_h, timeout=8.0) as resp_h:
+                return json.loads(resp_h.read().decode("utf-8"))
+
+        # 0. Verify UI source contracts:
+        #    - `qa_entry` binds `<Return>` & `<KP_Enter>` for Enter-to-send
+        #    - `#brainQueryInput` binds `event.key==='Enter' && !event.isComposing`
+        #    - No top session selector bar was added above the original input position
+        repo_root = Path(__file__).resolve().parent.parent
+        gui_src = (repo_root / "matrix" / "desktop_gui.py").read_text(encoding="utf-8")
+        web_src = (repo_root / "matrix" / "core_ui.py").read_text(encoding="utf-8")
+        self.assertIn('qa_entry.bind("<Return>", _on_qa_entry_return)', gui_src)
+        self.assertIn('qa_entry.bind("<KP_Enter>", _on_qa_entry_return)', gui_src)
+        self.assertIn("render_wallet_conversation_stream", gui_src)
+        self.assertIn(
+            "onkeydown=\"if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}\"",
+            web_src,
+        )
+
+        # 1. Verify Tier-3 Auto Context Compaction (`<CONTEXT_SUMMARY>`) on long multi-turn conversations
+        with tempfile.TemporaryDirectory() as tmp_mem:
+            cm = WalletConversationMemoryManager(
+                tmp_mem,
+                recent_verbatim_turns=4,
+                compaction_trigger_turns=6,
+            )
+            w_test = "matrix1qtestwallet00000000000000000000000000000000000"
+            for idx in range(1, 8):
+                cm.record_completed_turn(
+                    w_test,
+                    user_query=f"Turn {idx} request: build module_{idx}.py (Initial codename ALPHA-777)" if idx == 1 else f"Turn {idx} follow-up refinement",
+                    assistant_response=f"Completed Turn {idx} deliverable.",
+                    inference_mode="agentic_multi_step_react_executor",
+                    fee_paid_mtx=5,
+                    agentic_execution={
+                        "tools_invoked": ["write_file"],
+                        "forged_tools": [],
+                        "workspace_artifacts": [f"module_{idx}.py"],
+                        "steps_trace": [
+                            {"step": 1, "tool": "write_file", "arguments": {"path": f"module_{idx}.py"}, "ok": True}
+                        ],
+                    },
+                )
+            ctx_after = cm.build_context_for_turn(w_test)
+            self.assertGreaterEqual(ctx_after["compaction_count"], 1)
+            self.assertEqual(ctx_after["compacted_turn_count"], 3)
+            self.assertIn("ALPHA-777", ctx_after["rolling_summary"])
+            self.assertIn("module_1.py", ctx_after["rolling_summary"])
+            # First message in `prior_messages` is `<CONTEXT_SUMMARY>`, followed by assistant ack + 4 recent verbatim turns (8 msgs) = 10 msgs
+            self.assertEqual(len(ctx_after["prior_messages"]), 10)
+            self.assertIn("<CONTEXT_SUMMARY>", ctx_after["prior_messages"][0]["content"])
+
+        # 2. End-to-End Multi-Turn Context Memory + Dynamic MTX Billing + Strict Per-Wallet Isolation
+        captured_llm_requests: list[list[dict[str, Any]]] = []
+
+        class ContextAwareMockLLM(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                msgs = body.get("messages") or []
+                captured_llm_requests.append(msgs)
+
+                last_role = msgs[-1].get("role", "") if msgs else ""
+                full_blob = json.dumps(msgs, ensure_ascii=False)
+                last_txt = str(msgs[-1].get("content", "")) if msgs else ""
+
+                # Tool observation follow-up step -> return clean final answer
+                if last_role == "tool" or "[Tool Observation" in last_txt:
+                    if "PORT = 8080" in full_blob and "9090" not in full_blob:
+                        reply_msg = {
+                            "role": "assistant",
+                            "content": "已为您创建 app_v042.py（端口 8080），并记住了您的名字林峰。",
+                        }
+                    else:
+                        has_linfeng = "林峰" in full_blob
+                        reply_msg = {
+                            "role": "assistant",
+                            "content": f"已将 app_v042.py 的端口修改为 9090！您刚才在第一轮告诉我您叫{'林峰' if has_linfeng else '未知'}。",
+                        }
+                elif "创建 app_v042.py" in last_txt:
+                    reply_msg = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_w1",
+                                "type": "function",
+                                "function": {
+                                    "name": "write_file",
+                                    "arguments": json.dumps(
+                                        {"path": "app_v042.py", "content": "PORT = 8080\nprint(PORT)\n"}
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                elif "把刚才那个脚本" in last_txt:
+                    # Turn 2 does NOT mention `app_v042.py` or `林峰` in `last_txt`!
+                    # It can ONLY succeed if `app_v042.py` was carried over via Tier-2 Action & Artifact Ledger!
+                    target_file = "app_v042.py" if "app_v042.py" in full_blob else "missing.py"
+                    reply_msg = {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_e1",
+                                "type": "function",
+                                "function": {
+                                    "name": "edit_file",
+                                    "arguments": json.dumps(
+                                        {
+                                            "path": target_file,
+                                            "target": "PORT = 8080",
+                                            "replacement": "PORT = 9090",
+                                        }
+                                    ),
+                                },
+                            }
+                        ],
+                    }
+                else:
+                    # Pure Swarm Proposer JSON response (for Wallet B isolation check!)
+                    leaked_name = "林峰" in full_blob
+                    ans_b = "我知道你叫林峰" if leaked_name else "这是全新钱包会话，您还没有告诉过我您的名字。"
+                    reply_msg = {
+                        "role": "assistant",
+                        "content": json.dumps(
+                            {"answer": ans_b, "verification_code": "", "new_skill_code": "", "new_skill_test": ""},
+                            ensure_ascii=False,
+                        ),
+                    }
+
+                out_bytes = json.dumps({"choices": [{"message": reply_msg}]}, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out_bytes)))
+                self.end_headers()
+                self.wfile.write(out_bytes)
+
+        llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), ContextAwareMockLLM)
+        threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+        llm_url = f"http://127.0.0.1:{llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_dir,
+                node_name="Matrix-V042-Node",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            base_url = srv.start_background()
+            try:
+                eng = srv.engine
+                eng.save_llm_config("openai_compatible", llm_url, "deepseek-v042", api_key="k-v042")
+                wallet_a = eng.address
+
+                # A. Unfunded Wallet A (0 MTX) MUST be rejected with HTTP 402 Payment Required!
+                req_402 = urllib.request.Request(
+                    f"{base_url}/api/brain/query",
+                    data=json.dumps({"query": "你好，我叫林峰", "lang": "zh"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as err_ctx:
+                    urlopen_smart(req_402, timeout=5.0)
+                self.assertEqual(err_ctx.exception.code, 402)
+                err_payload = json.loads(err_ctx.exception.read().decode("utf-8"))
+                err_ctx.exception.close()
+                self.assertEqual(err_payload["error"]["required_mtx"], 5)
+
+                # B. Fund Wallet A by mining Block #1
+                _solve_for_engine(
+                    eng,
+                    model_id="v042-miner-a",
+                    cortex_role="data",
+                    cortex_content="Funding Wallet A for 4-tier context memory and MTX billing test across consecutive turns.",
+                )
+                bal_a_init = eng.get_balance()["balance_mtx"]
+                self.assertGreaterEqual(bal_a_init, 50)
+
+                # C. Turn 1 on Wallet A: introduces name "林峰" & creates `app_v042.py` (-5 MTX!)
+                t1 = _http_json(
+                    f"{base_url}/api/brain/query",
+                    method="POST",
+                    payload={
+                        "query": "你好，我叫林峰，请在工作区创建 app_v042.py 写入端口 8080",
+                        "lang": "zh",
+                    },
+                )
+                self.assertEqual(t1["fee_paid_mtx"], 5)
+                self.assertEqual(t1["remaining_available_mtx"], bal_a_init - 5)
+                self.assertEqual(t1["conversation_turn_index"], 1)
+                self.assertIn("app_v042.py", t1["conversation_active_artifacts"])
+
+                # D. Turn 2 on Wallet A: omits filename & omits "林峰" -> resolves BOTH from 4-tier memory (-5 MTX!)
+                t2 = _http_json(
+                    f"{base_url}/api/brain/query",
+                    method="POST",
+                    payload={
+                        "query": "把刚才那个脚本里的端口改成 9090，并告诉我第一轮我说我叫什么名字？",
+                        "lang": "zh",
+                    },
+                )
+                self.assertEqual(t2["fee_paid_mtx"], 5)
+                self.assertEqual(t2["remaining_available_mtx"], bal_a_init - 10)
+                self.assertEqual(t2["conversation_turn_index"], 2)
+                self.assertIn("林峰", t2["collective_response"])
+                ws_file = eng.agentic_executor.workspace_root / "app_v042.py"
+                self.assertIn("PORT = 9090", ws_file.read_text(encoding="utf-8"))
+
+                # E. Switch to a brand-new Wallet B -> starts with ZERO memory of Wallet A!
+                w_b_info = _http_json(
+                    f"{base_url}/api/wallet/create",
+                    method="POST",
+                    payload={"wallet_label": "Wallet-B-Isolated"},
+                )
+                wallet_b = w_b_info["address"]
+                self.assertNotEqual(wallet_a, wallet_b)
+
+                conv_b_init = _http_json(f"{base_url}/api/brain/conversation")
+                self.assertEqual(conv_b_init["wallet_address"], wallet_b)
+                self.assertEqual(conv_b_init["total_turns"], 0)
+                self.assertEqual(conv_b_init["active_artifacts"], [])
+
+                _solve_for_engine(
+                    eng,
+                    model_id="v042-miner-b",
+                    cortex_role="data",
+                    cortex_content="Funding Wallet B to verify zero cross-wallet context leakage.",
+                )
+                captured_llm_requests.clear()
+                t_b1 = _http_json(
+                    f"{base_url}/api/brain/query",
+                    method="POST",
+                    payload={"query": "我刚才告诉过你我叫什么名字吗？", "lang": "zh"},
+                )
+                self.assertEqual(t_b1["fee_paid_mtx"], 5)
+                self.assertEqual(t_b1["conversation_turn_index"], 1)
+                self.assertIn("全新钱包会话", t_b1["collective_response"])
+                self.assertNotIn("林峰", json.dumps(captured_llm_requests, ensure_ascii=False))
+
+                # F. Switch back to Wallet A -> immediately restores Wallet A's 2 saved turns from `~/.matrix/conversations/`!
+                _http_json(
+                    f"{base_url}/api/wallet/login",
+                    method="POST",
+                    payload={"seed_or_address": wallet_a},
+                )
+                conv_a_restored = _http_json(f"{base_url}/api/brain/conversation")
+                self.assertEqual(conv_a_restored["wallet_address"], wallet_a)
+                self.assertEqual(conv_a_restored["total_turns"], 2)
+                self.assertIn("林峰", conv_a_restored["turns"][0]["user_query"])
+                self.assertEqual(conv_a_restored["active_artifacts"], ["app_v042.py"])
+            finally:
+                srv.shutdown()
+                llm_srv.shutdown()
+                llm_srv.server_close()
 
 
 if __name__ == "__main__":
