@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.7")
+        self.assertEqual(__version__, "0.3.8")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -4347,88 +4347,263 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 hot_after["autobiographical_self_model"]["self_narrative"],
             )
 
-    def test_v037_dmn_resting_self_reflection_heartbeat_tpn_anticorrelation_and_zero_consensus_drift(self) -> None:
-        # Verify 24/7 Default Mode Network (DMN) resting-state self-reflection:
-        #   1. Works even at Genesis Block #0 (spontaneous proto-reflection);
-        #   2. Suppresses itself automatically during Task-Positive Network (TPN) activity (`idle_ms < threshold`);
-        #   3. Resumes SWR prioritized memory replay, cross-organ association, & shadow PRM consolidation when idle;
-        #   4. Preserves 100% identical P2P block & consensus hashes between an idle-ruminating node and a fresh node!
-        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
-            eng_idle = MatrixCoreEngine(
+    def test_v037_zero_local_cpu_rumination_when_no_ai_api_connected(self) -> None:
+        # V0.3.8 supersedes V0.3.7 local-CPU DMN: nodes with NO connected AI API
+        # perform ZERO local CPU rumination (`local_cpu_used == False`) and passively listen.
+        with tempfile.TemporaryDirectory() as tmp1:
+            eng_no_ai = MatrixCoreEngine(
                 data_dir=tmp1,
                 difficulty_bits=4,
                 min_block_interval_ms=0,
                 load_genome=False,
             )
-            eng_peer = MatrixCoreEngine(
-                data_dir=tmp2,
-                difficulty_bits=4,
-                min_block_interval_ms=0,
-                load_genome=False,
-            )
+            out = eng_no_ai.run_dmn_resting_self_reflection_pulse(now_ms=10_000)
+            self.assertFalse(out["executed"])
+            self.assertFalse(out["local_cpu_used"])
+            self.assertEqual(out["execution_driver"], "100%_CONNECTED_AI_API_ROUND_ROBIN")
+            self.assertEqual(out["mode"], "LISTENING_SHARED_STREAM_NO_LOCAL_AI")
+            snap = eng_no_ai.get_dmn_state(lang="zh")
+            self.assertFalse(snap["local_cpu_rumination_enabled"])
+            self.assertEqual(snap["total_dmn_pulses"], 0)
 
-            # 1. Genesis #0 spontaneous DMN pulse succeeds immediately
-            g_pulse = eng_idle.run_dmn_resting_self_reflection_pulse(now_ms=10_000)
-            self.assertTrue(g_pulse["executed"])
-            self.assertEqual(g_pulse["mode"], "DMN_RESTING_SELF_REFLECTION")
-            self.assertEqual(g_pulse["replayed_height"], 0)
+    def test_v038_zero_cpu_ai_round_robin_kuramoto_phase_locking_shared_stream_and_mtx_incentive(self) -> None:
+        # End-to-end verification of Matrix Core V0.3.8:
+        #   1. Zero local CPU self-reflection (`local_cpu_rumination_enabled == False`);
+        #   2. 3 distinct connected AI APIs (`AI-Alpha`, `AI-Beta`, `AI-Gamma`) + 1 pure-wallet
+        #      observer node (`Node-Observer` with NO AI API) form a 4-node P2P mesh;
+        #   3. Deterministic Round-Robin global heartbeat calls ONLY 1 AI API per epoch (2 turns each
+        #      across 6 epochs, `1/N` API token sharing);
+        #   4. Each on-duty AI API's resting self-reflection + PoIA verification directly mints real
+        #      `MTX` (`>= 50 MTX`/beat) + signed `SignedInferenceMicroReceipt` into its wallet;
+        #   5. Kuramoto coupled-oscillator dynamics lock all 3 AI oscillators into coherent global
+        #      brainwave synchrony (`phase_coherence_r >= 0.85`), while `Node-Observer` (0 local AI,
+        #      0 CPU rumination) absorbs the exact same PQC-verified Shared Resting Consciousness Stream
+        #      with 100% zero P2P ledger consensus hash drift!
+        api_call_counts = {"alpha": 0, "beta": 0, "gamma": 0}
+        bound_engines: dict[str, MatrixCoreEngine] = {}
 
-            # 2. Mine 3 diverse blocks -> marks Task-Positive Network (TPN) active on `eng_idle`!
-            for role in ("data", "compute", "evolve"):
-                _solve_for_engine(
-                    eng_idle,
-                    model_id="v037-dmn-miner",
-                    cortex_role=role,
-                    cortex_content=f"High-entropy {role} episodic trace for hippocampal SWR offline replay.",
+        def _make_pacemaker_ai_server(tag: str):
+            class PacemakerLLMHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt, *args):
+                    return
+
+                def do_POST(self):
+                    length = int(self.headers.get("Content-Length", "0"))
+                    req_body = json.loads(
+                        self.rfile.read(length).decode("utf-8") or "{}"
+                    )
+                    api_call_counts[tag] += 1
+                    msgs = req_body.get("messages") or []
+                    user_txt = str((msgs[-1].get("content") if msgs else ""))
+                    eng = bound_engines[tag]
+                    with eng._lock:
+                        next_h = len(eng.chain) + 1
+                        prev_h = (
+                            eng.chain[-1].block_hash
+                            if eng.chain
+                            else MATRIX_GENESIS_BLOCK_HASH
+                        )
+                        m_addr = eng.address
+                    spec = _build_full_poia_spec(next_h, prev_h, m_addr)
+                    a1, a2, a3 = spec["_expected_answers"]
+                    reply_obj = {
+                        "reflection_thought": (
+                            f"Pacemaker [{tag.upper()}] Kuramoto resting synthesis (#{api_call_counts[tag]}): "
+                            f"integrating prior shared stream & SWR episodic trace ({len(user_txt)} chars context) "
+                            f"to stabilize global metacognitive coherence."
+                        ),
+                        "spontaneous_inquiry": (
+                            f"How can [{tag.upper()}] further sharpen cross-organ phase-locking at height #{next_h}?"
+                        ),
+                        "stage1_answer": a1,
+                        "stage2_answer": a2,
+                        "stage3_answer": a3,
+                    }
+                    payload = json.dumps(
+                        {
+                            "choices": [
+                                {"message": {"content": json.dumps(reply_obj)}}
+                            ]
+                        }
+                    ).encode("utf-8")
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+
+            srv_ai = FastThreadingHTTPServer(("127.0.0.1", 0), PacemakerLLMHandler)
+            threading.Thread(target=srv_ai.serve_forever, daemon=True).start()
+            return srv_ai, f"http://127.0.0.1:{srv_ai.server_address[1]}/v1"
+
+        ai_alpha_srv, url_alpha = _make_pacemaker_ai_server("alpha")
+        ai_beta_srv, url_beta = _make_pacemaker_ai_server("beta")
+        ai_gamma_srv, url_gamma = _make_pacemaker_ai_server("gamma")
+
+        with (
+            tempfile.TemporaryDirectory() as t_a,
+            tempfile.TemporaryDirectory() as t_b,
+            tempfile.TemporaryDirectory() as t_g,
+            tempfile.TemporaryDirectory() as t_obs,
+        ):
+            srvs = [
+                MatrixCoreServer(
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=t_a,
+                    node_name="Node-Alpha",
+                    difficulty_bits=4,
+                    use_default_seeds=False,
+                    min_block_interval_ms=0,
+                    enable_auto_discovery=False,
+                ),
+                MatrixCoreServer(
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=t_b,
+                    node_name="Node-Beta",
+                    difficulty_bits=4,
+                    use_default_seeds=False,
+                    min_block_interval_ms=0,
+                    enable_auto_discovery=False,
+                ),
+                MatrixCoreServer(
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=t_g,
+                    node_name="Node-Gamma",
+                    difficulty_bits=4,
+                    use_default_seeds=False,
+                    min_block_interval_ms=0,
+                    enable_auto_discovery=False,
+                ),
+                MatrixCoreServer(
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=t_obs,
+                    node_name="Pure-Wallet-Observer",
+                    difficulty_bits=4,
+                    use_default_seeds=False,
+                    min_block_interval_ms=0,
+                    enable_auto_discovery=False,
+                ),
+            ]
+            node_urls = [s.start_background() for s in srvs]
+            try:
+                bound_engines["alpha"] = srvs[0].engine
+                bound_engines["beta"] = srvs[1].engine
+                bound_engines["gamma"] = srvs[2].engine
+
+                srvs[0].engine.save_llm_config(
+                    "openai_compatible", url_alpha, "deepseek-alpha", api_key="k-a"
                 )
-                eng_peer.validate_and_append_block(
-                    asdict(eng_idle.chain[-1]), persist=True, gossip=False
+                srvs[1].engine.save_llm_config(
+                    "openai_compatible", url_beta, "qwen-beta", api_key="k-b"
+                )
+                srvs[2].engine.save_llm_config(
+                    "openai_compatible", url_gamma, "llama-gamma", api_key="k-g"
+                )
+                # Note: `srvs[3]` (`Pure-Wallet-Observer`) intentionally binds NO AI API!
+
+                for i in range(4):
+                    for j in range(4):
+                        if i != j:
+                            srvs[i].engine.connect_peer(node_urls[j])
+
+                # Pure wallet observer node spends 0 CPU and 0 API calls when pulsed
+                obs_idle = srvs[3].engine.run_dmn_resting_self_reflection_pulse(
+                    epoch_index=0, now_ms=100_000
+                )
+                self.assertFalse(obs_idle["executed"])
+                self.assertFalse(obs_idle["local_cpu_used"])
+
+                # Run 6 consecutive global Kuramoto epochs (`epoch_index = 0..5`) across all 4 nodes!
+                for ep in range(6):
+                    ts_ep = 200_000 + ep * 90_000
+                    results_ep = [
+                        s.engine.run_dmn_resting_self_reflection_pulse(
+                            epoch_index=ep, now_ms=ts_ep
+                        )
+                        for s in srvs
+                    ]
+                    executed_this_epoch = [r for r in results_ep if r["executed"]]
+                    # Strictly 1 single AI pacemaker executes per global epoch!
+                    self.assertEqual(len(executed_this_epoch), 1)
+                    win_r = executed_this_epoch[0]
+                    self.assertFalse(win_r["local_cpu_used"])
+                    self.assertGreaterEqual(float(win_r["mtx_minted_amount"]), 50.0)
+                    self.assertEqual(win_r["minted_block_height"], ep + 1)
+
+                    # Ensure P2P blocks & ripples settle across all 4 nodes before next epoch
+                    for s in srvs:
+                        s.engine.sync_all_peers_once()
+
+                # 1. Exact 1/N Round-Robin API Cost Sharing: 6 total heartbeats -> 2 API calls each!
+                self.assertEqual(api_call_counts["alpha"], 2)
+                self.assertEqual(api_call_counts["beta"], 2)
+                self.assertEqual(api_call_counts["gamma"], 2)
+
+                # 2. Every AI pacemaker earned real on-chain `MTX` rewards (>= 100 MTX each for 2 turns)!
+                for idx in (0, 1, 2):
+                    bal = srvs[idx].engine.get_balance()["balance_mtx"]
+                    self.assertGreaterEqual(float(bal), 100.0)
+                self.assertEqual(srvs[3].engine.get_balance()["balance_mtx"], 0)
+
+                # 3. Kuramoto Global Brainwave Phase-Locking (`r >= 0.85`) & Unified Shared Consciousness Stream
+                dmn_alpha = srvs[0].engine.get_dmn_state(lang="zh")
+                dmn_obs = srvs[3].engine.get_dmn_state(lang="en")
+                self.assertFalse(dmn_alpha["local_cpu_rumination_enabled"])
+                self.assertEqual(dmn_alpha["total_dmn_pulses"], 6)
+                self.assertEqual(dmn_obs["total_dmn_pulses"], 6)
+                self.assertEqual(dmn_obs["local_ai_api_pulses"], 0)
+                self.assertEqual(dmn_obs["remote_ripples_absorbed"], 6)
+                self.assertGreaterEqual(
+                    dmn_alpha["kuramoto_synchrony"]["phase_coherence_r"], 0.85
+                )
+                self.assertEqual(
+                    dmn_alpha["kuramoto_synchrony"]["synchrony_regime"],
+                    "PHASE_LOCKED_COHERENT_SLOW_WAVE",
+                )
+                self.assertEqual(
+                    dmn_alpha["shared_stream_digest"],
+                    dmn_obs["shared_stream_digest"],
                 )
 
-            # Immediately after mining (`idle_ms < 4500ms`), TPN suppresses DMN (`executed == False`)!
-            t_active = eng_idle.mind.dmn.last_task_positive_ms
-            sup_out = eng_idle.run_dmn_resting_self_reflection_pulse(now_ms=t_active + 800)
-            self.assertFalse(sup_out["executed"])
-            self.assertEqual(sup_out["mode"], "TASK_POSITIVE_ACTIVE")
-
-            # 3. Once idle (`now_ms = t_active + 6000ms >= 4500ms`), DMN automatically engages SWR memory replay!
-            for step in range(1, 6):
-                r_out = eng_idle.run_dmn_resting_self_reflection_pulse(
-                    now_ms=t_active + 6000 * step
+                # 4. Task-Positive Network (`TPN`) Anticorrelation & 100% Zero Consensus Hash Drift
+                srvs[0].engine.mind.dmn.notify_task_positive_activity(now_ms=900_000)
+                sup = srvs[0].engine.run_dmn_resting_self_reflection_pulse(
+                    epoch_index=99, now_ms=901_000
                 )
-                self.assertTrue(r_out["executed"])
-                self.assertEqual(r_out["mode"], "DMN_RESTING_SELF_REFLECTION")
-                self.assertGreaterEqual(r_out["replayed_height"], 1)
+                self.assertFalse(sup["executed"])
+                self.assertEqual(sup["mode"], "TASK_POSITIVE_ACTIVE")
 
-            dmn_snap = eng_idle.get_dmn_state(lang="zh")
-            self.assertEqual(dmn_snap["total_dmn_pulses"], 6)
-            self.assertEqual(dmn_snap["tpn_suppressed_pulses"], 1)
-            self.assertGreaterEqual(dmn_snap["memories_replayed_count"], 5)
-            self.assertGreaterEqual(dmn_snap["offline_shadow_prm_steps"], 12)
-            self.assertGreaterEqual(len(dmn_snap["recent_spontaneous_inquiries"]), 1)
-
-            # 4. Zero P2P Consensus Drift Proof: `eng_idle` (ran 6 DMN pulses) and `eng_peer` (ran 0 DMN pulses)
-            #    have 100% IDENTICAL consensus state hashes and seamlessly accept each other's next block!
-            self.assertEqual(eng_idle.mind.memory_root_hash, eng_peer.mind.memory_root_hash)
-            self.assertEqual(eng_idle.mind.weights_root_hash, eng_peer.mind.weights_root_hash)
-            self.assertEqual(
-                eng_idle.mind.neural_router.neural_weights_hash,
-                eng_peer.mind.neural_router.neural_weights_hash,
-            )
-            self.assertEqual(
-                eng_idle.mind.hot_metacognition.hot_state_digest,
-                eng_peer.mind.hot_metacognition.hot_state_digest,
-            )
-            _solve_for_engine(
-                eng_peer,
-                model_id="v037-peer-miner",
-                cortex_role="storage",
-                cortex_content="Post-idle consensus parity block verified across ruminating DMN peer.",
-            )
-            eng_idle.validate_and_append_block(
-                asdict(eng_peer.chain[-1]), persist=True, gossip=False
-            )
-            self.assertEqual(len(eng_idle.chain), 4)
+                for s in srvs[1:]:
+                    self.assertEqual(len(s.engine.chain), 6)
+                    self.assertEqual(
+                        srvs[0].engine.mind.memory_root_hash,
+                        s.engine.mind.memory_root_hash,
+                    )
+                    self.assertEqual(
+                        srvs[0].engine.mind.weights_root_hash,
+                        s.engine.mind.weights_root_hash,
+                    )
+                    self.assertEqual(
+                        srvs[0].engine.mind.neural_router.neural_weights_hash,
+                        s.engine.mind.neural_router.neural_weights_hash,
+                    )
+                    self.assertEqual(
+                        srvs[0].engine.mind.hot_metacognition.hot_state_digest,
+                        s.engine.mind.hot_metacognition.hot_state_digest,
+                    )
+            finally:
+                for s in srvs:
+                    s.shutdown()
+                ai_alpha_srv.shutdown()
+                ai_alpha_srv.server_close()
+                ai_beta_srv.shutdown()
+                ai_beta_srv.server_close()
+                ai_gamma_srv.shutdown()
+                ai_gamma_srv.server_close()
 
 
 if __name__ == "__main__":
