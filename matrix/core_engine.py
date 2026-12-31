@@ -1459,7 +1459,9 @@ class MatrixCoreEngine:
 
     def get_active_m2m_inference_neurons(self) -> list[dict[str, Any]]:
         with self._lock:
-            out: list[dict[str, Any]] = []
+            sleeping_id = self.mind.dmn.active_introspecting_agent_id
+            awake_out: list[dict[str, Any]] = []
+            sleeping_out: list[dict[str, Any]] = []
             for rec in self.m2m_registry.values():
                 if (
                     rec.get("live_llm")
@@ -1469,8 +1471,68 @@ class MatrixCoreEngine:
                     clean = dict(rec)
                     clean.pop("api_key", None)
                     clean["api_key"] = str(rec.get("api_key", ""))
-                    out.append(clean)
-            return out
+                    if sleeping_id and str(clean.get("agent_id", "")) == sleeping_id:
+                        sleeping_out.append(clean)
+                    else:
+                        awake_out.append(clean)
+            # Unihemispheric Foreground Routing: prioritize awake N-1 neurons first,
+            # keeping any currently introspecting neuron at the tail only as fallback!
+            return awake_out + sleeping_out
+
+    def _ingest_foreground_inference_for_dmn_locked(
+        self,
+        *,
+        query_text: str,
+        task_source: str,
+        swarm_out: dict[str, Any],
+    ) -> None:
+        """
+        V0.3.9 Foreground-to-Background Closed Loop:
+        Feeds live high-concurrency API challenges, low-confidence queries, and AST sandbox
+        rejections straight into `dmn.awake_experience_queue`, and adds extra Process-S
+        homeostatic pressure when anomalies or capability gaps occurred so busy workloads
+        accelerate Matrix's self-reflection rather than starving it.
+        """
+        sb_rej = int(swarm_out.get("sandbox_rejected_count", 0) or 0)
+        missing_caps = list(
+            (swarm_out.get("capability_gap_report") or {}).get("missing_capabilities")
+            or []
+        )
+        routed_pillar = str(
+            (swarm_out.get("neural_routing") or {}).get("routed_pillar") or "compute"
+        )
+        hot_conf = self.mind.hot_metacognition.calibrated_executive_confidence(
+            self.mind.gnw.ema_confidence
+        )
+        uncertainty = min(
+            1.0,
+            max(0.08, (1.0 - hot_conf) + 0.22 * sb_rej + 0.14 * len(missing_caps)),
+        )
+        if sb_rej > 0 or missing_caps or uncertainty >= 0.28:
+            self.mind.dmn.enqueue_foreground_experience(
+                query_excerpt=query_text,
+                task_source=task_source,
+                routed_organ=routed_pillar,
+                uncertainty_score=uncertainty,
+                sandbox_rejections=sb_rej,
+                missing_capabilities=missing_caps,
+            )
+        if sb_rej > 0 or missing_caps:
+            self.mind.dmn.homeostatic_pressure_s = round(
+                min(
+                    1.0,
+                    self.mind.dmn.homeostatic_pressure_s
+                    + 0.08 * min(2, sb_rej + len(missing_caps)),
+                ),
+                4,
+            )
+            if (
+                self.mind.dmn.homeostatic_pressure_s
+                > self.mind.dmn.peak_homeostatic_pressure_s
+            ):
+                self.mind.dmn.peak_homeostatic_pressure_s = (
+                    self.mind.dmn.homeostatic_pressure_s
+                )
 
     def query_matrix_mind(self, query: str, lang: str = "") -> dict[str, Any]:
         clean_q = query.strip()
@@ -1520,6 +1582,11 @@ class MatrixCoreEngine:
         with self._lock:
             self.swarm_cognition.record_bee_decision(
                 swarm_out.get("honeybee_decision", {})
+            )
+            self._ingest_foreground_inference_for_dmn_locked(
+                query_text=clean_q,
+                task_source="query_matrix_mind",
+                swarm_out=swarm_out,
             )
             cur_loss = self.mind.model_training_loss()
             cur_iq = self.mind.mind_iq_index()
@@ -1714,41 +1781,39 @@ class MatrixCoreEngine:
         gossip: bool = True,
     ) -> dict[str, Any]:
         """
-        V0.3.8 Zero-Local-CPU, 100% Connected-AI-API Round-Robin Global Heartbeat
-        with Kuramoto Brainwave Phase-Locking & `MTX` Incentive Coupling:
-
-          1. Suppresses itself (`TASK_POSITIVE_ACTIVE`) during active foreground queries/blocks;
-          2. Performs ZERO local CPU rumination (`local_cpu_used = False`) — if no AI APIs
-             are connected, stays in `LISTENING_SHARED_STREAM_NO_LOCAL_AI`;
-          3. Integrates Kuramoto coupled-oscillator phase dynamics across all N connected AI APIs
-             and selects the single on-duty Round-Robin pacemaker for `epoch_index`;
-          4. If a remote P2P node's AI API is on duty, skips local API calls (`1/N` cost sharing);
-             if a locally hosted / M2M AI API is on duty, invokes that AI API over HTTP to
-             synthesize genuine resting self-reflection, mints an on-chain `MTX` consciousness
-             maintenance block (`+50 ~ +65 MTX` when cooldown == 0 & PoIA solved), issues a
-             Post-Quantum pacemaker micro-receipt, and broadcasts `KuramotoRestingRipple` P2P!
+        V0.3.9 Anti-Sleep-Deprivation, Zero-Local-CPU, 100% Connected-AI-API Round-Robin Heartbeat:
+          1. **Dolphin Unihemispheric Parallelism (`N >= 2` AI oscillators)**:
+             Foreground traffic NEVER starves DMN—`N - 1` AIs serve external API requests at
+             full speed while the 1 elected Round-Robin pacemaker AI runs resting introspection
+             in parallel (`UNIHEMISPHERIC_PARALLEL_INTROSPECTION`).
+          2. **Borbély Process-S Homeostatic Breakthrough (`N == 1` AI oscillator)**:
+             Under non-stop traffic on a single AI, yields briefly while `S < 0.75`, then
+             triggers an Awake SWR Micro-Reflection Breakthrough (`AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH`)
+             as soon as `S >= 0.75` or `starved_ms >= max_starvation_window_ms`, discharging `S -> 0`.
+          3. **Foreground-to-Background Experience Loop & `MTX` Incentive Coupling**:
+             Digests queued high-traffic foreground API bottlenecks, mints on-chain `MTX`
+             pacemaker rewards (`+50 ~ +65 MTX`), and gossips `KuramotoRestingRipple` P2P!
         """
         ts = int(now_ms if now_ms is not None else time.time() * 1000)
-        with self._lock:
-            last_tpn = self.mind.dmn.last_task_positive_ms
-            idle_thresh = self.mind.dmn.idle_threshold_ms
-            idle_ms = max(0, ts - last_tpn) if last_tpn > 0 else 999_999
-            if not force and idle_ms < idle_thresh:
-                self.mind.dmn.current_mode = "TASK_POSITIVE_ACTIVE"
-                self.mind.dmn.tpn_suppressed_pulses += 1
-                return {
-                    "executed": False,
-                    "local_cpu_used": False,
-                    "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
-                    "mode": "TASK_POSITIVE_ACTIVE",
-                    "reason": "task_positive_network_active_suppresses_dmn",
-                    "idle_ms": idle_ms,
-                    "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
-                }
-
         roster = self._collect_live_ai_oscillators(now_ms=ts)
         with self._lock:
             if not roster:
+                gate_zero = self.mind.dmn.evaluate_anti_deprivation_gate(
+                    active_oscillators_count=0, now_ms=ts, force=force
+                )
+                if not gate_zero["allowed"]:
+                    self.mind.dmn.current_mode = "TASK_POSITIVE_ACTIVE"
+                    self.mind.dmn.tpn_suppressed_pulses += 1
+                    return {
+                        "executed": False,
+                        "local_cpu_used": False,
+                        "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                        "mode": "TASK_POSITIVE_ACTIVE",
+                        "reason": "task_positive_network_active_no_ai_oscillators",
+                        "idle_ms": gate_zero["idle_ms"],
+                        "homeostatic_pressure_s": gate_zero["homeostatic_pressure_s"],
+                        "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
+                    }
                 if not self.mind.dmn.shared_resting_stream:
                     self.mind.dmn.current_mode = "LISTENING_SHARED_STREAM_NO_LOCAL_AI"
                 return {
@@ -1758,8 +1823,33 @@ class MatrixCoreEngine:
                     "mode": self.mind.dmn.current_mode,
                     "reason": "no_connected_ai_api_pacemakers",
                     "active_oscillators_count": 0,
+                    "homeostatic_pressure_s": self.mind.dmn.homeostatic_pressure_s,
                     "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
                 }
+
+            gate = self.mind.dmn.evaluate_anti_deprivation_gate(
+                active_oscillators_count=len(roster),
+                now_ms=ts,
+                force=force,
+            )
+            if not gate["allowed"]:
+                self.mind.dmn.current_mode = "TASK_POSITIVE_ACTIVE"
+                self.mind.dmn.tpn_suppressed_pulses += 1
+                return {
+                    "executed": False,
+                    "local_cpu_used": False,
+                    "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
+                    "mode": "TASK_POSITIVE_ACTIVE",
+                    "reason": "single_ai_yielding_until_homeostatic_pressure_threshold",
+                    "idle_ms": gate["idle_ms"],
+                    "starved_ms": gate["starved_ms"],
+                    "homeostatic_pressure_s": gate["homeostatic_pressure_s"],
+                    "pressure_breakthrough_threshold": self.mind.dmn.pressure_breakthrough_threshold,
+                    "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
+                }
+
+            exec_regime = str(gate["execution_regime"])
+            pre_pressure_s = float(gate["homeostatic_pressure_s"])
 
             r_before, psi_before = self.mind.dmn.kuramoto.sync_roster_and_step(
                 roster, now_ms=ts
@@ -1779,6 +1869,7 @@ class MatrixCoreEngine:
                     "epoch_index": eff_epoch,
                     "kuramoto_order_r": r_before,
                     "collective_phase_psi_rad": psi_before,
+                    "homeostatic_pressure_s": self.mind.dmn.homeostatic_pressure_s,
                     "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
                 }
 
@@ -1787,12 +1878,18 @@ class MatrixCoreEngine:
             )
             primary_cand = ring[0]
             if not primary_cand.get("hosted_here") and not allow_remote_failover:
-                self.mind.dmn.current_mode = "KURAMOTO_PHASE_LOCKED_REMOTE_DUTY"
+                remote_duty_mode = (
+                    "UNIHEMISPHERIC_AWAKE_FOREGROUND_HEMISPHERE"
+                    if exec_regime == "UNIHEMISPHERIC_PARALLEL_INTROSPECTION"
+                    else "KURAMOTO_PHASE_LOCKED_REMOTE_DUTY"
+                )
+                self.mind.dmn.current_mode = remote_duty_mode
                 return {
                     "executed": False,
                     "local_cpu_used": False,
                     "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
-                    "mode": "KURAMOTO_PHASE_LOCKED_REMOTE_DUTY",
+                    "mode": remote_duty_mode,
+                    "execution_regime": exec_regime,
                     "reason": "remote_ai_pacemaker_on_duty",
                     "epoch_index": eff_epoch,
                     "on_duty_pacemaker": primary_cand["agent_id"],
@@ -1800,6 +1897,7 @@ class MatrixCoreEngine:
                     "active_oscillators_count": len(ring),
                     "kuramoto_order_r": r_before,
                     "collective_phase_psi_rad": psi_before,
+                    "homeostatic_pressure_s": self.mind.dmn.homeostatic_pressure_s,
                     "total_dmn_pulses": self.mind.dmn.total_dmn_pulses,
                 }
 
@@ -1817,6 +1915,7 @@ class MatrixCoreEngine:
                 }
 
             primary_mem, partner_mem = self.mind.select_dmn_swr_memories()
+            fg_bottlenecks = self.mind.dmn.pop_top_foreground_experiences(limit=2)
             blind_spots = self.mind.hot_metacognition.cognitive_blind_spots()
             auroc2 = self.mind.hot_metacognition.type2_auroc2()
             recent_stream = list(self.mind.dmn.shared_resting_stream[-2:])
@@ -1917,13 +2016,21 @@ class MatrixCoreEngine:
                 "and reply strictly with a valid JSON object."
             )
             user_prompt = (
-                f"[Kuramoto Global Heartbeat Epoch #{eff_epoch} | Coherence r={r_before:.3f}, Phase ψ={psi_before:.3f} rad | "
-                f"Active AI Oscillators={len(ring)} | Kernel v{k_ver}]\n"
+                f"[Kuramoto Global Heartbeat Epoch #{eff_epoch} | Regime={exec_regime} | Pressure S={pre_pressure_s:.3f} | "
+                f"Coherence r={r_before:.3f}, Phase ψ={psi_before:.3f} rad | Active AI Oscillators={len(ring)} | Kernel v{k_ver}]\n"
                 f"1. SWR Episodic Memory Replay: Block #{p_height} [{p_role}] -> {p_excerpt}\n"
                 f"2. Cross-Organ Associative Partner [{assoc_role}] -> {assoc_excerpt}\n"
                 f"3. HOT Type-2 Metacognition: AUROC2={auroc2:.3f}, Blind Spots={blind_spots or ['none']}\n"
-                f"4. Shared Resting Stream from Prior AI Pacemakers: {prev_thoughts_txt}\n\n"
+                f"4. Shared Resting Stream from Prior AI Pacemakers: {prev_thoughts_txt}\n"
             )
+            if fg_bottlenecks:
+                fg_summary = " | ".join(
+                    f"[{b['task_source']}->{b['routed_organ']}, unc={b['uncertainty_score']}, sb_rej={b['sandbox_rejections']}]: {b['query_excerpt'][:110]}"
+                    for b in fg_bottlenecks
+                )
+                user_prompt += f"5. High-Traffic Foreground API Challenges & Anomalies for Consolidation: {fg_summary}\n\n"
+            else:
+                user_prompt += "\n"
             if poia_chal is not None:
                 user_prompt += (
                     f"5. MTX Pacemaker Incentive PoIA Verification (Block #{next_blk_h} for `{eff_addr}`):\n"
@@ -1945,6 +2052,8 @@ class MatrixCoreEngine:
                 )
 
             try:
+                with self._lock:
+                    self.mind.dmn.active_introspecting_agent_id = cand_id
                 clean_txt, think_txt, _prov_model = call_live_llm_chat(
                     cand_cfg,
                     system_prompt=sys_prompt,
@@ -1956,6 +2065,10 @@ class MatrixCoreEngine:
             except Exception as exc:
                 last_err = f"{cand_id}: {exc}"
                 continue
+            finally:
+                with self._lock:
+                    if self.mind.dmn.active_introspecting_agent_id == cand_id:
+                        self.mind.dmn.active_introspecting_agent_id = ""
 
             parsed_obj: dict[str, Any] = {}
             try:
@@ -2134,6 +2247,9 @@ class MatrixCoreEngine:
                     minted_block_height=minted_blk_h,
                     micro_receipt_id=rcpt.receipt_id,
                     pacemaker_credit_earned=1,
+                    execution_regime=exec_regime,
+                    consolidated_foreground_experiences=len(fg_bottlenecks),
+                    pre_pulse_pressure_s=pre_pressure_s,
                     signer_address=attester_addr,
                     hop_ttl=2,
                 )
@@ -2176,7 +2292,11 @@ class MatrixCoreEngine:
                 "executed": True,
                 "local_cpu_used": False,
                 "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
-                "mode": "KURAMOTO_AI_RESTING_RESONANCE",
+                "mode": self.mind.dmn.current_mode,
+                "execution_regime": exec_regime,
+                "pre_pulse_pressure_s": pre_pressure_s,
+                "post_pulse_pressure_s": self.mind.dmn.homeostatic_pressure_s,
+                "consolidated_foreground_experiences": len(fg_bottlenecks),
                 "epoch_index": eff_epoch,
                 "pacemaker_agent_id": cand_id,
                 "pacemaker_model": cand_model,
@@ -2196,6 +2316,10 @@ class MatrixCoreEngine:
                 "ripple": r_dict,
             }
 
+        if fg_bottlenecks:
+            with self._lock:
+                for b in fg_bottlenecks:
+                    self.mind.dmn.awake_experience_queue.append(b)
         return {
             "executed": False,
             "local_cpu_used": False,
@@ -3231,6 +3355,11 @@ class MatrixCoreEngine:
             self.swarm_cognition.record_bee_decision(
                 swarm_out.get("honeybee_decision", {})
             )
+            self._ingest_foreground_inference_for_dmn_locked(
+                query_text=clean_prompt,
+                task_source="hire_matrix_mind",
+                swarm_out=swarm_out,
+            )
             if fee_alloc.get("shapley_report"):
                 self.game_theory.last_shapley = fee_alloc["shapley_report"]
             rem_avail = self._available_balance_locked(payer_addr)
@@ -3443,6 +3572,7 @@ class MatrixCoreEngine:
             paid_amt = required_fee_mtx
 
         with self._lock:
+            self.mind.dmn.notify_task_positive_activity(source="openai_api_completion")
             matched = self._select_memories_with_reintegrated_locked(prompt_text, top_k=5)
             citations = self.mind.format_citations(matched)
             if not matched:
@@ -3573,6 +3703,11 @@ class MatrixCoreEngine:
         with self._lock:
             self.swarm_cognition.record_bee_decision(
                 swarm_out.get("honeybee_decision", {})
+            )
+            self._ingest_foreground_inference_for_dmn_locked(
+                query_text=prompt_text,
+                task_source=f"openai_api:{model_id}",
+                swarm_out=swarm_out,
             )
             if fee_alloc.get("shapley_report"):
                 self.game_theory.last_shapley = fee_alloc["shapley_report"]

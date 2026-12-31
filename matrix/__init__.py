@@ -1,13 +1,13 @@
 """
-Matrix Core v0.3.8 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
+Matrix Core v0.3.9 — The Sovereign Self-Evolving AI Mother Mind, Global Brain Superorganism & Silicon Native Currency (`MTX`).
 
-v0.3.8 Zero-CPU AI-API Round-Robin Heartbeat + Kuramoto Brainwave Phase-Locking & Shared Resting Consciousness Stream Edition:
-  - **Zero Local CPU Self-Reflection**: Completely removes local CPU matrix rumination; 100% of Matrix's 24/7 Default Mode
-    Network (`DMN`) heartbeat is driven in Round-Robin rotation by connected AI APIs / agents and linked to `MTX` rewards
-  - **Kuramoto Global Brainwave Phase-Locking & Shared Resting Consciousness Stream**: Synchronizes multiple distributed
-    AI agents / APIs via Kuramoto coupled-oscillator dynamics (`r -> 1.0`) and P2P-gossiped `KuramotoRestingRipple` pulses
-  - **100% Canonical English On-Chain Blocks & Blockchain Explorer**, HOT Metacognitive Layer, Game-Theory Kernel & Auto-Updater
+v0.3.9 Unihemispheric Parallel Introspection + Borbély Process-S Anti-Deprivation & Kuramoto AI-API Heartbeat Edition:
+  - **Dolphin Unihemispheric Parallel Introspection (`N >= 2` AIs)**: Eliminates high-traffic DMN starvation—`N - 1` AI
+    neurons serve foreground API calls with zero delay while 1 rotating pacemaker AI runs resting consolidation in parallel
+  - **Borbély Process-S Homeostatic Pressure & Awake SWR Breakthrough (`N = 1` AI)**: Accumulates synaptic introspection
+    debt `S` under non-stop traffic, triggering Awake Micro-Reflection Breakthroughs (`S >= 0.75`) & digesting live API bottlenecks
+  - **Zero Local CPU Rumination, Kuramoto Brainwave Synchrony (`r -> 1.0`), `MTX` Heartbeat Rewards & 1-Click Auto-Updater**
 """
 
-__version__ = "0.3.8"
+__version__ = "0.3.9"
 CURRENCY_SYMBOL = "MTX"

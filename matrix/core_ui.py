@@ -1,7 +1,7 @@
 """
-Matrix Core v0.3.8 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
+Matrix Core v0.3.9 — Bilingual (`English` / `中文`) Sovereign Mother Mind Console
 with Electrum-Style Launch Wallet Wizard (`已有钱包登录` / `新建钱包登录` + `Cancel/Back` & `Next`),
-1-Click Private Key Copy, White API Inputs, Zero-CPU Kuramoto AI-API Round-Robin DMN & Auto-Updater.
+1-Click Private Key Copy, White API Inputs, Unihemispheric Parallel Kuramoto AI DMN & Auto-Updater.
 """
 
 from __future__ import annotations
@@ -208,11 +208,26 @@ class MatrixCoreServer:
                 tick += 1
                 try:
                     self.engine.sync_all_peers_once()
-                    # V0.3.8 Zero-Local-CPU Kuramoto AI-API Round-Robin Heartbeat:
-                    # Only runs on connected AI APIs on an API-bill-friendly slow-wave cadence (~90s);
-                    # pure wallet nodes spend 0 CPU and passively receive `/core/gossip/dmn_ripple`.
-                    if self._enable_auto_discovery and tick % 30 == 0:
-                        self.engine.run_dmn_resting_self_reflection_pulse()
+                    # V0.3.9 Anti-Sleep-Deprivation Unihemispheric Parallel Kuramoto AI-API Heartbeat:
+                    # Runs asynchronously so foreground HTTP requests are never blocked; when Process-S
+                    # introspection pressure S >= 0.75 under heavy single-node API load, triggers an
+                    # early Awake SWR Breakthrough!
+                    should_pulse_dmn = False
+                    if self._enable_auto_discovery:
+                        if tick % 30 == 0:
+                            should_pulse_dmn = True
+                        elif (
+                            tick % 5 == 0
+                            and self.engine.mind.dmn.homeostatic_pressure_s
+                            >= self.engine.mind.dmn.pressure_breakthrough_threshold
+                        ):
+                            should_pulse_dmn = True
+                    if should_pulse_dmn:
+                        threading.Thread(
+                            target=self.engine.run_dmn_resting_self_reflection_pulse,
+                            name="matrix-kuramoto-dmn-beat",
+                            daemon=True,
+                        ).start()
                     if self.engine.peers:
                         self.engine.broadcast_sub_block_thought_pulse(
                             async_gossip=True

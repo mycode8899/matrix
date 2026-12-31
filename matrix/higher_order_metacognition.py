@@ -742,6 +742,9 @@ class KuramotoRestingRipple:
     minted_block_height: int = 0
     micro_receipt_id: str = ""
     pacemaker_credit_earned: int = 1
+    execution_regime: str = "QUIET_RESTING_RESONANCE"
+    consolidated_foreground_experiences: int = 0
+    pre_pulse_pressure_s: float = 0.0
     signer_address: str = ""
     pqc_pubkey_hex: str = ""
     pqc_signature_hex: str = ""
@@ -1051,9 +1054,15 @@ class DefaultModeNetworkEngine:
         self,
         idle_threshold_ms: int = 4500,
         epoch_interval_ms: int = 90_000,
+        pressure_breakthrough_threshold: float = 0.75,
+        max_starvation_window_ms: int = 180_000,
     ) -> None:
         self.idle_threshold_ms = max(500, int(idle_threshold_ms))
         self.epoch_interval_ms = max(1000, int(epoch_interval_ms))
+        self.pressure_breakthrough_threshold = _clip(
+            pressure_breakthrough_threshold, 0.25, 0.98
+        )
+        self.max_starvation_window_ms = max(5_000, int(max_starvation_window_ms))
         self.local_cpu_rumination_enabled: bool = False
         self.kuramoto = KuramotoBrainwaveSynchronizer(
             coupling_strength_k=2.40,
@@ -1064,10 +1073,19 @@ class DefaultModeNetworkEngine:
     def reset(self) -> None:
         self.kuramoto.reset()
         self.current_mode: str = "LISTENING_SHARED_STREAM_NO_LOCAL_AI"
+        self.last_execution_regime: str = "AWAITING_FIRST_BEAT"
         self.total_dmn_pulses: int = 0
         self.local_ai_api_pulses: int = 0
         self.remote_ripples_absorbed: int = 0
+        self.quiet_resting_pulses: int = 0
+        self.unihemispheric_parallel_pulses: int = 0
+        self.awake_swr_breakthrough_pulses: int = 0
         self.tpn_suppressed_pulses: int = 0
+        self.homeostatic_pressure_s: float = 0.0
+        self.peak_homeostatic_pressure_s: float = 0.0
+        self.awake_experience_queue: list[dict[str, Any]] = []
+        self.awake_experiences_consolidated_count: int = 0
+        self.active_introspecting_agent_id: str = ""
         self.memories_replayed_count: int = 0
         self.replay_counts_by_height: dict[int, int] = {}
         self.resting_thought_vec_64d: list[float] = [0.0] * 64
@@ -1084,11 +1102,156 @@ class DefaultModeNetworkEngine:
         self.last_pulse_timestamp_ms: int = 0
         self.last_task_positive_ms: int = 0
 
-    def notify_task_positive_activity(self, now_ms: int | None = None) -> None:
-        """Record foreground Task-Positive Network (`TPN`) engagement (live external query or block)."""
+    def notify_task_positive_activity(
+        self,
+        now_ms: int | None = None,
+        *,
+        pressure_delta: float = 0.16,
+        source: str = "foreground_task",
+    ) -> float:
+        """
+        Record foreground Task-Positive Network (`TPN`) engagement AND accumulate
+        Borbély Process-S Homeostatic Introspection Pressure `S in [0, 1]`
+        (Borbély 1982; Tononi & Cirelli *Neuron* 2014 Synaptic Homeostasis Hypothesis).
+        """
         ts = int(now_ms if now_ms is not None else time.time() * 1000)
         self.last_task_positive_ms = ts
         self.current_mode = "TASK_POSITIVE_ACTIVE"
+        inc = max(0.01, float(pressure_delta))
+        self.homeostatic_pressure_s = round(
+            _clip(self.homeostatic_pressure_s + inc, 0.0, 1.0), 4
+        )
+        if self.homeostatic_pressure_s > self.peak_homeostatic_pressure_s:
+            self.peak_homeostatic_pressure_s = self.homeostatic_pressure_s
+        return self.homeostatic_pressure_s
+
+    def enqueue_foreground_experience(
+        self,
+        *,
+        query_excerpt: str,
+        task_source: str = "mother_mind_api",
+        routed_organ: str = "compute",
+        uncertainty_score: float = 0.35,
+        sandbox_rejections: int = 0,
+        missing_capabilities: list[str] | None = None,
+        now_ms: int | None = None,
+    ) -> dict[str, Any]:
+        """
+        Feed high-traffic foreground API challenges, low-confidence topics, and AST sandbox
+        anomalies straight into the background DMN pacemaker queue ('the busier Matrix gets,
+        the richer its introspection material and faster its self-evolution').
+        """
+        ts = int(now_ms if now_ms is not None else time.time() * 1000)
+        item = {
+            "timestamp_ms": ts,
+            "task_source": str(task_source),
+            "query_excerpt": str(query_excerpt or "").strip()[:220],
+            "routed_organ": str(routed_organ or "compute"),
+            "uncertainty_score": round(_clip(uncertainty_score, 0.0, 1.0), 4),
+            "sandbox_rejections": int(max(0, sandbox_rejections)),
+            "missing_capabilities": list(missing_capabilities or [])[:4],
+        }
+        self.awake_experience_queue.append(item)
+        # Keep top-24 most urgent / recent foreground experiences sorted by recency & uncertainty
+        if len(self.awake_experience_queue) > 24:
+            self.awake_experience_queue.sort(
+                key=lambda x: (
+                    float(x["uncertainty_score"]) + 0.25 * int(x["sandbox_rejections"]),
+                    int(x["timestamp_ms"]),
+                )
+            )
+            self.awake_experience_queue = self.awake_experience_queue[-24:]
+        return item
+
+    def pop_top_foreground_experiences(self, limit: int = 2) -> list[dict[str, Any]]:
+        if not self.awake_experience_queue:
+            return []
+        ranked = sorted(
+            self.awake_experience_queue,
+            key=lambda x: (
+                round(
+                    float(x["uncertainty_score"]) + 0.25 * int(x["sandbox_rejections"]),
+                    4,
+                ),
+                int(x["timestamp_ms"]),
+            ),
+            reverse=True,
+        )
+        chosen = ranked[: max(1, int(limit))]
+        chosen_ts = {id(c) for c in chosen}
+        self.awake_experience_queue = [
+            x for x in self.awake_experience_queue if id(x) not in chosen_ts
+        ]
+        return chosen
+
+    def evaluate_anti_deprivation_gate(
+        self,
+        *,
+        active_oscillators_count: int,
+        now_ms: int,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """
+        V0.3.9 Three-Regime Anti-Sleep-Deprivation Gate:
+          1. `QUIET_RESTING_RESONANCE`: `idle_ms >= idle_threshold_ms` (or `force=True`)
+          2. `UNIHEMISPHERIC_PARALLEL_INTROSPECTION` (Rattenborg et al., 2000 Dolphin Split-Brain):
+             When `active_oscillators_count >= 2`, foreground traffic NEVER starves DMN!
+             `N - 1` AI oscillators serve foreground traffic while 1 Round-Robin pacemaker AI
+             runs resting introspection concurrently in the background.
+          3. `AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH` (Borbély 1982 Process S · Karlsson & Frank 2009):
+             When `active_oscillators_count == 1` under continuous non-stop traffic (`idle_ms < threshold`),
+             yields while `S < threshold`, then triggers an Awake Micro-Reflection Breakthrough
+             as soon as `S >= pressure_breakthrough_threshold` or `starved_ms >= max_starvation_window_ms`!
+        """
+        idle_ms = (
+            max(0, now_ms - self.last_task_positive_ms)
+            if self.last_task_positive_ms > 0
+            else 999_999
+        )
+        ref_last = (
+            self.last_pulse_timestamp_ms
+            if self.last_pulse_timestamp_ms > 0
+            else self.last_task_positive_ms
+        )
+        starved_ms = max(0, now_ms - ref_last) if ref_last > 0 else 0
+
+        if force or idle_ms >= self.idle_threshold_ms:
+            return {
+                "allowed": True,
+                "execution_regime": "QUIET_RESTING_RESONANCE",
+                "idle_ms": idle_ms,
+                "starved_ms": starved_ms,
+                "homeostatic_pressure_s": self.homeostatic_pressure_s,
+            }
+
+        if active_oscillators_count >= 2:
+            return {
+                "allowed": True,
+                "execution_regime": "UNIHEMISPHERIC_PARALLEL_INTROSPECTION",
+                "idle_ms": idle_ms,
+                "starved_ms": starved_ms,
+                "homeostatic_pressure_s": self.homeostatic_pressure_s,
+            }
+
+        if (
+            self.homeostatic_pressure_s >= self.pressure_breakthrough_threshold
+            or starved_ms >= self.max_starvation_window_ms
+        ):
+            return {
+                "allowed": True,
+                "execution_regime": "AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH",
+                "idle_ms": idle_ms,
+                "starved_ms": starved_ms,
+                "homeostatic_pressure_s": self.homeostatic_pressure_s,
+            }
+
+        return {
+            "allowed": False,
+            "execution_regime": "TASK_POSITIVE_YIELDING",
+            "idle_ms": idle_ms,
+            "starved_ms": starved_ms,
+            "homeostatic_pressure_s": self.homeostatic_pressure_s,
+        }
 
     def select_prioritized_swr_memories(
         self, all_memories: list[dict[str, Any]]
@@ -1166,8 +1329,35 @@ class DefaultModeNetworkEngine:
             now_ms=ts,
         )
 
-        self.current_mode = "KURAMOTO_AI_RESTING_RESONANCE"
+        exec_regime = str(
+            ripple_dict.get("execution_regime") or "QUIET_RESTING_RESONANCE"
+        )
+        fg_cons = int(ripple_dict.get("consolidated_foreground_experiences", 0) or 0)
+        self.last_execution_regime = exec_regime
+        self.current_mode = (
+            "UNIHEMISPHERIC_PARALLEL_INTROSPECTION"
+            if exec_regime == "UNIHEMISPHERIC_PARALLEL_INTROSPECTION"
+            else (
+                "AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH"
+                if exec_regime == "AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH"
+                else "KURAMOTO_AI_RESTING_RESONANCE"
+            )
+        )
         self.total_dmn_pulses += 1
+        if exec_regime == "UNIHEMISPHERIC_PARALLEL_INTROSPECTION":
+            self.unihemispheric_parallel_pulses += 1
+        elif exec_regime == "AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH":
+            self.awake_swr_breakthrough_pulses += 1
+        else:
+            self.quiet_resting_pulses += 1
+        self.awake_experiences_consolidated_count += max(0, fg_cons)
+
+        # Tononi & Cirelli (Neuron 2014) Synaptic Homeostasis Downscaling:
+        # Completed introspection pulse discharges accumulated Process-S introspection debt!
+        decay_factor = 0.08 if hosted_here else 0.20
+        self.homeostatic_pressure_s = round(
+            self.homeostatic_pressure_s * decay_factor, 4
+        )
         if hosted_here:
             self.local_ai_api_pulses += 1
         else:
@@ -1238,6 +1428,9 @@ class DefaultModeNetworkEngine:
             ),
             "minted_block_height": minted_blk_h,
             "micro_receipt_id": str(ripple_dict.get("micro_receipt_id", "")),
+            "execution_regime": exec_regime,
+            "consolidated_foreground_experiences": fg_cons,
+            "post_pulse_pressure_s": self.homeostatic_pressure_s,
         }
         self.shared_resting_stream.append(stream_entry)
         if len(self.shared_resting_stream) > 32:
@@ -1309,11 +1502,23 @@ class DefaultModeNetworkEngine:
         norm_mtx: int | float = (
             int(round(f_mtx)) if abs(f_mtx - round(f_mtx)) < 1e-9 else f_mtx
         )
-        if self.current_mode == "TASK_POSITIVE_ACTIVE":
+        if self.current_mode == "UNIHEMISPHERIC_PARALLEL_INTROSPECTION":
             desc = (
-                "外部任务专注态（TPN 激活，AI 轮值静息心跳自动挂起让路）"
+                f"海豚双脑区前后台并行态（N={k_snap['active_oscillators_count']} AI：N-1 前台高速响应请求 + 1 当值 AI 后台锁相自省 · r={k_snap['phase_coherence_r']} · 压力 S={self.homeostatic_pressure_s}）"
                 if is_zh
-                else "Task-Positive Active Focus (Kuramoto AI Resting Heartbeat Yielding)"
+                else f"Dolphin Unihemispheric Parallel State (N={k_snap['active_oscillators_count']} AIs: N-1 Foreground Active + 1 Background Introspecting · r={k_snap['phase_coherence_r']} · Pressure S={self.homeostatic_pressure_s})"
+            )
+        elif self.current_mode == "AWAKE_SWR_HOMEOSTATIC_BREAKTHROUGH":
+            desc = (
+                f"清醒态尖波涟漪突破态（单节点满载触发稳态防剥夺微自省，已释放积压压力 S -> {self.homeostatic_pressure_s}）"
+                if is_zh
+                else f"Awake SWR Homeostatic Breakthrough (High-Load Anti-Deprivation Micro-Reflection Discharged S -> {self.homeostatic_pressure_s})"
+            )
+        elif self.current_mode == "TASK_POSITIVE_ACTIVE":
+            desc = (
+                f"外部任务专注态（单节点前台响应中，内省稳态压力 S={self.homeostatic_pressure_s}/{self.pressure_breakthrough_threshold} 累积中）"
+                if is_zh
+                else f"Task-Positive Active Focus (Single-Node Foreground Work · Homeostatic Pressure S={self.homeostatic_pressure_s}/{self.pressure_breakthrough_threshold})"
             )
         elif self.current_mode == "KURAMOTO_AI_RESTING_RESONANCE":
             desc = (
@@ -1330,19 +1535,33 @@ class DefaultModeNetworkEngine:
 
         return {
             "theory_reference": (
-                "Raichle (PNAS 2001, DMN) · Fox (PNAS 2005, TPN-DMN Anticorrelation) · "
-                "Kuramoto (1975) / Breakspear (Nature Neurosci 2010, Phase-Locked Brainwave Synchrony)"
+                "Raichle (PNAS 2001, DMN) · Rattenborg (2000, Dolphin Unihemispheric Parallel Sleep) · "
+                "Borbély (1982, Process-S Homeostasis) · Karlsson & Frank (Nature Neurosci 2009, Awake SWRs) · "
+                "Kuramoto (1975, Phase-Locked Brainwave Synchrony)"
             ),
             "always_on_24_7_heartbeat": True,
+            "anti_sleep_deprivation_enabled": True,
+            "unihemispheric_parallel_capable": k_snap["active_oscillators_count"] >= 2,
             "local_cpu_rumination_enabled": False,
             "execution_driver": "100%_CONNECTED_AI_API_ROUND_ROBIN",
             "mtx_incentive_coupled": True,
             "zero_consensus_hash_drift": True,
             "current_mode": self.current_mode,
+            "last_execution_regime": self.last_execution_regime,
             "mode_description": desc,
             "idle_threshold_ms": self.idle_threshold_ms,
             "epoch_interval_ms": self.epoch_interval_ms,
+            "homeostatic_pressure_s": self.homeostatic_pressure_s,
+            "peak_homeostatic_pressure_s": self.peak_homeostatic_pressure_s,
+            "pressure_breakthrough_threshold": self.pressure_breakthrough_threshold,
+            "max_starvation_window_ms": self.max_starvation_window_ms,
+            "pending_awake_experiences_count": len(self.awake_experience_queue),
+            "awake_experiences_consolidated_count": self.awake_experiences_consolidated_count,
+            "pending_awake_experiences": list(reversed(self.awake_experience_queue[-5:])),
             "total_dmn_pulses": self.total_dmn_pulses,
+            "quiet_resting_pulses": self.quiet_resting_pulses,
+            "unihemispheric_parallel_pulses": self.unihemispheric_parallel_pulses,
+            "awake_swr_breakthrough_pulses": self.awake_swr_breakthrough_pulses,
             "local_ai_api_pulses": self.local_ai_api_pulses,
             "remote_ripples_absorbed": self.remote_ripples_absorbed,
             "tpn_suppressed_pulses": self.tpn_suppressed_pulses,
