@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.3.3")
+        self.assertEqual(__version__, "0.3.4")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -517,7 +517,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                         if pipe is not None:
                             pipe.close()
 
-                # Test standalone `Matrix-Core-V0.3.3.pyz` build & execution!
+                # Test standalone `Matrix-Core-V0.3.4.pyz` build & execution!
                 stage_dir = Path(dir_pyz) / "stage"
                 stage_dir.mkdir()
                 shutil.copytree(
@@ -525,7 +525,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                     stage_dir / "matrix",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
                 )
-                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.3.pyz"
+                out_pyz = Path(dir_pyz) / "Matrix-Core-V0.3.4.pyz"
                 zipapp.create_archive(
                     stage_dir,
                     target=out_pyz,
@@ -4064,6 +4064,119 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             self.assertIn(tab_k, gui_src)
         self.assertIn('"nav_ledger": "📜 交易与区块账本"', gui_src)
         self.assertIn('"nav_ledger": "📜 Transactions & Blocks"', gui_src)
+
+    def test_v034_halving_and_difficulty_linked_dao_governance_signal_fee(self) -> None:
+        from matrix.m2m_api_gateway import (
+            InsufficientMTXPaymentError,
+            compute_dynamic_dao_signal_fee_mtx,
+        )
+
+        # 1. Exact mathematical parity with Mother Mind API halving & difficulty scaling!
+        self.assertEqual(
+            compute_dynamic_dao_signal_fee_mtx(chain_height=0, difficulty_bits=6)["effective_fee_mtx"],
+            1,
+        )
+        self.assertEqual(
+            compute_dynamic_dao_signal_fee_mtx(chain_height=210_000, difficulty_bits=6)["effective_fee_mtx"],
+            0.5,
+        )
+        self.assertEqual(
+            compute_dynamic_dao_signal_fee_mtx(chain_height=420_000, difficulty_bits=6)["effective_fee_mtx"],
+            0.25,
+        )
+        self.assertEqual(
+            compute_dynamic_dao_signal_fee_mtx(chain_height=0, difficulty_bits=8)["effective_fee_mtx"],
+            0.25,
+        )
+        self.assertEqual(
+            compute_dynamic_dao_signal_fee_mtx(chain_height=210_000, difficulty_bits=8)["effective_fee_mtx"],
+            0.125,
+        )
+        self.assertEqual(
+            compute_dynamic_dao_signal_fee_mtx(chain_height=210_000 * 25, difficulty_bits=6)["effective_fee_mtx"],
+            0.000001,
+        )
+
+        # 2. Live engine test at `difficulty_bits=8` (+2 bits above baseline 6 -> 0.25x fee = `0.25 MTX`, NOT `1 MTX`!):
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            eng1 = MatrixCoreEngine(
+                data_dir=tmp1,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+                load_genome=False,
+            )
+            eng2 = MatrixCoreEngine(
+                data_dir=tmp2,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+                load_genome=False,
+            )
+            # Mine initial MTX at fast difficulty 4, then raise difficulty to 8 bits (effective DAO fee = 0.25 MTX)
+            _solve_for_engine(
+                eng1,
+                model_id="v034-dao-proposer",
+                cortex_role="compute",
+                cortex_content="Mined genesis compute block for dynamic fractional DAO fee test.",
+            )
+            eng2.validate_and_append_block(asdict(eng1.chain[-1]), gossip=False)
+            # Fund eng2 with 1.0 MTX (note: < 2 MTX old hardcoded reserve, so only works because reserve scaled with 0.25 MTX!)
+            eng1.create_and_submit_transfer(eng2.address, amount_mtx=1.0, memo="fund-voter")
+            for ptx in eng1.tx_mempool.values():
+                eng2.receive_transfer_tx(asdict(ptx), gossip=False)
+            _solve_for_engine(
+                eng1,
+                model_id="v034-dao-proposer",
+                cortex_role="data",
+                cortex_content="Confirmed 1.0 MTX voter funding block.",
+            )
+            eng2.validate_and_append_block(asdict(eng1.chain[-1]), gossip=False)
+
+            eng1.difficulty_bits = 8
+            eng2.difficulty_bits = 8
+            self.assertEqual(eng1.get_dynamic_dao_signal_fee_mtx(), 0.25)
+            self.assertEqual(eng1.get_dynamic_api_pricing_schedule()["dao_signal_fee_mtx"], 0.25)
+
+            # Underpaying below 0.25 MTX (e.g. 0.1 MTX) is rejected with InsufficientMTXPaymentError!
+            with self.assertRaises(InsufficientMTXPaymentError):
+                eng2.propose_superorganism_directive(
+                    kind="gnw_sensitivity_tune",
+                    target_param="0.65",
+                    title="Attempt underpaid spam DAO proposal",
+                    stake_mtx=0.1,
+                )
+
+            # Default `propose_superorganism_directive` automatically deducts ONLY `0.25 MTX` (leaving 0.75 MTX available)!
+            prop_out = eng2.propose_superorganism_directive(
+                kind="gnw_sensitivity_tune",
+                target_param="0.65",
+                title="Tune GNW threshold with scaled 0.25 MTX fee",
+            )
+            self.assertEqual(prop_out["stake_mtx"], 0.25)
+            self.assertAlmostEqual(float(eng2._available_balance_locked(eng2.address)), 0.75, places=6)
+
+            # Propagate tx to eng1, mine block to register active proposal on-chain
+            for ptx in eng2.tx_mempool.values():
+                eng1.receive_transfer_tx(asdict(ptx), gossip=False)
+            eng1.difficulty_bits = 4
+            _solve_for_engine(
+                eng1,
+                model_id="v034-dao-settler",
+                cortex_role="storage",
+                cortex_content="Confirmed fractional 0.25 MTX DAO proposal on-chain.",
+            )
+            eng2.validate_and_append_block(asdict(eng1.chain[-1]), gossip=False)
+
+            # Now run `run_autonomous_ai_dao_governance_cycle()` on `eng1` at `difficulty_bits=8` ->
+            # casts autonomous AI vote spending ONLY `0.25 MTX` (instead of `1 MTX`)!
+            eng1.difficulty_bits = 8
+            bal_before = float(eng1._available_balance_locked(eng1.address))
+            ar_res = eng1.run_autonomous_ai_dao_governance_cycle()
+            self.assertEqual(ar_res["effective_dao_fee_mtx"], 0.25)
+            self.assertGreaterEqual(ar_res["votes_cast_count"], 1)
+            self.assertEqual(ar_res["votes_cast"][0]["stake_mtx"], 0.25)
+            total_dao_txs = ar_res["votes_cast_count"] + (1 if ar_res.get("proposal_created") else 0)
+            bal_after = float(eng1._available_balance_locked(eng1.address))
+            self.assertAlmostEqual(bal_before - bal_after, 0.25 * total_dao_txs, places=6)
 
 
 if __name__ == "__main__":
