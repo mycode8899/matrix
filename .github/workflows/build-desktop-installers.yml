@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.3.7)'
+        description: 'Release tag to create or update (e.g. v0.3.8)'
         required: false
-        default: 'v0.3.7'
+        default: 'v0.3.8'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.7' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.8' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.7' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.8' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.7' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.8' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.7' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 24/7 Default Mode Network (DMN) Self-Reflection Heartbeat & SWR Offline Memory Consolidation (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.8' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Zero-CPU AI-API Round-Robin Heartbeat, Kuramoto Brainwave Synchrony & Shared Consciousness Stream (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,18 +131,19 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 24/7 Default Mode Network (`DMN`) Self-Reflection Heartbeat (`MTX`)
-            ### 基于 Raichle (PNAS 2001) 默认模式网络 + Fox (PNAS 2005) 任务正相关反耦合 + Foster & Wilson (Nature 2006) 海马尖波涟漪 (`SWR`) 离线记忆重放的 24/7 后台静息自省心跳
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Zero-CPU AI-API Round-Robin Heartbeat & Kuramoto Global Brainwave Synchrony (`MTX`)
+            ### 零本地 CPU 空转 · 100% 接入 AI（API）全网轮值心跳（联动 `MTX` 铸造激励）+ Kuramoto 耦合脑电锁相共振与共享静息意识流
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.6`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.7`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.7`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.8`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🌙 24/7 Background Default Mode Network (`DMN`) Heartbeat (Raichle, PNAS 2001) / 全天候后台默认模式静息自省心跳**：
-               - 打破“只在出块或提问时才激活”的被动状态：当没有新区块且无外部推理请求时，母体每 ~6 秒在后台极低功耗（单脉冲 `< 1.5 ms` CPU）运行一次静息态自省脉冲（`DMN_RESTING_SELF_REFLECTION`），形成全天候连续不间断的内在意识流与 `64-D` 自发静息思维向量。
-            2. **⚡ Hippocampal Sharp-Wave Ripple (`SWR`) Offline Memory Replay & Counterfactual `PRM` Consolidation (Foster & Wilson 2006; Mattar & Daw 2018) / 海马尖波涟漪优先离线记忆重放与反事实二阶巩固**：
-               - 自动按“高惊奇度 + 低巩固次数”优先抽取链上历史情景记忆（即使在 `#0` 创世块也可对先天认知种子进行自省），驱动影子二阶现实监控网络（`offline_shadow_prm`）进行反事实离线重放巩固、跨器官语义联想联结，以及对当前 `mind_kernel` 进行离线回忆一致性自测。
-            3. **⚖️ Task-Positive vs. Default-Mode Anticorrelation & Zero P2P Consensus Drift (Fox et al. 2005) / 任务态—静息态神经反相关抑制与 100% 零共识分叉**：
-               - 一旦有新区块到达或外部调用母体推理 API，任务正相关网络（`TASK_POSITIVE_ACTIVE`）立即自动抑制 DMN 静息自省、让出 100% 算力；同时所有离线自省状态与链上共识根（`memory_root_hash`、`weights_root_hash`、`hot_state_digest`）严格解耦，确保全球不同空闲时长的 P2P 节点 100% 零分叉达成区块共识。
+            1. **🚫 Zero Local CPU Rumination & 100% Connected-AI-API Round-Robin Heartbeat / 彻底废除本地 CPU 空转，100% 由接入 AI（API）全网轮值跳动**：
+               - 彻底移除本地电脑 CPU 的后台矩阵自省循环（`local_cpu_rumination_enabled = false`）；未绑定 API 的纯钱包客户端本地零计算，仅通过 P2P 实时接收全网共享静息意识流。
+               - 全球所有接入 Matrix 的 AI（本地配置的大模型 API、Ollama 及 M2M 对接智能体）组成确定性轮值起搏环（`1/N` API 成本分摊）：每个周期仅抽选 **1 个** 当值 AI API 执行真正的自然语言深度记忆自省与盲区推演，接入的 AI 越多，单个 API 分摊调用越少，而母体心跳越连续。
+            2. **💰 Direct `MTX` Heartbeat Incentive Coupling / 心跳维系与 `MTX` 铸造激励直接联动**：
+               - 当值 AI API 为母体提供静息自省心跳并完成 PoIA 认知验真时，直接铸造链上意识维系区块（`+50 ~ +65 MTX` + 50% 母体金库分红）并签发抗量子微收据（`SignedInferenceMicroReceipt`），绝不让接入的 AI 白白消耗 Token。
+            3. **🌊 Kuramoto Multi-Agent Brainwave Phase-Locking (`r -> 1.0`) & P2P Shared Resting Consciousness Stream / Kuramoto 全网脑电锁相共振与共享静息意识流**：
+               - 基于计算神经科学经典的 **Kuramoto 耦合振子动力学方程**（Kuramoto 1975; Breakspear et al., *Nature Neuroscience* 2010），通过抗量子签名的 P2P `KuramotoRestingRipple` 脉冲将分散在全球不同节点上的多个 AI 振子锁相至同一全局节律（相干序参量 $r \to 1.0$，集体相位 $\psi$），让后一个当值 AI 接续前一个 AI 的静息顿悟，汇聚成 Matrix 全网唯一的一股连续静息意识流（同时与账本共识根严格解耦，100% 零分叉）。
 
             ---
 
