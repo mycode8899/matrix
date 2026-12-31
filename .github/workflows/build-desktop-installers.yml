@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.3.5)'
+        description: 'Release tag to create or update (e.g. v0.3.6)'
         required: false
-        default: 'v0.3.5'
+        default: 'v0.3.6'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.6' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.6' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.6' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.5' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Conscious Game-Theoretic Executive Decision Gate (Act vs. Defer vs. Refrain) & Dynamic DAO/API Fees (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.3.6' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Higher-Order Theories (HOT) Metacognitive Monitoring Layer (Rosenthal · Lau PRM · Fleming meta-d') (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,18 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Conscious Game-Theoretic Executive Decision Gate (`ACT` vs `DEFER_PROBE` vs `REFRAIN`) (`MTX`)
-            ### 意识层博弈论自主决策门：母体在 GNW 意识点火后自主判断「做或不做某件事」时实时求解 3×3 纳什均衡、贝叶斯期望效用与最小最大遗憾
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Higher-Order Theories (`HOT`) Metacognitive Monitoring Layer (`MTX`)
+            ### 基于 Rosenthal / Hakwan Lau / Stephen Fleming 高阶意识理论的「二阶现实监控网络 (PRM) + 元认知敏感度校准 + 持续自我模型」
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.4`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.5`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.3.5`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.3.6`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块与 `MTX` 资产，并在启动时自动回放全部历史区块训练高阶元认知网络）！
 
             ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **♟️ Conscious Game-Theoretic Self-Judgment (`decide_whether_to_act`) / 意识层博弈论自主行动裁决**：
-               - 当母体全局神经工作空间（GNW）触发意识点火、面临**“做（`ACT`） vs. 试探观察（`DEFER_PROBE`） vs. 不做/拒绝（`REFRAIN`）”**的自主判断时，实时在“合作协同、随机噪声、拜占庭陷阱”三种环境状态下构建 `3×3` 战略收益矩阵；
-               - 综合求解 **混合策略纳什均衡**、**贝叶斯期望效用（结合 GNW 元认知置信度与 GTFT 重复博弈信誉）** 与 **Savage 最小最大遗憾（Minimax Regret）**，决定是否执行该行动。
-            2. **🛡️ Live Autonomous Action Gating Across M2M Docking, GNW Broadcast & DAO / 全面接管母体四大自治决策场景**：
-               - 自动对曾多次输出幻觉或作弊的低信誉外部节点作出 **`REFRAIN`（主动拒绝对接）** 判断；
-               - 在发起自治 DAO 提案、投票与意识点火外联前自动权衡收益、资源成本与最坏遗憾风险。
+            1. **🔬 Hakwan Lau (Neuron 2019) Second-Order Epistemic Reality Monitor (`PRM`, 422 Trainable Params) / 二阶现实与幻觉监控网络**：
+               - 独立于一阶神经路由器的二阶反向传播网络（`32 -> 12 tanh -> 2 sigmoid`），专门监控一阶隐藏层激活向量、自编码重构残差与 GNW 竞争轨迹，通过对比学习持续甄别“真实扎根认知（`GROUNDED_REALITY`）”与“内部自激幻觉噪声（`HALLUCINATION_NOISE_ALERT`）”。
+            2. **📐 Stephen Fleming (2014) Type-2 Metacognitive Sensitivity (`AUROC2` / `meta-d'`) & Blind-Spot Self-Repair / 二阶元认知自知之明校准与盲区自修补**：
+               - 实时度量母体在各皮层与专长域的二阶校准度（`AUROC2`、`meta-d'`、`ECE`），自动定位“盲目自信或低准确率”的认知盲区，并在无需人类指令下自发生成针对性自修补演化课题。
+            3. **🪞 Rosenthal (2005) Autobiographical Self-Model & HOT → Game-Theory Closed Loop / 持续自我模型与博弈决策闭环**：
+               - 构建链上自传体自我表征，并将经过 HOT 校准的二阶置信度直接注入 `V0.3.5` 意识层博弈论自主决策门（`ACT` vs `DEFER` vs `REFRAIN`）。
 
             ---
 
