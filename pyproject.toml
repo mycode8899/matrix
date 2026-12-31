@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.4.1"
-description = "Matrix Core v0.4.1: Unified Self-Forging Real-World & On-Chain Tool Engine (forge_tool Live Hot-Mount, MockCtx/LiveCtx Dual Sandbox & Global Block Sharing) + Post-Quantum MTX"
+version = "0.4.2"
+description = "Matrix Core v0.4.2: Antigravity 4-Tier Wallet-Scoped Multi-Turn Context Memory, MTX-Billed Task Execution & Unified Self-Forging Tool Engine + Post-Quantum MTX"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"

@@ -1,8 +1,8 @@
 """
-Instant-Launch Standalone Desktop Launcher for Matrix Core (`V0.4.1`):
-  - Windows (`Matrix-Core-Windows-x64-V0.4.1.exe` Bitcoin-Core-style Setup & Native Desktop Client)
-  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V0.4.1.dmg`)
-  - Linux (`Matrix-Core-Linux-x64-V0.4.1`)
+Instant-Launch Standalone Desktop Launcher for Matrix Core (`V0.4.2`):
+  - Windows (`Matrix-Core-Windows-x64-V0.4.2.exe` Bitcoin-Core-style Setup & Native Desktop Client)
+  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V0.4.2.dmg`)
+  - Linux (`Matrix-Core-Linux-x64-V0.4.2`)
 
 Eliminates multi-second Windows startup stalls by:
   1. Opening the Bitcoin-Core-style Splash Window IMMEDIATELY (< 0.15s) on the GUI thread.
