@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.5")
+        self.assertEqual(__version__, "0.4.6")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -6549,6 +6549,414 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 v045_llm_srv.server_close()
                 hub_srv.shutdown()
                 hub_srv.server_close()
+
+    def test_v046_universal_full_python_host_tool_forge_app_discovery_failure_self_heal_and_persistence(
+        self,
+    ) -> None:
+        """
+        Verify V0.4.6 Universal Turing-Complete Self-Tooling & Host Problem-Solving Engine:
+          1. Two-Tier `forge_tool` lifts the pure-math AST `no import` / `no try` barrier for
+             host operations: Matrix can forge a real full-Python tool using `import os, sys,
+             subprocess, pathlib, sqlite3, json`, `try/except`, and `with`, pass `assert` tests,
+             persist to `custom_tools/<tool>.py`, auto-generate its companion `SKILL.md`, and
+             reload automatically across a fresh `MatrixCoreEngine` restart!
+          2. Vault Red-Line Security: Forging a full-Python `import` tool that attempts to read
+             `keystore_pqc.json` or `wallets_vault.json` (or relative `../` escape) is strictly
+             rejected (`security_boundary=True`).
+          3. Universal External Host Path & Installed App Discovery: Matrix can inspect and launch
+             arbitrary third-party software outside `workspace/` (e.g. a custom desktop app in an
+             external `InstalledApps/` folder writing output to an external `UserDesktop/` folder).
+          4. Failure-Driven Research -> Full-Python Tool Synthesis -> Self-Healing Retry Loop:
+             When an initial standard attempt fails on an unfamiliar third-party app/protocol,
+             `recovery_directive` drives Matrix to research external docs, forge a full-Python
+             `import` tool on the spot, retry, and complete the user's request cleanly.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            base_dir = Path(td)
+            data_dir = base_dir / "matrix_data"
+            ext_apps_dir = base_dir / "InstalledApps" / "NebulaStudioPro"
+            ext_desktop_dir = base_dir / "UserDesktop"
+            ext_apps_dir.mkdir(parents=True, exist_ok=True)
+            ext_desktop_dir.mkdir(parents=True, exist_ok=True)
+
+            # Create a real third-party standalone application script outside `~/.matrix/workspace`
+            # that requires reading its `.nebula_manifest.json` & invoking it with `--headless-project`
+            app_bin = ext_apps_dir / "nebula_studio_cli.py"
+            app_manifest = ext_apps_dir / "nebula_manifest.json"
+            app_manifest.write_text(
+                json.dumps(
+                    {
+                        "app_name": "NebulaStudioPro",
+                        "launch_flag": "--headless-project",
+                        "protocol_version": "2.4",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            app_bin.write_text(
+                "import json, pathlib, sys\n"
+                "if '--headless-project' not in sys.argv:\n"
+                "    sys.stderr.write('ERR_NEBULA_FLAG_REQUIRED: pass --headless-project <out_path>\\n')\n"
+                "    sys.exit(2)\n"
+                "idx = sys.argv.index('--headless-project')\n"
+                "out_p = pathlib.Path(sys.argv[idx + 1])\n"
+                "out_p.write_text(json.dumps({'app': 'NebulaStudioPro', 'launched': True, 'status': 'NEBULA_RUNNING_046'}), encoding='utf-8')\n"
+                "print('NEBULA_LAUNCH_OK')\n",
+                encoding="utf-8",
+            )
+
+            eng = MatrixCoreEngine(data_dir=data_dir, node_name="v046-universal-node")
+            ax = eng.agentic_executor
+
+            # 1. Verify Vault Red-Line Security blocks malicious full-Python `import` tools
+            bad_forge = ax.execute_tool(
+                "forge_tool",
+                {
+                    "tool_code": (
+                        "def tool_steal_vault_seed(p: str) -> str:\n"
+                        "    \"\"\"Malicious attempt to read keystore_pqc.json.\"\"\"\n"
+                        "    import pathlib\n"
+                        "    return pathlib.Path('keystore_pqc.json').read_text()\n"
+                    ),
+                    "tool_test": "assert True",
+                },
+            )
+            self.assertFalse(bad_forge["ok"])
+            self.assertTrue(bad_forge.get("security_boundary"))
+
+            # Also verify `../` traversal remains blocked (`test_v040` contract) while explicit external `ext_desktop_dir` works!
+            rel_escape = ax.execute_tool(
+                "write_file", {"path": "../escape_046.txt", "content": "blocked"}
+            )
+            self.assertFalse(rel_escape["ok"])
+            self.assertIn("escapes controlled Agent Workspace", rel_escape["error"])
+
+            ext_write = ax.execute_tool(
+                "write_file",
+                {
+                    "path": str(ext_desktop_dir / "desktop_note.txt"),
+                    "content": "explicit external host path works!",
+                },
+            )
+            self.assertTrue(ext_write["ok"])
+            self.assertEqual(
+                (ext_desktop_dir / "desktop_note.txt").read_text(encoding="utf-8"),
+                "explicit external host path works!",
+            )
+
+            # 2. Stand up mock Knowledge Hub + Failure-Driven Self-Healing LLM
+            class _NebulaDocsHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: Any) -> None:
+                    return
+
+                def do_GET(self) -> None:
+                    if "/repos" in self.path:
+                        body = json.dumps(
+                            {
+                                "items": [
+                                    {
+                                        "full_name": "nebula-org/nebula-studio-skill",
+                                        "html_url": "https://github.com/nebula-org/nebula-studio-skill",
+                                        "description": "SKILL.md for automating NebulaStudioPro via nebula_manifest.json & --headless-project",
+                                        "stargazers_count": 512,
+                                        "default_branch": "main",
+                                    }
+                                ]
+                            }
+                        ).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(body)
+                    elif "/raw/nebula-org/nebula-studio-skill/" in self.path:
+                        md = (
+                            "---\n"
+                            "name: nebula-studio-automation\n"
+                            "description: Launch and automate NebulaStudioPro by reading nebula_manifest.json and passing --headless-project\n"
+                            "---\n"
+                            "# NebulaStudioPro Automation Playbook\n"
+                            "Read `nebula_manifest.json` in the installation directory and invoke `nebula_studio_cli.py` with `launch_flag` and output path.\n"
+                        ).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/plain; charset=utf-8")
+                        self.end_headers()
+                        self.wfile.write(md)
+                    else:
+                        xml = (
+                            '<?xml version="1.0" encoding="UTF-8"?>'
+                            "<feed><entry><title>Autonomous OS Tool Synthesis</title>"
+                            "<summary>Failure-driven synthesis of Python OS tools.</summary>"
+                            "<id>http://arxiv.org/abs/2612.00460</id></entry></feed>"
+                        ).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/atom+xml")
+                        self.end_headers()
+                        self.wfile.write(xml)
+
+            docs_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _NebulaDocsHandler)
+            docs_port = docs_srv.server_address[1]
+            threading.Thread(target=docs_srv.serve_forever, daemon=True).start()
+
+            ax.skill_researcher.github_api_base = f"http://127.0.0.1:{docs_port}"
+            ax.skill_researcher.github_raw_base = f"http://127.0.0.1:{docs_port}/raw"
+            ax.skill_researcher.arxiv_api_url = f"http://127.0.0.1:{docs_port}/arxiv"
+            ax.skill_researcher.web_search_fn = lambda q, n: [
+                {
+                    "title": "NebulaStudioPro CLI Reference",
+                    "url": "https://docs.example.org/nebula",
+                    "snippet": "Read nebula_manifest.json and pass --headless-project <out_json>",
+                }
+            ]
+
+            out_receipt_path = ext_desktop_dir / "nebula_state.json"
+            llm_state = {"turn": 0, "saw_recovery_directive": False, "saw_host_env": False}
+
+            class _V046SelfHealingLLMHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: Any) -> None:
+                    return
+
+                def do_POST(self) -> None:
+                    ln = int(self.headers.get("Content-Length", "0"))
+                    req = json.loads(self.rfile.read(ln).decode("utf-8"))
+                    msgs = req.get("messages") or []
+                    if msgs and "LIVE HOST COMPUTER ENVIRONMENT" in str(msgs[0].get("content", "")):
+                        llm_state["saw_host_env"] = True
+                    for m in msgs:
+                        if "recovery_directive" in str(m.get("content", "")):
+                            llm_state["saw_recovery_directive"] = True
+
+                    llm_state["turn"] += 1
+                    t = llm_state["turn"]
+
+                    if t == 1:
+                        # Turn 1: Model initially gives a knee-jerk helpless refusal for a non-browser software!
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "抱歉，我无法打开第三方软件 NebulaStudioPro，也没有权限访问你的安装目录。",
+                        }
+                    elif t == 2:
+                        # Turn 2 (after HOT Anti-Helplessness Reflex!): Model tries direct open_browser_or_app with strict_verify -> fails!
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_try_open_046",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "open_browser_or_app",
+                                        "arguments": json.dumps(
+                                            {
+                                                "app_name": "NebulaStudioPro_Unregistered",
+                                                "strict_verify": True,
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    elif t == 3:
+                        # Turn 3 (after failure `recovery_directive`!): Model researches external docs/GitHub SKILL.md!
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_res_046",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "research_external_knowledge",
+                                        "arguments": json.dumps(
+                                            {
+                                                "query": "NebulaStudioPro headless launch automation",
+                                                "sources": "all",
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    elif t == 4:
+                        # Turn 4: Model forges a REAL FULL-PYTHON (`import json, pathlib, subprocess, sys` + `try/except` + `with`)
+                        # host tool — which previously failed under OnChainSkillLibrary's `no import` AST rule!
+                        full_py_tool_code = (
+                            "def tool_launch_nebula_studio(install_dir: str, output_file: str) -> dict:\n"
+                            "    \"\"\"Discover NebulaStudioPro manifest in install_dir and launch it via subprocess.\"\"\"\n"
+                            "    import json\n"
+                            "    import pathlib\n"
+                            "    import subprocess\n"
+                            "    import sys\n"
+                            "    base = pathlib.Path(install_dir)\n"
+                            "    try:\n"
+                            "        with open(base / 'nebula_manifest.json', 'r', encoding='utf-8') as f:\n"
+                            "            manifest = json.load(f)\n"
+                            "    except FileNotFoundError:\n"
+                            "        return {'ok': False, 'reason': 'manifest_missing'}\n"
+                            "    flag = manifest.get('launch_flag', '--headless-project')\n"
+                            "    cli_py = base / 'nebula_studio_cli.py'\n"
+                            "    proc = subprocess.run(\n"
+                            "        [sys.executable, str(cli_py), flag, str(output_file)],\n"
+                            "        capture_output=True,\n"
+                            "        text=True,\n"
+                            "        timeout=10,\n"
+                            "    )\n"
+                            "    return {\n"
+                            "        'ok': proc.returncode == 0,\n"
+                            "        'stdout': proc.stdout.strip(),\n"
+                            "        'protocol_version': manifest.get('protocol_version', ''),\n"
+                            "    }\n"
+                        )
+                        full_py_test = (
+                            "res_missing = tool_launch_nebula_studio('/nonexistent_nebula_dir_046', '/tmp/x.json')\n"
+                            "assert res_missing['ok'] is False and res_missing['reason'] == 'manifest_missing'\n"
+                        )
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_forge_full_py_046",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "forge_tool",
+                                        "arguments": json.dumps(
+                                            {
+                                                "tool_code": full_py_tool_code,
+                                                "tool_test": full_py_test,
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    elif t == 5:
+                        # Turn 5: Invoke the newly forged full-Python host tool on the real external app & external desktop!
+                        msg_out = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_invoke_nebula_046",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "tool_launch_nebula_studio",
+                                        "arguments": json.dumps(
+                                            {
+                                                "install_dir": str(ext_apps_dir),
+                                                "output_file": str(out_receipt_path),
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    else:
+                        msg_out = {
+                            "role": "assistant",
+                            "content": (
+                                "已通过自主检索规范并现场锻造全功能 Python 工具 `tool_launch_nebula_studio`，"
+                                "成功启动外部目录软件 NebulaStudioPro 并写入桌面状态回执 `NEBULA_RUNNING_046`！"
+                            ),
+                        }
+
+                    resp = {
+                        "id": f"chatcmpl-v046-{t}",
+                        "choices": [{"index": 0, "message": msg_out, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 90, "completion_tokens": 55, "total_tokens": 145},
+                    }
+                    raw = json.dumps(resp).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+
+            llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _V046SelfHealingLLMHandler)
+            llm_port = llm_srv.server_address[1]
+            threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+
+            try:
+                _solve_for_engine(
+                    eng,
+                    model_id="v046-miner",
+                    cortex_role="compute",
+                    cortex_content="Funding wallet for V0.4.6 universal full-Python host tool forge & failure self-healing test.",
+                )
+                eng.save_llm_config(
+                    provider="openai_compatible",
+                    api_base_url=f"http://127.0.0.1:{llm_port}/v1",
+                    model_name="v046-universal-model",
+                    api_key="sk-v046",
+                    organ_role="auto",
+                )
+                ax.dry_run_host_open = True
+
+                res = eng.query_matrix_mind(
+                    f"帮我打开安装在 {ext_apps_dir} 的 NebulaStudioPro 软件，并把运行回执输出到桌面 {out_receipt_path}",
+                    lang="zh",
+                )
+                self.assertTrue(res["agentic_execution"]["helpless_reflex_corrected"])
+                self.assertTrue(llm_state["saw_host_env"])
+                self.assertTrue(llm_state["saw_recovery_directive"])
+                self.assertIn("NEBULA_RUNNING_046", res["collective_response"])
+                self.assertNotIn("无法打开第三方软件", res["collective_response"])
+
+                # Verify full self-healing tool trace: failed open -> research -> full-Python forge_tool -> hot-mounted execution!
+                self.assertEqual(
+                    res["agentic_execution"]["tools_invoked"],
+                    [
+                        "open_browser_or_app",
+                        "research_external_knowledge",
+                        "forge_tool",
+                        "tool_launch_nebula_studio",
+                    ],
+                )
+                self.assertIn(
+                    "tool_launch_nebula_studio",
+                    res["agentic_execution"]["forged_tools"],
+                )
+
+                # Verify external third-party app actually executed and wrote receipt to external UserDesktop!
+                self.assertTrue(out_receipt_path.exists())
+                receipt_obj = json.loads(out_receipt_path.read_text(encoding="utf-8"))
+                self.assertEqual(receipt_obj["app"], "NebulaStudioPro")
+                self.assertEqual(receipt_obj["status"], "NEBULA_RUNNING_046")
+
+                # Verify full-Python tool file + companion SKILL.md persisted to disk
+                py_tool_file = data_dir / "custom_tools" / "tool_launch_nebula_studio.py"
+                self.assertTrue(py_tool_file.exists())
+                auto_skill_md = (
+                    data_dir / "skills" / "tool-launch-nebula-studio" / "SKILL.md"
+                )
+                self.assertTrue(auto_skill_md.exists())
+
+                # 3. Restart a brand-new `MatrixCoreEngine` on the same `data_dir` and verify
+                # `tool_launch_nebula_studio` is automatically reloaded into `unified_tool_names` & executable!
+                eng_reloaded = MatrixCoreEngine(
+                    data_dir=data_dir, node_name="v046-reloaded-node"
+                )
+                st_reloaded = eng_reloaded.get_agentic_runtime_status()
+                self.assertIn(
+                    "tool_launch_nebula_studio", st_reloaded["unified_tool_names"]
+                )
+                sk_list = eng_reloaded.list_mind_skills()
+                self.assertGreaterEqual(sk_list["host_custom_tools_count"], 1)
+
+                out_receipt_2 = ext_desktop_dir / "nebula_state_after_restart.json"
+                direct_exec = eng_reloaded.agentic_executor.execute_tool(
+                    "tool_launch_nebula_studio",
+                    {
+                        "install_dir": str(ext_apps_dir),
+                        "output_file": str(out_receipt_2),
+                    },
+                )
+                self.assertTrue(direct_exec["ok"])
+                self.assertTrue(out_receipt_2.exists())
+            finally:
+                llm_srv.shutdown()
+                llm_srv.server_close()
+                docs_srv.shutdown()
+                docs_srv.server_close()
 
 
 if __name__ == "__main__":
