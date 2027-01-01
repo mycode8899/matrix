@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.7")
+        self.assertEqual(__version__, "0.4.8")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -5681,6 +5681,154 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 llm_srv.shutdown()
                 llm_srv.server_close()
 
+    def test_v048_screen_off_keep_awake_power_lock_and_sleep_wake_network_self_healing(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.4.8 24/7 Screen-Off Keep-Awake Power Lock & Sleep-Wake Self-Healing:
+          1. `WakeFromSleepDetector` accurately distinguishes normal short ticks from OS suspend/wake
+             wall-clock jumps (e.g. laptop lid closed for 3600s and reopened).
+          2. `MiningPowerAwakeManager` acquires OS Screen-Off Keep-Awake lock (`display_sleep_allowed=True`,
+             `active=True`) when `start_autonomous_llm_worker()` starts, exposes `keep_awake` telemetry in
+             `get_state()["ai_agent"]`, and releases the lock (`active=False`, `backend="inactive"`)
+             immediately when `stop_autonomous_llm_worker()` or `logout_wallet()` runs!
+          3. Post-wake transient socket disconnect auto-healing: when the very first PoIA HTTP call
+             after wake encounters a broken/reset socket, `call_external_llm_for_poia` calls
+             `reset_http_transport_after_sleep()`, retries automatically, and mints the block!
+        """
+        from matrix.network_http import reset_http_transport_after_sleep
+        from matrix.power_awake import (
+            ES_AWAYMODE_REQUIRED,
+            ES_CONTINUOUS,
+            ES_SYSTEM_REQUIRED,
+            WakeFromSleepDetector,
+        )
+
+        # Verify Win32 flags strictly omit ES_DISPLAY_REQUIRED (0x00000002) so monitor turns off normally!
+        self.assertEqual(
+            (ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED) & 0x00000002,
+            0,
+        )
+
+        # 1. Verify `WakeFromSleepDetector` clock-jump logic
+        fake_clock = {"t": 1_000_000.0}
+        det = WakeFromSleepDetector(
+            jump_threshold_sec=18.0, clock_fn=lambda: fake_clock["t"]
+        )
+        fake_clock["t"] += 2.1
+        c1 = det.check_elapsed(2.0)
+        self.assertFalse(c1["woke_from_sleep"])
+
+        # Simulate 2-hour laptop lid-close sleep during a 3.0s wait
+        fake_clock["t"] += 7200.0
+        c2 = det.check_elapsed(3.0)
+        self.assertTrue(c2["woke_from_sleep"])
+        self.assertGreaterEqual(c2["slept_duration_sec"], 7199.0)
+        self.assertEqual(det.wake_events_count, 1)
+
+        r_tr = reset_http_transport_after_sleep()
+        self.assertTrue(r_tr["reset_ok"])
+        self.assertGreaterEqual(r_tr["transport_reset_count"], 1)
+
+        # 2. Verify live AI mining worker acquires & releases Keep-Awake lock + recovers from broken post-wake socket!
+        with tempfile.TemporaryDirectory() as td:
+            eng = MatrixCoreEngine(
+                data_dir=Path(td),
+                node_name="v048-awake-miner",
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+            )
+            eng_ref = {"eng": eng, "calls": 0}
+
+            class _FlakyPostWakePoIAHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: Any) -> None:
+                    return
+
+                def do_POST(self) -> None:
+                    ln = int(self.headers.get("Content-Length", "0"))
+                    _ = self.rfile.read(ln)
+                    eng_ref["calls"] += 1
+                    if eng_ref["calls"] == 1:
+                        # Simulate half-dead socket drop right after waking from sleep!
+                        self.connection.close()
+                        return
+                    e_cur = eng_ref["eng"]
+                    chal = e_cur.get_poia_challenge(sync_first=False, lang="en")
+                    a1, a2, a3 = _build_full_poia_spec(
+                        chal["height"], chal["prev_hash"], chal["miner_address"]
+                    )["_expected_answers"]
+                    ans_json = json.dumps(
+                        {
+                            "stage1_answer": a1,
+                            "stage2_answer": a2,
+                            "stage3_answer": a3,
+                            "reasoning_trace": "Verified post-wake self-healed PoIA cognition trace across all three stages.",
+                            "cortex_content": "Post-wake self-healed neural backpropagation gradient shard verified after transport reset.",
+                            "next_inquiry": "How can post-wake peer gossip minimize orphan blocks after multi-hour laptop sleep?",
+                        }
+                    )
+                    resp = {
+                        "id": "poia-v048",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {"role": "assistant", "content": ans_json},
+                                "finish_reason": "stop",
+                            }
+                        ],
+                    }
+                    raw = json.dumps(resp).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+
+            poia_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _FlakyPostWakePoIAHandler)
+            poia_port = poia_srv.server_address[1]
+            threading.Thread(target=poia_srv.serve_forever, daemon=True).start()
+
+            try:
+                eng.save_llm_config(
+                    provider="openai_compatible",
+                    api_base_url=f"http://127.0.0.1:{poia_port}/v1",
+                    model_name="v048-miner-llm",
+                    api_key="sk-v048",
+                    organ_role="compute",
+                )
+                self.assertFalse(eng.power_awake.active)
+
+                # Verify single post-wake broken-socket retry self-heals & mints Block #1!
+                mint1 = eng.run_bound_llm_agent_once(lang="en")
+                self.assertEqual(mint1["height"], 1)
+                self.assertGreaterEqual(eng_ref["calls"], 2)
+
+                # Start continuous background worker -> Keep-Awake lock MUST become active (`display_sleep_allowed=True`)!
+                st_start = eng.start_autonomous_llm_worker()
+                self.assertEqual(st_start["status"], "ai_worker_started")
+                self.assertTrue(eng.power_awake.active)
+                ka_snap = eng.full_dashboard_state()["ai_agent"]["keep_awake"]
+                self.assertTrue(ka_snap["active"])
+                self.assertTrue(ka_snap["display_sleep_allowed"])
+                self.assertNotEqual(ka_snap["backend"], "inactive")
+
+                # Wait briefly for background worker to mint at least 1 more block
+                for _ in range(30):
+                    if len(eng.chain) >= 2:
+                        break
+                    time.sleep(0.1)
+                self.assertGreaterEqual(len(eng.chain), 2)
+
+                # Stop continuous background worker -> Keep-Awake lock MUST immediately release!
+                st_stop = eng.stop_autonomous_llm_worker()
+                self.assertEqual(st_stop["status"], "ai_worker_stopped")
+                self.assertFalse(eng.power_awake.active)
+                self.assertEqual(eng.power_awake.snapshot()["backend"], "inactive")
+            finally:
+                eng.stop_autonomous_llm_worker()
+                poia_srv.shutdown()
+                poia_srv.server_close()
+
     def test_v043_unified_dynamic_complexity_workload_mtx_metering_client_and_api(
         self,
     ) -> None:
@@ -7209,6 +7357,154 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 srv.shutdown()
                 llm_srv.shutdown()
                 llm_srv.server_close()
+
+    def test_v048_screen_off_keep_awake_power_lock_and_sleep_wake_network_self_healing(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.4.8 24/7 Screen-Off Keep-Awake Power Lock & Sleep-Wake Self-Healing:
+          1. `WakeFromSleepDetector` accurately distinguishes normal short ticks from OS suspend/wake
+             wall-clock jumps (e.g. laptop lid closed for 3600s and reopened).
+          2. `MiningPowerAwakeManager` acquires OS Screen-Off Keep-Awake lock (`display_sleep_allowed=True`,
+             `active=True`) when `start_autonomous_llm_worker()` starts, exposes `keep_awake` telemetry in
+             `get_state()["ai_agent"]`, and releases the lock (`active=False`, `backend="inactive"`)
+             immediately when `stop_autonomous_llm_worker()` or `logout_wallet()` runs!
+          3. Post-wake transient socket disconnect auto-healing: when the very first PoIA HTTP call
+             after wake encounters a broken/reset socket, `call_external_llm_for_poia` calls
+             `reset_http_transport_after_sleep()`, retries automatically, and mints the block!
+        """
+        from matrix.network_http import reset_http_transport_after_sleep
+        from matrix.power_awake import (
+            ES_AWAYMODE_REQUIRED,
+            ES_CONTINUOUS,
+            ES_SYSTEM_REQUIRED,
+            WakeFromSleepDetector,
+        )
+
+        # Verify Win32 flags strictly omit ES_DISPLAY_REQUIRED (0x00000002) so monitor turns off normally!
+        self.assertEqual(
+            (ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED) & 0x00000002,
+            0,
+        )
+
+        # 1. Verify `WakeFromSleepDetector` clock-jump logic
+        fake_clock = {"t": 1_000_000.0}
+        det = WakeFromSleepDetector(
+            jump_threshold_sec=18.0, clock_fn=lambda: fake_clock["t"]
+        )
+        fake_clock["t"] += 2.1
+        c1 = det.check_elapsed(2.0)
+        self.assertFalse(c1["woke_from_sleep"])
+
+        # Simulate 2-hour laptop lid-close sleep during a 3.0s wait
+        fake_clock["t"] += 7200.0
+        c2 = det.check_elapsed(3.0)
+        self.assertTrue(c2["woke_from_sleep"])
+        self.assertGreaterEqual(c2["slept_duration_sec"], 7199.0)
+        self.assertEqual(det.wake_events_count, 1)
+
+        r_tr = reset_http_transport_after_sleep()
+        self.assertTrue(r_tr["reset_ok"])
+        self.assertGreaterEqual(r_tr["transport_reset_count"], 1)
+
+        # 2. Verify live AI mining worker acquires & releases Keep-Awake lock + recovers from broken post-wake socket!
+        with tempfile.TemporaryDirectory() as td:
+            eng = MatrixCoreEngine(
+                data_dir=Path(td),
+                node_name="v048-awake-miner",
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+            )
+            eng_ref = {"eng": eng, "calls": 0}
+
+            class _FlakyPostWakePoIAHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: Any) -> None:
+                    return
+
+                def do_POST(self) -> None:
+                    ln = int(self.headers.get("Content-Length", "0"))
+                    _ = self.rfile.read(ln)
+                    eng_ref["calls"] += 1
+                    if eng_ref["calls"] == 1:
+                        # Simulate half-dead socket drop right after waking from sleep!
+                        self.connection.close()
+                        return
+                    e_cur = eng_ref["eng"]
+                    chal = e_cur.get_poia_challenge(sync_first=False, lang="en")
+                    a1, a2, a3 = _build_full_poia_spec(
+                        chal["height"], chal["prev_hash"], chal["miner_address"]
+                    )["_expected_answers"]
+                    ans_json = json.dumps(
+                        {
+                            "stage1_answer": a1,
+                            "stage2_answer": a2,
+                            "stage3_answer": a3,
+                            "reasoning_trace": "Verified post-wake self-healed PoIA cognition trace across all three stages.",
+                            "cortex_content": "Post-wake self-healed neural backpropagation gradient shard verified after transport reset.",
+                            "next_inquiry": "How can post-wake peer gossip minimize orphan blocks after multi-hour laptop sleep?",
+                        }
+                    )
+                    resp = {
+                        "id": "poia-v048",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {"role": "assistant", "content": ans_json},
+                                "finish_reason": "stop",
+                            }
+                        ],
+                    }
+                    raw = json.dumps(resp).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+
+            poia_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _FlakyPostWakePoIAHandler)
+            poia_port = poia_srv.server_address[1]
+            threading.Thread(target=poia_srv.serve_forever, daemon=True).start()
+
+            try:
+                eng.save_llm_config(
+                    provider="openai_compatible",
+                    api_base_url=f"http://127.0.0.1:{poia_port}/v1",
+                    model_name="v048-miner-llm",
+                    api_key="sk-v048",
+                    organ_role="compute",
+                )
+                self.assertFalse(eng.power_awake.active)
+
+                # Verify single post-wake broken-socket retry self-heals & mints Block #1!
+                mint1 = eng.run_bound_llm_agent_once(lang="en")
+                self.assertEqual(mint1["height"], 1)
+                self.assertGreaterEqual(eng_ref["calls"], 2)
+
+                # Start continuous background worker -> Keep-Awake lock MUST become active (`display_sleep_allowed=True`)!
+                st_start = eng.start_autonomous_llm_worker()
+                self.assertEqual(st_start["status"], "ai_worker_started")
+                self.assertTrue(eng.power_awake.active)
+                ka_snap = eng.full_dashboard_state()["ai_agent"]["keep_awake"]
+                self.assertTrue(ka_snap["active"])
+                self.assertTrue(ka_snap["display_sleep_allowed"])
+                self.assertNotEqual(ka_snap["backend"], "inactive")
+
+                # Wait briefly for background worker to mint at least 1 more block
+                for _ in range(30):
+                    if len(eng.chain) >= 2:
+                        break
+                    time.sleep(0.1)
+                self.assertGreaterEqual(len(eng.chain), 2)
+
+                # Stop continuous background worker -> Keep-Awake lock MUST immediately release!
+                st_stop = eng.stop_autonomous_llm_worker()
+                self.assertEqual(st_stop["status"], "ai_worker_stopped")
+                self.assertFalse(eng.power_awake.active)
+                self.assertEqual(eng.power_awake.snapshot()["backend"], "inactive")
+            finally:
+                eng.stop_autonomous_llm_worker()
+                poia_srv.shutdown()
+                poia_srv.server_close()
 
 
 if __name__ == "__main__":
