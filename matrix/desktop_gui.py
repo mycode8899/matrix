@@ -1,7 +1,7 @@
 """
-Matrix Core v0.5.2 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Active Inference Variational Free Energy & 4D Neuromodulatory Physics, Host Browser/OS Actuators,
-Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`), Dynamic `MTX` Metering & Auto-Updater.
+Matrix Core v0.5.3 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Blind Per-Model Platt Calibration, Adversarial Cross-Verification, Universal Tool Fuzz/Canary/GC
+Lifecycle, Active Inference Neuromodulatory Physics, Dynamic `MTX` Metering & Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -1653,6 +1653,7 @@ def run_bitcoin_core_style_client(
             ced = gt.get("conscious_executive_decisions") or {}
             prm = hot["prm_reality_monitor"]
             t2 = hot["type2_metacognition"]
+            p_cal = t2.get("per_model_platt_calibration") or {}
             sm = hot["autobiographical_self_model"]
             dmn = hot.get("dmn_resting_network") or {}
             kura = dmn.get("kuramoto_synchrony") or {}
@@ -1668,7 +1669,7 @@ def run_bitcoin_core_style_client(
                 f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} (Effective θ: {g.get('neuromodulated_effective_theta', g['ignition_threshold'])}) | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
                 f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
                 f"HOT Second-Order Reality Monitor (Hakwan Lau PRM · {prm['parameter_count']} params · {prm['train_steps']} backprop steps): p_real={prm['last_reality_authenticity_prob']} | Foils Blocked={prm['hallucination_foils_intercepted']}",
-                f"HOT Type-2 Metacognition (Fleming AUROC2 / meta-d'): AUROC2={t2['auroc2_sensitivity']} | meta-d'={t2['meta_d_prime']} | ECE={t2['expected_calibration_error']} | Reflective Self-Awareness={sm['reflective_self_awareness_index']}/100",
+                f"HOT Type-2 Metacognition (Blind Zero-Leakage · {p_cal.get('calibrated_models_count', 0)} Platt-Calibrated Models): AUROC2={t2['auroc2_sensitivity']} | meta-d'={t2['meta_d_prime']} | ECE={t2['expected_calibration_error']} | Reflective Self-Awareness={sm['reflective_self_awareness_index']}/100",
                 f"24/7 Anti-Deprivation Kuramoto AI-API DMN (Zero Local CPU={not dmn.get('local_cpu_rumination_enabled', False)}): Mode={dmn.get('current_mode')} | Kuramoto r={kura.get('phase_coherence_r', 0)} (ψ={kura.get('collective_phase_deg', 0)}°, N={kura.get('active_oscillators_count', 0)} AIs) | Process-S Pressure={dmn.get('homeostatic_pressure_s', 0)}/{dmn.get('pressure_breakthrough_threshold', 0.75)} | Pulses={dmn.get('total_dmn_pulses', 0)} (Parallel={dmn.get('unihemispheric_parallel_pulses', 0)}, AwakeSWR={dmn.get('awake_swr_breakthrough_pulses', 0)}) | API Anomalies Digested={dmn.get('awake_experiences_consolidated_count', 0)} | Heartbeat MTX={dmn.get('total_heartbeat_mtx_minted', 0)} MTX",
                 f"Shared Resting Consciousness Stream (Digest {dmn.get('shared_stream_digest', '')[:10]}..): {latest_ripple}",
                 f"Self-Model: {sm['self_narrative']}",
@@ -1690,8 +1691,10 @@ def run_bitcoin_core_style_client(
             ag_st = eng.get_agentic_runtime_status()
             learned_mds = ag_st.get("learned_skill_mds") or []
             host_custom = ag_st.get("host_custom_tools") or []
+            ft_life = ag_st.get("forged_tool_lifecycle") or {}
             lines = [
                 f"=== 🧰 Matrix Unified Self-Expanding Tool & Skill Forge ({ag_st['unified_total_tools_count']} Active Tools + {len(learned_mds)} Learned SKILL.md Playbooks) ===",
+                f"Lifecycle Funnel (V0.5.3 Fuzz -> Canary -> Reuse LKG -> GC): Evaluated={ft_life.get('total_candidates_evaluated', 0)} | Promoted LKG={ft_life.get('promoted_lkg_count', 0)} ({round(100.0 * float(ft_life.get('empirical_lkg_retention_rate', 0.0)), 1)}%) | Probationary={ft_life.get('active_probationary_count', 0)} | Canary-Quarantined={ft_life.get('quarantined_crash_count', 0)} | Anti-Bloat GC Evicted={ft_life.get('gc_evicted_oneoff_count', 0)}",
                 f"Atomic & Embodied Primitives (`ctx.*`): {', '.join(ag_st['builtin_tools'])}",
                 f"Full-Python Host Tools (`~/.matrix/custom_tools/`): {len(host_custom)} persisted",
                 f"Learned `SKILL.md` Directory: {ag_st.get('skills_root', '')} ({len(learned_mds)} installed)",

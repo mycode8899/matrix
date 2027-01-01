@@ -440,6 +440,21 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path in (
+                    "/api/v1/m2m/empirical_benchmark",
+                    "/api/brain/empirical_benchmark",
+                ):
+                    raw_seed = qs.get("seed", ["20270503"])[0]
+                    try:
+                        b_seed = int(raw_seed)
+                    except ValueError:
+                        b_seed = 20270503
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.run_empirical_ablation_benchmark(seed=b_seed),
+                    )
+                    return
+
                 if route_path == "/core/capabilities":
                     self._send_json(
                         HTTPStatus.OK, eng.get_node_capability_manifest()
@@ -1857,7 +1872,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.5.2 — Active-Inference Neuromodulatory AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.5.3 — Empirical-Hardened Active-Inference AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1908,7 +1923,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Active-Inference Free Energy, 4D Neuromodulators & Controlled Evolution (v0.5.2)",
+    brain_h3: "🧠 THE MATRIX — Blind Platt-Calibrated HOT, Adversarial Cross-Exam & Fuzz-Canary-GC Tool Forge (v0.5.3)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1967,7 +1982,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.5.2 — 主动推理自由能与神经调质动力学母体大模型及抗量子钱包 (MTX)",
+    top_sub: "Core v0.5.3 — 实证硬化盲测校准 + 对抗交叉验算 + 主动推理母体大模型客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2018,7 +2033,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 主动推理变分自由能 + 四维神经调质动力学 + 五重受控演化内核 (v0.5.2)",
+    brain_h3: "🧠 THE MATRIX — 分模型盲测温度校准 + 对抗交叉验算防自证 + 自造工具灰度淘汰漏斗 (v0.5.3)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2743,7 +2758,7 @@ async function toggleGnwBox() {
   const ignLines = (g.recent_ignitions && g.recent_ignitions.length)
     ? g.recent_ignitions.map(ig => `  🔥 Block #${ig.height} [${ig.source_module}] drive=${ig.bottom_up_salience} → peak=${ig.peak_activation} (trajectory: ${(ig.trajectory || []).join(' → ')}) | sync=${ig.synchrony_after}`).join('\n')
     : (isZh ? '  (尚无点火记录)' : '  (No global ignitions recorded yet)');
-  const affHeader = `=== ⚡ Active Inference Free Energy & 4D Interoceptive Neuromodulatory Physics (V0.5.2) ===\n`
+  const affHeader = `=== ⚡ Active Inference Free Energy & 4D Interoceptive Neuromodulatory Physics (V0.5.3) ===\n`
     + `Variational Free Energy F(t)=${vfe.F_total ?? '--'} | Slope dF/dt=${vfe.dF_dt ?? '--'} | Reentrant Causal Coupling Φ_reentrant=${rci.reentrant_phi_index ?? '--'} | Regime=${ph.dominant_dynamical_regime || 'homeostatic_equilibrium'}\n`
     + `4D Neuromodulators: Urgency(NE)=${nm.norepinephrine_urgency ?? '--'} | Epistemic(ACh)=${nm.acetylcholine_epistemic_tension ?? '--'} | Curiosity(CUR)=${nm.curiosity_exploratory_drive ?? '--'} | Epiphany(DA)=${nm.dopamine_epiphany_burst ?? '--'} (Aha! bursts=${aff.epiphany_events_count ?? 0})\n`
     + `Modulated Runtime Physics: LLM_temp=${ph.effective_llm_temperature ?? '--'} (DMN_temp=${ph.effective_dmn_exploration_temperature ?? '--'}) | ReAct_max_steps=${ph.effective_react_max_steps ?? '--'} | RiskAversion=${ph.game_theory_risk_aversion_gain ?? '--'}x | SynapticPlasticity=${ph.synaptic_plasticity_gain ?? '--'}x | GNW_Δθ=${ph.gnw_theta_shift ?? '--'}\n\n`;
@@ -2796,7 +2811,7 @@ async function toggleGenomeCode() {
   const hist = (d.evolution_history && d.evolution_history.length)
     ? d.evolution_history.map(e => `  • #${e.height} Kernel v${e.kernel_version} (${e.prev_fitness} → ${e.new_fitness}${e.synthesized_skill_name ? ', +' + e.synthesized_skill_name : ''}, by ${e.agent_model_id}): ${e.summary}`).join('\n')
     : '  • Genesis Kernel v1';
-  box.textContent = `=== 0. Controlled Non-Self-Destructive Evolution Safeguards (V0.5.2) ===\n`
+  box.textContent = `=== 0. Controlled Non-Self-Destructive Evolution Safeguards (V0.5.3) ===\n`
     + `  Immutable Microkernel Seal: ${mk.intact ? 'INTACT' : 'ALERT'} (${mk.sealed_files_count || 0} core files locked | BLAKE2b=${(mk.seal_root_hash || '').slice(0, 20)}..)\n`
     + `  Deterministic Hard Gate: 16 Fuzz Cases + 3 Block-Seeded Rotating Hidden Trials (<= 65ms, 0 LLM-Critic gaming)\n`
     + `  Shadow -> 5% Canary -> LKG Watchdog: LKG=${JSON.stringify(wd.last_known_good_by_slot || {})} | Rollbacks=${(wd.recent_deadman_rollbacks || []).length}\n`

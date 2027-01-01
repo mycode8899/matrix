@@ -296,11 +296,20 @@ class HigherOrderMetacognitionLayer:
     """
 
     def __init__(self) -> None:
+        from matrix.empirical_verification import HeterogeneousCalibrationRegistry
+
         self.prm = EpistemicRealityMonitorPRM()
+        self.model_calibrators = HeterogeneousCalibrationRegistry()
         self.reset()
 
     def reset(self) -> None:
+        from matrix.empirical_verification import HeterogeneousCalibrationRegistry
+
         self.prm.reset()
+        if hasattr(self, "model_calibrators"):
+            self.model_calibrators.reset()
+        else:
+            self.model_calibrators = HeterogeneousCalibrationRegistry()
         self.global_observations: list[tuple[float, int]] = []
         self.domain_observations: dict[str, list[tuple[float, int]]] = {
             d: [] for d in COGNITIVE_DOMAINS
@@ -326,8 +335,9 @@ class HigherOrderMetacognitionLayer:
         if len(bucket) > 80:
             self.domain_observations[dom_key] = bucket[-80:]
 
-    def type2_auroc2(self) -> float:
-        return compute_type2_auroc2(self.global_observations)
+    def type2_auroc2(self, window: int = 80) -> float:
+        obs = self.global_observations[-window:] if window > 0 else self.global_observations
+        return compute_type2_auroc2(obs)
 
     def meta_d_prime_index(self) -> float:
         """Convert non-parametric `AUROC2` to signal-detection `meta-d'` scale (`~ [0.0, 3.0]`)."""
@@ -337,8 +347,9 @@ class HigherOrderMetacognitionLayer:
         meta_d = 3.65 * centered + 2.4 * (centered ** 3)
         return round(max(-1.5, min(3.2, meta_d)), 4)
 
-    def expected_calibration_error(self) -> float:
-        return compute_expected_calibration_error(self.global_observations)
+    def expected_calibration_error(self, window: int = 80) -> float:
+        obs = self.global_observations[-window:] if window > 0 else self.global_observations
+        return compute_expected_calibration_error(obs)
 
     def domain_metacognitive_profile(self) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}
@@ -552,31 +563,59 @@ class HigherOrderMetacognitionLayer:
         sandbox_passed: bool,
         sandbox_executed: bool,
         gnw_activation: float = 0.70,
+        model_id: str = "default_swarm_model",
+        answer_text: str = "",
+        verification_code: str = "",
+        enable_per_model_calibration: bool = True,
     ) -> dict[str, Any]:
         """
-        Live Second-Order Reality Monitoring on Swarm Inference proposals:
-           Evaluates candidate neural representation via PRM and updates Fleming Type-2
-           `AUROC2` + PRM weights whenever deterministic AST sandbox verification provides
-           objective ground truth (`sandbox_executed == True`).
+        Zero-Leakage Blind Pre-Sandbox Second-Order Reality Monitoring & Per-Model Platt Calibration (`V0.5.3`):
+          1. Constructs `vec32` STRICTLY from pre-sandbox observables (`answer_text` entropy,
+             router softmax uncertainty, AST structural presence — ZERO `sandbox_passed` oracle leakage!).
+          2. Calibrates `declared_confidence` through each heterogeneous model's independent online
+             2-parameter Logistic/Platt temperature scaler `(scale_a, bias_b)`, driving `ECE -> 0`
+             even when persistently overconfident or underconfident models participate.
+          3. Updates Type-2 `AUROC2`, `ECE`, per-model Platt parameters, and PRM weights *after*
+             prediction whenever executable verification provides objective ground truth.
         """
+        from matrix.empirical_verification import compute_blind_pre_sandbox_features
+
+        blind_feats = compute_blind_pre_sandbox_features(
+            answer_text=answer_text,
+            verification_code=verification_code,
+            first_order_probs_5d=first_order_probs_5d,
+            declared_confidence=declared_confidence,
+        )
         vec32 = build_second_order_feature_vector(
             first_order_hidden_24d=first_order_hidden_24d,
             first_order_probs_5d=first_order_probs_5d,
-            recon_rmse=0.15 if sandbox_passed else (0.78 if sandbox_executed else 0.32),
-            shannon_entropy_bits=3.6 if sandbox_passed else 2.4,
-            gnw_activation=gnw_activation,
+            recon_rmse=blind_feats["blind_recon_rmse"],
+            shannon_entropy_bits=blind_feats["blind_entropy_bits"],
+            gnw_activation=blind_feats["blind_gnw_drive"],
         )
-        ev = self.prm.forward(vec32)
-        blended_conf = round(
-            0.55 * ev["second_order_confidence"] + 0.45 * _clip(declared_confidence, 0.05, 0.99),
-            4,
-        )
+        ev_pre = self.prm.forward(vec32)
+        if enable_per_model_calibration:
+            blended_conf, model_cal = self.model_calibrators.calibrate_before_outcome(
+                model_id=model_id,
+                declared_confidence=declared_confidence,
+                prm_second_order_confidence=ev_pre["second_order_confidence"],
+            )
+        else:
+            model_cal = None
+            blended_conf = round(
+                0.55 * ev_pre["second_order_confidence"]
+                + 0.45 * _clip(declared_confidence, 0.05, 0.99),
+                4,
+            )
+
         if sandbox_executed:
             self._record_type2_trial(
                 domain,
                 confidence=blended_conf,
                 correct=bool(sandbox_passed),
             )
+            if model_cal is not None:
+                model_cal.update(declared_confidence, bool(sandbox_passed))
             if not sandbox_passed:
                 self.hallucination_interceptions += 1
             self.prm.train_step(
@@ -585,16 +624,22 @@ class HigherOrderMetacognitionLayer:
                 target_accuracy=1.0 if sandbox_passed else 0.0,
                 lr=0.10,
             )
-            ev = self.prm.forward(vec32)
-            self.last_reality_prob = ev["reality_authenticity_prob"]
-            self.last_second_order_confidence = ev["second_order_confidence"]
+            ev_post = self.prm.forward(vec32)
+            self.last_reality_prob = ev_post["reality_authenticity_prob"]
+            self.last_second_order_confidence = blended_conf
+        else:
+            ev_post = ev_pre
 
         return {
             "domain": domain,
-            "prm_reality_prob": ev["reality_authenticity_prob"],
-            "prm_verdict": ev["reality_verdict"],
+            "model_id": model_id,
+            "blind_pre_sandbox": True,
+            "prm_reality_prob": ev_pre["reality_authenticity_prob"],
+            "prm_post_reality_prob": ev_post["reality_authenticity_prob"],
+            "prm_verdict": ev_pre["reality_verdict"],
             "second_order_confidence": blended_conf,
             "type2_auroc2": self.type2_auroc2(),
+            "expected_calibration_error": self.expected_calibration_error(),
         }
 
     def autobiographical_self_model(
@@ -700,6 +745,8 @@ class HigherOrderMetacognitionLayer:
                 "cognitive_blind_spots": self.cognitive_blind_spots(),
                 "self_repair_curricula_emitted": self.self_repair_curricula_emitted,
                 "domain_profile": self.domain_metacognitive_profile(),
+                "blind_pre_sandbox_zero_oracle_leakage": True,
+                "per_model_platt_calibration": self.model_calibrators.snapshot(),
             },
             "autobiographical_self_model": self.autobiographical_self_model(
                 kernel_version=kernel_version,

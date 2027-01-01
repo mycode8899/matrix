@@ -994,6 +994,9 @@ class MatrixAgenticExecutor:
         )
         self.arch_director = AutonomousArchitectureDirector(eff_arch_dir)
         self.microkernel_guard = ImmutableMicrokernelGuard()
+        from matrix.empirical_verification import ForgedToolLifecycleGovernor
+
+        self.tool_lifecycle = ForgedToolLifecycleGovernor(stale_window_tasks=6)
         self.dry_run_host_open = bool(dry_run_host_open)
         self._chain_status_fn = chain_status_fn
         self._self_control_fn = self_control_fn
@@ -1012,6 +1015,19 @@ class MatrixAgenticExecutor:
         self._active_run_handle: AgenticRunHandle | None = None
 
     def begin_task_run(self, query: str = "") -> AgenticRunHandle:
+        self.tool_lifecycle.advance_task_epoch()
+        evicted_names = self.tool_lifecycle.run_anti_bloat_gc()
+        lib = self.skill_library
+        if evicted_names and lib is not None:
+            evicted_codes = {
+                lib.skills[nm].code
+                for nm in evicted_names
+                if nm in lib.skills and lib.skills[nm].created_height < 0
+            }
+            if evicted_codes:
+                lib.pending_queue = [
+                    (pc, pt) for pc, pt in lib.pending_queue if pc not in evicted_codes
+                ]
         handle = AgenticRunHandle(query=query)
         with self._run_ctrl_lock:
             self._active_run_handle = handle
@@ -1148,11 +1164,21 @@ class MatrixAgenticExecutor:
         if lib is not None:
             for dyn_s in lib.build_openai_tool_schemas():
                 nm = dyn_s["function"]["name"]
+                t_obj = lib.skills.get(nm)
+                is_committed_block_skill = bool(t_obj is not None and t_obj.created_height >= 0)
+                rec_l = self.tool_lifecycle.records.get(nm)
+                is_quarantined = bool(rec_l is not None and rec_l.stage == "quarantined_crash")
+                if is_quarantined:
+                    continue
+                if not is_committed_block_skill and not self.tool_lifecycle.is_tool_active_for_schema(nm):
+                    continue
                 if nm not in existing_names:
                     schemas.append(dyn_s)
                     existing_names.add(nm)
         for host_s in self.host_tool_forge.build_openai_tool_schemas():
             nm_h = host_s["function"]["name"]
+            if not self.tool_lifecycle.is_tool_active_for_schema(nm_h):
+                continue
             if nm_h not in existing_names:
                 schemas.append(host_s)
                 existing_names.add(nm_h)
@@ -2088,13 +2114,54 @@ class MatrixAgenticExecutor:
                 "error": str(sec_exc),
             }
 
+        # V0.5.3 Gate 1: Reject tautological unit tests (`assert True` or never invoking target function)
+        import ast
+        from matrix.empirical_verification import audit_unit_test_invokes_function
+        from matrix.skill_forge import DeterministicMockCapabilityCtx
+
+        cand_fn_name = ""
+        try:
+            cand_tree = ast.parse(code_str, mode="exec")
+            for st_n in cand_tree.body:
+                if isinstance(st_n, ast.FunctionDef) and st_n.name.startswith(("skill_", "tool_")):
+                    cand_fn_name = st_n.name
+                    break
+        except SyntaxError:
+            cand_fn_name = ""
+        if cand_fn_name:
+            ut_check = audit_unit_test_invokes_function(cand_fn_name, test_str)
+            if not ut_check["ok"]:
+                self.tool_lifecycle.rejected_at_forge_count += 1
+                return {
+                    "ok": False,
+                    "lifecycle_stage": "rejected_tautological_test",
+                    "error": f"Forged tool unit test rejected: {ut_check['reason']}",
+                }
+
         lib = self.skill_library
         onchain_err = ""
         if lib is not None:
             try:
                 verified = lib.queue_candidate_skill(code_str, test_str)
+                ev_life = self.tool_lifecycle.evaluate_and_register_forged_tool(
+                    tool_name=verified.name,
+                    tier="onchain_consensus_tool",
+                    test_code=test_str,
+                    fn=lib._callables[verified.name],
+                    code_str=code_str,
+                    expects_ctx=verified.expects_ctx,
+                    mock_ctx_factory=lambda: DeterministicMockCapabilityCtx(
+                        skill_map=dict(lib._callables)
+                    ),
+                )
+                eligible_oc = bool(ev_life.get("eligible_for_onchain_queue"))
+                if not eligible_oc:
+                    # Fragile one-off tool failed 12-case universal signature fuzzing -> block from global chain queue!
+                    lib.pending_queue = [
+                        (pc, pt) for pc, pt in lib.pending_queue if pc != verified.code
+                    ]
                 self.total_tools_self_forged += 1
-                if callable(self._on_tool_forged):
+                if eligible_oc and callable(self._on_tool_forged):
                     try:
                         self._on_tool_forged(verified)
                     except Exception:
@@ -2108,8 +2175,11 @@ class MatrixAgenticExecutor:
                     "signature": verified.signature,
                     "user_parameters": list(verified.user_arg_names),
                     "ast_hash": verified.ast_hash,
-                    "queued_for_onchain_block": True,
-                    "hint": f"`{verified.name}` is now hot-mounted! Invoke `{verified.name}` directly on your next step.",
+                    "lifecycle_stage": ev_life["stage"],
+                    "boundary_resilience_score": ev_life["boundary_resilience_score"],
+                    "fuzz_crashes": ev_life["fuzz_report"]["crashes"],
+                    "queued_for_onchain_block": eligible_oc,
+                    "hint": f"`{verified.name}` is now hot-mounted ({ev_life['stage']})! Invoke `{verified.name}` directly on your next step.",
                 }
             except Exception as exc_oc:
                 onchain_err = str(exc_oc)
@@ -2135,6 +2205,14 @@ class MatrixAgenticExecutor:
             }
 
         self.total_tools_self_forged += 1
+        ev_host_life = self.tool_lifecycle.evaluate_and_register_forged_tool(
+            tool_name=host_meta.name,
+            tier="full_python_host_tool",
+            test_code=test_str,
+            fn=lambda *a, **kw: None,
+            code_str=code_str,
+            expects_ctx=host_meta.expects_ctx,
+        )
         # Auto-generate persistent `SKILL.md` documentation for this newly invented host tool!
         try:
             self.skill_researcher.install_or_save_skill(
@@ -2160,6 +2238,8 @@ class MatrixAgenticExecutor:
             "signature": host_meta.signature,
             "user_parameters": list(host_meta.user_arg_names),
             "persisted_path": host_meta.file_path,
+            "lifecycle_stage": ev_host_life.get("stage", "probationary_canary"),
+            "boundary_resilience_score": ev_host_life.get("boundary_resilience_score", 0.85),
             "queued_for_onchain_block": False,
             "hint": f"Full-Python host tool `{host_meta.name}` is persisted & hot-mounted! Invoke `{host_meta.name}` directly on your next step.",
         }
@@ -2240,13 +2320,26 @@ class MatrixAgenticExecutor:
                 )
 
         # Check persisted/hot-mounted Full-Python Host Tools (`~/.matrix/custom_tools/`)!
+        cur_task_tag = h_cur.run_id if h_cur is not None else f"task-seq-{self.tool_lifecycle.task_sequence}"
         if clean_name in self.host_tool_forge.tools:
+            if not self.tool_lifecycle.is_tool_active_for_schema(clean_name):
+                rec_q = self.tool_lifecycle.records.get(clean_name)
+                st_q = rec_q.stage if rec_q is not None else "inactive"
+                return {
+                    "ok": False,
+                    "tool": clean_name,
+                    "quarantined_or_evicted": True,
+                    "error": f"Tool `{clean_name}` is inactive (`{st_q}`) due to canary crash watchdog or anti-bloat GC.",
+                }
             live_ctx_h = LiveAgenticCapabilityCtx(self)
             try:
                 out_h = self.host_tool_forge.invoke(
                     clean_name,
                     parsed_args=parsed_args,
                     live_ctx=live_ctx_h,
+                )
+                self.tool_lifecycle.record_live_invocation(
+                    clean_name, succeeded=True, crashed=False, task_id=cur_task_tag
                 )
                 return {
                     "ok": True,
@@ -2259,12 +2352,26 @@ class MatrixAgenticExecutor:
             except AgenticTaskCancelledError:
                 raise
             except Exception as exc_h:
+                self.tool_lifecycle.record_live_invocation(
+                    clean_name, succeeded=False, crashed=True, task_id=cur_task_tag
+                )
                 return {"ok": False, "tool": clean_name, "error": str(exc_h)}
 
         # Check unified `OnChainSkillLibrary` (`tool_*` real-world tools & `skill_*` algorithmic tools)!
         lib = self.skill_library
         if lib is not None and clean_name in lib.skills:
             tool_meta = lib.skills[clean_name]
+            rec_oc = self.tool_lifecycle.records.get(clean_name)
+            if rec_oc is not None and (
+                rec_oc.stage == "quarantined_crash"
+                or (tool_meta.created_height < 0 and not self.tool_lifecycle.is_tool_active_for_schema(clean_name))
+            ):
+                return {
+                    "ok": False,
+                    "tool": clean_name,
+                    "quarantined_or_evicted": True,
+                    "error": f"Tool `{clean_name}` is inactive (`{rec_oc.stage}`) due to canary crash watchdog or anti-bloat GC.",
+                }
             live_ctx = LiveAgenticCapabilityCtx(self)
             try:
                 if "args" in parsed_args and isinstance(parsed_args["args"], list) and len(parsed_args) == 1:
@@ -2297,6 +2404,9 @@ class MatrixAgenticExecutor:
                             args=pos_vals,
                             capability_ctx=live_ctx,
                         )
+                self.tool_lifecycle.record_live_invocation(
+                    clean_name, succeeded=True, crashed=False, task_id=cur_task_tag
+                )
                 return {
                     "ok": True,
                     "tool": clean_name,
@@ -2308,6 +2418,13 @@ class MatrixAgenticExecutor:
             except AgenticTaskCancelledError:
                 raise
             except Exception as exc:
+                self.tool_lifecycle.record_live_invocation(
+                    clean_name, succeeded=False, crashed=True, task_id=cur_task_tag
+                )
+                if tool_meta.created_height < 0:
+                    lib.pending_queue = [
+                        (pc, pt) for pc, pt in lib.pending_queue if pc != tool_meta.code
+                    ]
                 return {"ok": False, "tool": clean_name, "error": str(exc)}
 
         avail = [s["function"]["name"] for s in self.get_unified_tools_schema()]
@@ -2330,8 +2447,9 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.5.2",
+            "version": "matrix-unified-tool-forge/0.5.3",
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
+            "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
             "custom_tools_root": str(self.host_tool_forge.tools_root),

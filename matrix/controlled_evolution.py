@@ -56,6 +56,7 @@ IMMUTABLE_MICROKERNEL_MODULES: tuple[str, ...] = (
     "self_evolution.py",
     "controlled_evolution.py",
     "affective_active_inference.py",
+    "empirical_verification.py",
     "core_engine.py",
     "core_ui.py",
     "desktop_gui.py",
@@ -83,6 +84,8 @@ MICROKERNEL_FORBIDDEN_CODE_TARGETS: tuple[str, ...] = (
     "immutablemicrokernelguard",
     "stagedrolloutwatchdog",
     "activeinferenceaffectiveengine",
+    "empirical_verification.py",
+    "forgedtoollifecyclegovernor",
 )
 
 

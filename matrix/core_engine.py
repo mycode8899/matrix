@@ -3583,6 +3583,38 @@ class MatrixCoreEngine:
         with self._lock:
             return self.mind.affective_inference.snapshot(lang=eff_lang)
 
+    def run_empirical_ablation_benchmark(self, seed: int = 20270503) -> dict[str, Any]:
+        """
+        Execute the reproducible 3-pillar longitudinal empirical ablation suite (`V0.5.3`)
+        and attach this node's live heterogeneous Platt calibrators & `forge_tool` lifecycle funnel.
+        """
+        from matrix.empirical_verification import (
+            run_longitudinal_empirical_ablation_suite,
+        )
+
+        suite = run_longitudinal_empirical_ablation_suite(seed=int(seed))
+        with self._lock:
+            live_cal = self.mind.hot_metacognition.model_calibrators.snapshot()
+            live_auroc2 = self.mind.hot_metacognition.type2_auroc2()
+            live_ece = self.mind.hot_metacognition.expected_calibration_error()
+            live_stop_signals = (
+                self.swarm_cognition.snapshot(
+                    scarce_organ=self.mind.recommended_scarce_role(),
+                    gnw_broadcast_vec=self.mind.gnw.global_broadcast_vec,
+                    gnw_synchrony=self.mind.gnw.cross_module_synchrony(),
+                    hebbian_synapses_count=len(self.superorganism.synapses),
+                    active_peers_count=len(self.peers),
+                )["honeybee_cross_inhibition"]["total_stop_signals_emitted"]
+            )
+        suite["live_node_empirical_telemetry"] = {
+            "live_blind_auroc2": live_auroc2,
+            "live_expected_calibration_error": live_ece,
+            "live_per_model_platt_calibrators": live_cal,
+            "live_honeybee_stop_signals_emitted": live_stop_signals,
+            "live_forged_tool_lifecycle_funnel": self.agentic_executor.tool_lifecycle.snapshot(),
+        }
+        return suite
+
     def get_game_theory_state(self) -> dict[str, Any]:
         with self._lock:
             return self.game_theory.snapshot()

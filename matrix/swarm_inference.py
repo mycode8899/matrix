@@ -1117,6 +1117,24 @@ def run_swarm_evolutionary_inference(
 
         prop["verification_score"] = round(score, 2)
 
+    # V0.5.3 Adversarial Cross-Verification Engine:
+    # Refutes tautological self-tests (`assert True`, `x = c; assert x == c`) and spec-misread
+    # self-confirming hallucinations (`anchor_grounding_ratio < rival`) BEFORE GNW & Honeybee commitment!
+    from matrix.empirical_verification import run_adversarial_cross_examination
+
+    cross_exam_report = run_adversarial_cross_examination(
+        proposals,
+        query=query,
+        skill_library=skill_library,
+    )
+    if cross_exam_report.get("cross_refutations_count", 0) > 0:
+        refuted_n = int(cross_exam_report["cross_refutations_count"])
+        sandbox_verified_count = max(0, sandbox_verified_count - refuted_n)
+        sandbox_rejected_count += refuted_n
+
+    for prop in proposals:
+        sb_res = prop["sandbox_verification"]
+        score = float(prop["verification_score"])
         peer_key = str(prop.get("peer_url") or prop.get("agent_model_id") or "")
         verified_win = bool(sb_res["passed"]) or (
             not sb_res["executed"] and score >= 50.0
@@ -1208,6 +1226,13 @@ def run_swarm_evolutionary_inference(
                 sandbox_passed=bool(sb_p.get("passed")),
                 sandbox_executed=bool(sb_p.get("executed")),
                 gnw_activation=float(prop.get("gnw_activation", 0.70)),
+                model_id=str(
+                    prop.get("agent_model_id")
+                    or prop.get("node_label")
+                    or "swarm_proposer"
+                ),
+                answer_text=p_txt,
+                verification_code=str(prop.get("verification_code", "")),
             )
             prop["hot_reality_prob"] = hot_ev["prm_reality_prob"]
             prop["hot_reality_verdict"] = hot_ev["prm_verdict"]
@@ -1549,6 +1574,7 @@ def run_swarm_evolutionary_inference(
             "train_steps": neural_router.train_steps,
         },
         "gnw_workspace": gnw_snap_live,
+        "adversarial_cross_exam": cross_exam_report,
         "honeybee_decision": honeybee_decision,
         "game_theory": game_theory_report,
         "hot_metacognition_evaluations": hot_evaluations,

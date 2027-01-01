@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.5.2 (`MTX`).
+Command-Line Entrypoint for Matrix Core v0.5.3 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.5.2 — Active Inference Free Energy, 4D Neuromodulatory Physics & Controlled Evolution"
+        description="Matrix Core v0.5.3 — Blind Platt-Calibrated HOT, Adversarial Cross-Exam & Universal Tool Fuzz-Canary-GC Funnel"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -57,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
             "mind-gnw",
             "mind-genome",
             "mind-skills",
+            "empirical-benchmark",
             "hire-mind",
             "challenge",
             "submit-poia",
@@ -299,6 +300,11 @@ def main(argv: list[str] | None = None) -> int:
             use_default_seeds=not args.no_default_seeds,
         )
         mcp_srv.serve_stdio()
+        return 0
+
+    if args.command == "empirical-benchmark":
+        out = eng.run_empirical_ablation_benchmark()
+        print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
 
     return 0
