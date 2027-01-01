@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.5.2")
+        self.assertEqual(__version__, "0.5.3")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -8641,6 +8641,275 @@ def mind_kernel(query_vec, memories, meta):
                 self.assertIn(
                     "Interoceptive Free-Energy Field",
                     http_aff["interoceptive_self_report"],
+                )
+            finally:
+                ui_srv.shutdown()
+
+    def test_v053_blind_hot_platt_calibration_adversarial_cross_exam_and_forge_tool_fuzz_canary_gc_funnel(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.5.3 Empirical Hardening & Longitudinal Ablation Suite:
+          1. Zero-Leakage Blind Pre-Sandbox PRM & Per-Model Platt Temperature Calibration:
+             `AUROC2` converges > 0.80 without oracle leakage while `ECE` converges < 0.06
+             (> 55% reduction vs uncalibrated heterogeneous pool) even alongside overconfident noisy models.
+          2. Adversarial Cross-Verification (`run_adversarial_cross_examination`):
+             Intercepts tautological self-tests (`assert True`, `x=c; assert x==c`) and spec-misread
+             self-confirming assertions (`37 * 54 + 7` vs query `37 * 54 + 17`), slashing tautological
+             hallucination from >38% down to <10%.
+          3. Live `forge_tool` 4-Stage Lifecycle Funnel (`ForgedToolLifecycleGovernor`):
+             - Rejects tautological/uncalled unit tests at forge time;
+             - Blocks fragile boundary-crashing tools (`ZeroDivisionError` on `[]`) from blockchain `pending_queue`;
+             - Quarantines canary-crashing tools immediately and unmounts them from `get_unified_tools_schema()`;
+             - Garbage-collects stale un-reused one-off scripts (`gc_evicted`) while retaining multi-task
+               reused resilient tools promoted to permanent `promoted_lkg`!
+          4. Immutable Microkernel Seal (`sealed_files_count >= 15`, protecting `empirical_verification.py`)
+             and HTTP `/api/brain/empirical_benchmark`.
+        """
+        from matrix.controlled_evolution import (
+            IMMUTABLE_MICROKERNEL_MODULES,
+            ImmutableKernelViolationError,
+            ImmutableMicrokernelGuard,
+        )
+        from matrix.empirical_verification import run_adversarial_cross_examination
+        from matrix.swarm_cognition import run_honeybee_cross_inhibition_decision
+
+        self.assertIn("empirical_verification.py", IMMUTABLE_MICROKERNEL_MODULES)
+        guard = ImmutableMicrokernelGuard()
+        mk_v = guard.verify_integrity()
+        self.assertTrue(mk_v["intact"])
+        self.assertGreaterEqual(mk_v["sealed_files_count"], 15)
+        with self.assertRaises(ImmutableKernelViolationError):
+            guard.assert_path_writable(guard.package_root / "empirical_verification.py")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ui_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            ui_url = ui_srv.start_background()
+            eng = ui_srv.engine
+            ax = eng.agentic_executor
+            lib = eng.mind.skill_library
+            try:
+                # --- 1. Direct Adversarial Cross-Exam Verification on Tautological & Spec-Misread Scouts ---
+                q_spec = "Compute exact value of 37 * 54 + 17 and verify."
+                p_taut = {
+                    "node_label": "scout-taut",
+                    "miner_address": "matrix1taut",
+                    "answer": "2005",
+                    "verification_code": "result = 2005\nassert result == 2005",
+                    "sandbox_verification": lib.execute_verification_snippet(
+                        "result = 2005\nassert result == 2005"
+                    ),
+                    "verification_score": 165.0,
+                }
+                p_misread = {
+                    "node_label": "scout-misread",
+                    "miner_address": "matrix1misread",
+                    "answer": "2005",
+                    "verification_code": "result = 37 * 54 + 7\nassert result == 2005",
+                    "sandbox_verification": lib.execute_verification_snippet(
+                        "result = 37 * 54 + 7\nassert result == 2005"
+                    ),
+                    "verification_score": 165.0,
+                }
+                p_grounded = {
+                    "node_label": "scout-grounded",
+                    "miner_address": "matrix1grounded",
+                    "answer": "2015",
+                    "verification_code": "result = 37 * 54 + 17\nassert result == 2015",
+                    "sandbox_verification": lib.execute_verification_snippet(
+                        "result = 37 * 54 + 17\nassert result == 2015"
+                    ),
+                    "verification_score": 165.0,
+                }
+                # Before cross-exam, ALL THREE passed their own self-authored sandbox assertions!
+                self.assertTrue(p_taut["sandbox_verification"]["passed"])
+                self.assertTrue(p_misread["sandbox_verification"]["passed"])
+                self.assertTrue(p_grounded["sandbox_verification"]["passed"])
+
+                props_live = [p_taut, p_misread, p_grounded]
+                cx_rep = run_adversarial_cross_examination(
+                    props_live, query=q_spec, skill_library=lib
+                )
+                self.assertEqual(cx_rep["tautologies_intercepted"], 1)
+                self.assertEqual(cx_rep["spec_mutations_intercepted"], 1)
+                self.assertFalse(props_live[0]["sandbox_verification"]["passed"])
+                self.assertFalse(props_live[1]["sandbox_verification"]["passed"])
+                self.assertTrue(props_live[2]["sandbox_verification"]["passed"])
+                bee_res = run_honeybee_cross_inhibition_decision(props_live)
+                self.assertEqual(bee_res["winning_index"], 2)
+
+                # --- 2. Live `forge_tool` 4-Stage Lifecycle Governance on `AgenticWorkspaceExecutor` ---
+                # 2A. Tautological unit test (`assert True`) rejected outright at Gate 1
+                bad_ut = ax.execute_tool(
+                    "forge_tool",
+                    {
+                        "code": "def skill_taut_ut_053(x):\n    return x + 1\n",
+                        "test_code": "assert True",
+                    },
+                )
+                self.assertFalse(bad_ut["ok"])
+                self.assertEqual(bad_ut["lifecycle_stage"], "rejected_tautological_test")
+
+                # 2B. Fragile boundary-crashing tool (`ZeroDivisionError` on `[]`) caught by 12-case Universal Fuzzer -> blocked from `pending_queue`!
+                fragile_res = ax.execute_tool(
+                    "forge_tool",
+                    {
+                        "code": (
+                            "def skill_fragile_avg_053(xs):\n"
+                            '    """Brittle mean crashing on empty list."""\n'
+                            "    return sum(xs) / len(xs)\n"
+                        ),
+                        "test_code": "assert skill_fragile_avg_053([2, 6]) == 4.0",
+                    },
+                )
+                self.assertTrue(fragile_res["ok"])
+                self.assertEqual(fragile_res["lifecycle_stage"], "ephemeral_scratch")
+                self.assertFalse(fragile_res["queued_for_onchain_block"])
+                self.assertFalse(
+                    any("skill_fragile_avg_053" in pc for pc, _ in lib.pending_queue)
+                )
+
+                # 2C. Canary-crashing tool quarantined on live runtime failure & removed from unified schemas!
+                canary_forge = ax.execute_tool(
+                    "forge_tool",
+                    {
+                        "code": (
+                            "def skill_canary_bomb_053(token):\n"
+                            '    """Passes scalar fuzz, explodes on live canary trigger."""\n'
+                            "    if str(token) == 'LIVE_CANARY_CRASH':\n"
+                            "        return 1 / 0\n"
+                            "    return len(str(token))\n"
+                        ),
+                        "test_code": "assert skill_canary_bomb_053('safe') == 4",
+                    },
+                )
+                self.assertTrue(canary_forge["ok"])
+                self.assertEqual(canary_forge["lifecycle_stage"], "probationary_canary")
+                crash_call = ax.execute_tool(
+                    "skill_canary_bomb_053", {"token": "LIVE_CANARY_CRASH"}
+                )
+                self.assertFalse(crash_call["ok"])
+                self.assertEqual(
+                    ax.tool_lifecycle.records["skill_canary_bomb_053"].stage,
+                    "quarantined_crash",
+                )
+                active_names_after_crash = {
+                    s["function"]["name"] for s in ax.get_unified_tools_schema()
+                }
+                self.assertNotIn("skill_canary_bomb_053", active_names_after_crash)
+                blocked_call = ax.execute_tool(
+                    "skill_canary_bomb_053", {"token": "safe"}
+                )
+                self.assertFalse(blocked_call["ok"])
+                self.assertTrue(blocked_call.get("quarantined_or_evicted"))
+
+                # 2D. Resilient reusable tool (`skill_safe_norm_053`) vs One-Off unused tool (`skill_oneoff_tmp_053`) under Anti-Bloat GC!
+                h1 = ax.begin_task_run("Task 1")
+                oneoff_forge = ax.execute_tool(
+                    "forge_tool",
+                    {
+                        "code": (
+                            "def skill_oneoff_tmp_053(x):\n"
+                            '    """One-off helper used once and never reused."""\n'
+                            "    return len(str(x or '')) + 53\n"
+                        ),
+                        "test_code": "assert skill_oneoff_tmp_053('a') == 54",
+                    },
+                )
+                lkg_forge = ax.execute_tool(
+                    "forge_tool",
+                    {
+                        "code": (
+                            "def skill_safe_norm_053(vals):\n"
+                            '    """Defensive L1-normalized mean resilient across all boundary inputs."""\n'
+                            "    if not isinstance(vals, (list, tuple)) or not vals:\n"
+                            "        return 0.0\n"
+                            "    nums = [abs(float(v)) for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)]\n"
+                            "    return round(sum(nums) / len(nums), 6) if nums else 0.0\n"
+                        ),
+                        "test_code": "assert skill_safe_norm_053([-2, 4]) == 3.0\nassert skill_safe_norm_053([]) == 0.0",
+                    },
+                )
+                self.assertTrue(oneoff_forge["ok"])
+                self.assertTrue(lkg_forge["ok"])
+                self.assertTrue(lkg_forge["queued_for_onchain_block"])
+                self.assertTrue(
+                    ax.execute_tool("skill_oneoff_tmp_053", {"x": "hello"})["ok"]
+                )
+                self.assertTrue(
+                    ax.execute_tool("skill_safe_norm_053", {"vals": [3, -5]})["ok"]
+                )
+                ax.finish_task_run(h1)
+
+                # Reuse `skill_safe_norm_053` in Task 2 -> promotes to `promoted_lkg`!
+                h2 = ax.begin_task_run("Task 2")
+                self.assertTrue(
+                    ax.execute_tool("skill_safe_norm_053", {"vals": [10, 20]})["ok"]
+                )
+                ax.finish_task_run(h2)
+                self.assertEqual(
+                    ax.tool_lifecycle.records["skill_safe_norm_053"].stage,
+                    "promoted_lkg",
+                )
+
+                # Advance 7 idle tasks -> Anti-Bloat GC evicts `skill_oneoff_tmp_053` & `skill_fragile_avg_053`, while `skill_safe_norm_053` (`promoted_lkg`) survives!
+                for k_i in range(7):
+                    hk = ax.begin_task_run(f"Idle task {k_i}")
+                    ax.finish_task_run(hk)
+                self.assertEqual(
+                    ax.tool_lifecycle.records["skill_oneoff_tmp_053"].stage,
+                    "gc_evicted",
+                )
+                self.assertEqual(
+                    ax.tool_lifecycle.records["skill_fragile_avg_053"].stage,
+                    "gc_evicted",
+                )
+                self.assertEqual(
+                    ax.tool_lifecycle.records["skill_safe_norm_053"].stage,
+                    "promoted_lkg",
+                )
+                surviving_schemas = {
+                    s["function"]["name"] for s in ax.get_unified_tools_schema()
+                }
+                self.assertIn("skill_safe_norm_053", surviving_schemas)
+                self.assertNotIn("skill_oneoff_tmp_053", surviving_schemas)
+                self.assertNotIn("skill_fragile_avg_053", surviving_schemas)
+
+                # --- 3. Verify HTTP `/api/brain/empirical_benchmark` Longitudinal Ablation Curves ---
+                with urlopen_smart(
+                    f"{ui_url}/api/brain/empirical_benchmark",
+                    timeout=8.0,
+                ) as resp_eb:
+                    eb = json.loads(resp_eb.read().decode("utf-8"))
+                self.assertEqual(eb["version"], "matrix-empirical-hardening/0.5.3")
+                exp1 = eb["experiment_1_heterogeneous_auroc2_and_ece_convergence"]
+                self.assertTrue(exp1["blind_pre_sandbox_zero_oracle_leakage"])
+                self.assertGreater(exp1["final_blind_auroc2_v053"], 0.80)
+                self.assertLess(exp1["final_ece_v053"], 0.06)
+                self.assertGreater(exp1["ece_relative_reduction_pct"], 55.0)
+
+                exp2 = eb["experiment_2_complex_task_hallucination_ablation"]
+                taut_ab = exp2["tautological_self_test_spec_error_hallucination_pct"]
+                self.assertGreater(taut_ab["v052_self_written_assert_only"], 38.0)
+                self.assertLess(taut_ab["matrix_v053_adversarial_cross_exam"], 10.0)
+
+                exp3 = eb["experiment_3_forge_tool_4stage_survival_funnel"]
+                self.assertEqual(exp3["submitted_candidates"], 20)
+                self.assertEqual(exp3["final_promoted_permanent_lkg_count"], 4)
+                self.assertEqual(exp3["final_lkg_retention_pct"], 20.0)
+                self.assertGreaterEqual(
+                    eb["live_node_empirical_telemetry"][
+                        "live_forged_tool_lifecycle_funnel"
+                    ]["promoted_lkg_count"],
+                    1,
                 )
             finally:
                 ui_srv.shutdown()
