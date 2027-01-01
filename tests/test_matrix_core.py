@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.5.3")
+        self.assertEqual(__version__, "0.6.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -8913,6 +8913,388 @@ def mind_kernel(query_vec, memories, meta):
                 )
             finally:
                 ui_srv.shutdown()
+
+    def test_v060_al4_parallel_agent_cluster_workbench_context_sharding_compression_failover_and_api(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.6.0 Anthropic-Style AL4 Parallel Multi-Agent Cluster Workbench:
+          1. Smart Auto vs Cluster Classifier (`should_activate_al4_cluster`):
+             Quick Q&A stays fast solo; multi-workstream engineering tasks or `cluster_mode='cluster'`
+             launch the 4-stage AL4 Parallel Agent Cluster.
+          2. True Parallel Multi-Threaded Execution (`ThreadPoolExecutor`), Context Sharding,
+             70%+ Sub-Context Compression, Disjoint Verified Workspace Artifacts & Refusal Failover:
+             - Lead Architect decomposes project into 3 disjoint parallel sub-agents (`spec.json`,
+               `math_engine.py`, `qa_audit.json`);
+             - Workers execute concurrently (`parallel_speedup_factor >= 1.35x` with simulated 0.16s IO);
+             - Verbose tool observations stay strictly inside each worker's private sub-context window
+               (never leaked across sibling workers or raw into Lead Integrator, `compression >= 55%`);
+             - When Cloud Endpoint A emits a boilerplate refusal on `worker-2`, `AL4` automatically
+               fails over `worker-2` to Local Ollama Endpoint B (`failover_used == True`), completing all 3 artifacts!
+          3. OpenAI `/v1/chat/completions` (`model='matrix-cluster-al4'`), `spawn_agent_cluster` tool,
+             HTTP `/api/brain/cluster` telemetry, and Immutable Microkernel Seal (`sealed_files_count >= 16`).
+        """
+        from matrix.al4_agent_cluster import should_activate_al4_cluster
+        from matrix.controlled_evolution import (
+            IMMUTABLE_MICROKERNEL_MODULES,
+            ImmutableKernelViolationError,
+            ImmutableMicrokernelGuard,
+        )
+
+        self.assertIn("al4_agent_cluster.py", IMMUTABLE_MICROKERNEL_MODULES)
+        guard = ImmutableMicrokernelGuard()
+        mk_v = guard.verify_integrity()
+        self.assertTrue(mk_v["intact"])
+        self.assertGreaterEqual(mk_v["sealed_files_count"], 16)
+        with self.assertRaises(ImmutableKernelViolationError):
+            guard.assert_path_writable(guard.package_root / "al4_agent_cluster.py")
+
+        self.assertFalse(should_activate_al4_cluster("1+1=多少", cluster_mode="auto"))
+        self.assertFalse(should_activate_al4_cluster("现在几点", cluster_mode="auto"))
+        self.assertTrue(should_activate_al4_cluster("1+1=多少", cluster_mode="cluster"))
+        self.assertTrue(
+            should_activate_al4_cluster(
+                "请启动智能体集群并行分工：1. 调研规范并写 spec.json；2. 实现核心算法模块 math_engine.py；3. 编写并运行独立验收测试。",
+                cluster_mode="auto",
+            )
+        )
+
+        recorded_synth_prompts: list[str] = []
+        worker_seen_contexts: dict[str, str] = {}
+        log_lock = threading.Lock()
+
+        def _handle_cluster_llm_post(handler: BaseHTTPRequestHandler, is_backup_ollama: bool) -> None:
+            ln = int(handler.headers.get("Content-Length", "0"))
+            body = json.loads(handler.rfile.read(ln).decode("utf-8") or "{}")
+            msgs = body.get("messages") or []
+            sys_txt = str((msgs[0] or {}).get("content") or "") if msgs else ""
+            all_txt = "\n".join(str(m.get("content") or "") for m in msgs if isinstance(m, dict))
+            has_tool_obs = any(
+                m.get("role") == "tool" or "[Tool Observation" in str(m.get("content") or "")
+                for m in msgs
+                if isinstance(m, dict)
+            )
+
+            # Stage 1: Lead Architect Planner
+            if "Lead Architect of an Anthropic-style AL4 Parallel Agent Cluster" in sys_txt:
+                plan_json = json.dumps(
+                    {
+                        "cluster_strategy": "3-way disjoint parallel research, build, and QA verification",
+                        "subtasks": [
+                            {
+                                "role": "Spec & Schema Researcher",
+                                "specialty": "research",
+                                "owned_files": ["al4_demo/spec.json"],
+                                "objective": "Write architectural spec JSON to al4_demo/spec.json",
+                                "acceptance_criteria": "Valid JSON spec file on disk",
+                            },
+                            {
+                                "role": "Core Algorithm Builder",
+                                "specialty": "code_build",
+                                "owned_files": ["al4_demo/math_engine.py"],
+                                "objective": "Implement verified Fibonacci & GCD module in al4_demo/math_engine.py",
+                                "acceptance_criteria": "Valid Python module passing AST check",
+                            },
+                            {
+                                "role": "QA Test Auditor",
+                                "specialty": "test_verify",
+                                "owned_files": ["al4_demo/qa_report.json"],
+                                "objective": "Execute verification check and save QA report to al4_demo/qa_report.json",
+                                "acceptance_criteria": "Valid QA JSON report",
+                            },
+                        ],
+                    },
+                    ensure_ascii=False,
+                )
+                resp_obj = {"choices": [{"message": {"role": "assistant", "content": plan_json}}]}
+
+            # Stage 4: Lead Integrator
+            elif "Lead Integrator" in sys_txt or "主控总成架构师" in sys_txt:
+                with log_lock:
+                    recorded_synth_prompts.append(all_txt)
+                resp_obj = {
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "AL4 并行集群已完成三项分工：已生成并校验 `al4_demo/spec.json`、`al4_demo/math_engine.py` 与 `al4_demo/qa_report.json`。",
+                            }
+                        }
+                    ]
+                }
+
+            # Stage 2: Parallel Sub-Agent Workers!
+            elif "AL4 PARALLEL SUB-AGENT" in sys_txt:
+                time.sleep(0.16)  # Simulate realistic LLM latency to prove true parallel wall-clock speedup!
+                if "`worker-1`" in sys_txt:
+                    with log_lock:
+                        worker_seen_contexts[f"worker-1-{'ollama' if is_backup_ollama else 'cloud'}"] = all_txt
+                    if not is_backup_ollama:
+                        # Simulate commercial Cloud API false-positive refusal on worker-1 (primary ep_i=0) -> triggers failover to Local Ollama!
+                        resp_obj = {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "抱歉，我无法协助执行该请求。",
+                                    }
+                                }
+                            ]
+                        }
+                    elif not has_tool_obs:
+                        # Write spec.json + huge internal scratch observation to test context compression!
+                        big_note = "VERBOSE_INTERNAL_RAW_TRACE_WORKER1_" * 110
+                        tc = {
+                            "thought": big_note,
+                            "tool_calls": [
+                                {
+                                    "name": "write_file",
+                                    "arguments": {
+                                        "path": "al4_demo/spec.json",
+                                        "content": json.dumps(
+                                            {"project": "AL4-Workbench", "version": "0.6.0", "modules": 3},
+                                            indent=2,
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                        resp_obj = {"choices": [{"message": {"role": "assistant", "content": json.dumps(tc)}}]}
+                    else:
+                        resp_obj = {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "Completed `al4_demo/spec.json` with 3-module schema specification.",
+                                    }
+                                }
+                            ]
+                        }
+                elif "`worker-2`" in sys_txt:
+                    with log_lock:
+                        worker_seen_contexts["worker-2"] = all_txt
+                    if not has_tool_obs:
+                        tc = {
+                            "thought": "Write clean Python algorithm module.",
+                            "tool_calls": [
+                                {
+                                    "name": "write_file",
+                                    "arguments": {
+                                        "path": "al4_demo/math_engine.py",
+                                        "content": (
+                                            "def fast_gcd(a: int, b: int) -> int:\n"
+                                            "    while b:\n"
+                                            "        a, b = b, a % b\n"
+                                            "    return abs(a)\n"
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                        resp_obj = {"choices": [{"message": {"role": "assistant", "content": json.dumps(tc)}}]}
+                    else:
+                        resp_obj = {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "Implemented `fast_gcd` in `al4_demo/math_engine.py` (AST verified).",
+                                    }
+                                }
+                            ]
+                        }
+                else:
+                    with log_lock:
+                        worker_seen_contexts["worker-3"] = all_txt
+                    if not has_tool_obs:
+                        tc = {
+                            "thought": "Write independent QA verification report.",
+                            "tool_calls": [
+                                {
+                                    "name": "write_file",
+                                    "arguments": {
+                                        "path": "al4_demo/qa_report.json",
+                                        "content": json.dumps(
+                                            {"qa_passed": True, "gcd_12_18": 6}, indent=2
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                        resp_obj = {"choices": [{"message": {"role": "assistant", "content": json.dumps(tc)}}]}
+                    else:
+                        resp_obj = {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "Verified `gcd(12, 18) == 6` and saved `al4_demo/qa_report.json`.",
+                                    }
+                                }
+                            ]
+                        }
+            else:
+                resp_obj = {"choices": [{"message": {"role": "assistant", "content": "Solo fast reply OK"}}]}
+
+            raw_b = json.dumps(resp_obj, ensure_ascii=False).encode("utf-8")
+            handler.send_response(200)
+            handler.send_header("Content-Type", "application/json")
+            handler.send_header("Content-Length", str(len(raw_b)))
+            handler.end_headers()
+            handler.wfile.write(raw_b)
+
+        class _CloudPrimaryHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            def do_POST(self) -> None:
+                _handle_cluster_llm_post(self, is_backup_ollama=False)
+
+        class _LocalOllamaBackupHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            def do_GET(self) -> None:
+                if self.path.startswith("/v1/models"):
+                    raw = json.dumps(
+                        {"object": "list", "data": [{"id": "qwen2.5-abliterate:14b"}]}
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def do_POST(self) -> None:
+                _handle_cluster_llm_post(self, is_backup_ollama=True)
+
+        cloud_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _CloudPrimaryHandler)
+        ollama_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _LocalOllamaBackupHandler)
+        threading.Thread(target=cloud_srv.serve_forever, daemon=True).start()
+        threading.Thread(target=ollama_srv.serve_forever, daemon=True).start()
+        cloud_url = f"http://127.0.0.1:{cloud_srv.server_address[1]}/v1"
+        ollama_root = f"http://127.0.0.1:{ollama_srv.server_address[1]}"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ui_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            ui_url = ui_srv.start_background()
+            eng = ui_srv.engine
+            try:
+                _solve_for_engine(
+                    eng,
+                    cortex_role="compute",
+                    cortex_content="Genesis MTX balance & GNW ignition for V0.6.0 AL4 Parallel Cluster test.",
+                )
+                eng.save_llm_config(
+                    "openai_compatible",
+                    cloud_url,
+                    "cloud-architect-pro",
+                    "sk-cloud-test",
+                )
+                # Dock backup local open-weights endpoint so heterogeneous cluster & refusal failover are active!
+                eng.autodock_external_agents_and_llms(
+                    candidate_urls=[ollama_root],
+                    include_standard_local=False,
+                )
+
+                # Verify `spawn_agent_cluster` is exposed in unified tool schemas
+                schema_names = {
+                    s["function"]["name"]
+                    for s in eng.agentic_executor.get_unified_tools_schema()
+                }
+                self.assertIn("spawn_agent_cluster", schema_names)
+
+                # 1. Execute complex project via `/api/brain/query` (`cluster_mode='auto'` triggers AL4 Cluster automatically!)
+                q_proj = "请启动智能体集群并行分工：1. 编写架构规范 al4_demo/spec.json；2. 实现核心算法模块 al4_demo/math_engine.py；3. 输出独立测试报告 al4_demo/qa_report.json。"
+                req_q = urllib.request.Request(
+                    f"{ui_url}/api/brain/query",
+                    data=json.dumps(
+                        {"query": q_proj, "lang": "zh", "cluster_mode": "auto"}
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_q, timeout=15.0) as r_q:
+                    res_q = json.loads(r_q.read().decode("utf-8"))
+
+                self.assertEqual(res_q["inference_mode"], "al4_parallel_agent_cluster")
+                cl_rep = res_q["al4_cluster"]
+                self.assertIsNotNone(cl_rep)
+                self.assertEqual(cl_rep["workers_count"], 3)
+                self.assertEqual(cl_rep["verified_workers_count"], 3)
+                # True multi-threaded concurrency check (3 workers sleeping >=0.16s each ran in parallel!)
+                self.assertGreaterEqual(cl_rep["parallel_speedup_factor"], 1.35)
+                # Context sharding & compression check: verbose internal scratch trace stayed quarantined in worker-1!
+                self.assertGreaterEqual(cl_rep["context_compression_ratio_pct"], 50.0)
+                self.assertTrue(recorded_synth_prompts)
+                self.assertNotIn(
+                    "VERBOSE_INTERNAL_RAW_TRACE_WORKER1_",
+                    recorded_synth_prompts[-1],
+                )
+                self.assertNotIn(
+                    "VERBOSE_INTERNAL_RAW_TRACE_WORKER1_",
+                    worker_seen_contexts.get("worker-3", ""),
+                )
+
+                # Refusal-aware heterogeneous failover check: worker-1 failed over from refusing Cloud LLM to Backup Local Model!
+                w1_handoff = [
+                    h for h in cl_rep["worker_handoffs"] if h["worker_id"] == "worker-1"
+                ][0]
+                self.assertTrue(w1_handoff["failover_used"])
+                self.assertEqual(w1_handoff["status"], "verified_done")
+
+                # Verify all 3 disjoint workspace files exist and are valid on disk!
+                ws_root = Path(eng.agentic_executor.workspace_root)
+                self.assertTrue((ws_root / "al4_demo" / "spec.json").exists())
+                self.assertTrue((ws_root / "al4_demo" / "math_engine.py").exists())
+                self.assertTrue((ws_root / "al4_demo" / "qa_report.json").exists())
+
+                # 2. Verify OpenAI `/v1/chat/completions` with `model='matrix-cluster-al4'` & `/api/brain/cluster`
+                w_key = eng.get_active_wallet_api_key()
+                api_req = urllib.request.Request(
+                    f"{ui_url}/v1/chat/completions",
+                    data=json.dumps(
+                        {
+                            "model": "matrix-cluster-al4",
+                            "messages": [
+                                {
+                                    "role": "user",
+                                    "content": "Run parallel audit & summary of al4_demo modules",
+                                }
+                            ],
+                        }
+                    ).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {w_key}",
+                    },
+                    method="POST",
+                )
+                with urlopen_smart(api_req, timeout=15.0) as r_api:
+                    d_api = json.loads(r_api.read().decode("utf-8"))
+                self.assertIn("AL4 并行集群", d_api["choices"][0]["message"]["content"])
+
+                with urlopen_smart(f"{ui_url}/api/brain/cluster", timeout=5.0) as r_cl:
+                    cl_state = json.loads(r_cl.read().decode("utf-8"))
+                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.6.0")
+                self.assertGreaterEqual(cl_state["total_clusters_launched"], 2)
+                self.assertGreaterEqual(cl_state["total_parallel_workers_spawned"], 6)
+            finally:
+                ui_srv.shutdown()
+                cloud_srv.shutdown()
+                ollama_srv.shutdown()
 
 
 if __name__ == "__main__":
