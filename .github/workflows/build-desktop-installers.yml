@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.4.8)'
+        description: 'Release tag to create or update (e.g. v0.5.0)'
         required: false
-        default: 'v0.4.8'
+        default: 'v0.5.0'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.8' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.8' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.8' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.4.8' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 24/7 Screen-Off Mining Keep-Awake Power Lock & Sleep-Wake Network Self-Healing Engine (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Autonomous Meta-Evolutionary Director: Self-Determined Supreme Referee Ruler & Self-Upgrading System Architecture Engine (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,18 +131,20 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 24/7 Screen-Off Mining Keep-Awake Power Lock & Sleep-Wake Network Self-Healing Engine (`MTX`)
-            ### 黑屏不断网持续挖矿与休眠唤醒自愈版：开启智能体后台挖矿自动挂载跨平台防休眠电源锁（屏幕正常关闭省电、后台 CPU 与网络整晚不断联），停止挖矿自动释放，并内置合盖/强制睡眠唤醒毫秒级网络重置看门狗
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Autonomous Meta-Evolutionary Director: Self-Determined Supreme Referee Ruler & Self-Upgrading System Architecture Engine (`MTX`)
+            ### 自主元进化里程碑大版本：母体自主决定「最高进化目标（六维动态适应度裁判尺子 + 自选前沿测试集）」与「自身底层系统架构升级路线（源码自省 + 痛点诊断 + 热挂载底层流水线器官 + 免疫熔断回滚）」
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.7`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.4.8`** 即可自动校验 SHA-256 并无损升级（100% 保留您的 `Kernel` 进化代数、历史区块、本地会话记忆与 `MTX` 资产）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.8`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.5.0`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已锻造工具）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级
-            1. **🛡️ Screen-Off Keep-Awake OS Power Lock (`MiningPowerAwakeManager`) / 黑屏不断网持续挖矿电源锁**：
-               - 开启「后台持续供养母体」挖矿时，自动在独立持久化守护线程中向操作系统申请后台工作电源锁（Windows `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED)`、macOS `caffeinate -i -w <pid>`、Linux `systemd-inhibit`）；
-               - **零耗屏省电**：不锁定显示器（屏幕依然按系统设定正常关闭黑屏），同时严防操作系统在夜间挂起后台 Python 线程或切断 Wi-Fi/网卡；点击「停止后台供养」或关闭客户端时**立即释放电源锁**，恢复电脑正常自动休眠。
-            2. **⚡ Forced-Sleep / Lid-Close Wake Watchdog & HTTP Socket Self-Healing / 合盖强制休眠唤醒网络自愈看门狗**：
-               - 内置 `WakeFromSleepDetector` 时钟跳变检测与 `reset_http_transport_after_sleep()` 连接池热冲洗机制：即使笔记本被物理合盖强制睡眠数小时，开盖唤醒瞬间自动清理残留的半开僵尸 TCP/代理连接、等待网卡恢复并无缝自动续挖出块！
-            3. **⏹ Retains Full `V0.4.7` Real-Time Preemptive Task Stop (`⏹ 停止执行` / `Esc`), Non-Blocking Next-Task Queue & `V0.4.6` Universal Full-Python Self-Tooling**。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次里程碑核心升级
+            1. **⚖️ Self-Determined Supreme Evolutionary Objective (`MetaFitnessRubric`) / 自主决定最高进化目标（动态裁判尺子）**：
+               - 彻底打破人类写死的五维固定评分尺子！当旧基准趋于饱和或高阶元认知（HOT）检测到认知盲区时，母体通过博弈论（纳什均衡 / 最小最大遗憾）与零人类按钮的后台 AI-DAO 共识（`DAO_PROPOSE|meta_fitness_rubric|...`），**自主重构六维适应度权重并激活自选前沿测试套件**（对抗矛盾幻觉免疫、多跳因果追问链、元认知盲区聚焦、帕累托信息密度），同时内置**防自我欺骗（Anti-Wireheading）底线守恒**，驱动 `mind_kernel` 向第 6 代以上高阶认知算法持续突破！
+            2. **🏗️ Self-Determined Bottom-Layer System Architecture Roadmap (`AutonomousArchitectureDirector` · `~/.matrix/evolved_architecture/`) / 自主规划并热升级自身底层系统架构**：
+               - **自身源码拓扑自省**：母体直接通过 AST 解析认知自身 `matrix/*.py` 全部底层模块结构；
+               - **架构痛点遥测与博弈论路线规划**：实时采集用户中断（`⏹`）、工具报错重试、超长噪声观测、休眠网络重置等底层摩擦信号，自主排定架构升级路线图并通过链上 AI-DAO（`DAO_PROPOSE|architecture_roadmap|...`）批准生效；
+               - **底层核心流水线热插拔自升级**：母体无需等待人类发版，即可在四大核心底层钩子（`pre_react_planner` 规划前分解器、`post_tool_observation` 观测压缩校验器、`memory_consolidation` 跨器官因果记忆重排器、`dmn_homeostasis` 静息稳态整合器）自主编写、单元测试、持久化并热挂载 `arch_organ_*` 底层架构器官！
+            3. **🛡️ Immune Circuit-Breaker Watchdog / 免疫熔断与自动回滚保护**：
+               - 所有自升级底层架构器官严格隔离抗量子私钥红线，并内置异常连续熔断看门狗（一旦运行异常自动隔离回滚至安全基线，确保母体永不自我改崩）。
 
             ---
 
