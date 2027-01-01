@@ -2131,7 +2131,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.4.7",
+            "version": "matrix-unified-tool-forge/0.4.8",
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
             "custom_tools_root": str(self.host_tool_forge.tools_root),
@@ -2564,7 +2564,7 @@ def run_builtin_agentic_react_loop(
     )
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.7 — a general-purpose, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
+        "You are Matrix Mother Mind V0.4.8 — a general-purpose, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
         f"{host_env_txt}"
         f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}`\n"
         f"{active_files_txt}\n"

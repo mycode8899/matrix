@@ -1833,7 +1833,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.4.7 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.4.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1884,7 +1884,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Real-Time Preemptive Stop, Non-Blocking Queue & Universal Self-Tooling Engine (v0.4.7)",
+    brain_h3: "🧠 THE MATRIX — 24/7 Screen-Off Mining Keep-Awake, Real-Time Stop/Queue & Universal Self-Tooling (v0.4.8)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1943,7 +1943,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.4.7 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.4.8 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1994,7 +1994,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 随时一键停止 + 执行中途自由输入排队 + 全能自造工具内核 (v0.4.7)",
+    brain_h3: "🧠 THE MATRIX — 黑屏不断网持续挖矿 + 随时一键停止排队 + 全能自造工具内核 (v0.4.8)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2600,7 +2600,10 @@ async function refreshState() {
     const ag = s.ai_agent;
     const cd = ag.cooldown_remaining_sec;
     document.getElementById('stCooldown').textContent = cd > 0 ? `${cd}s` : (isZh ? '就绪' : 'Ready');
-    document.getElementById('aiWorkerStatusText').textContent = (isZh ? '状态：' : 'Status: ') + ag.last_status;
+    const kaBadge = (ag.worker_active && ag.keep_awake && ag.keep_awake.active)
+      ? (isZh ? '  [🛡️ 黑屏不断网防休眠守护中]' : '  [🛡️ Screen-Off Keep-Awake Active]')
+      : '';
+    document.getElementById('aiWorkerStatusText').textContent = (isZh ? '状态：' : 'Status: ') + ag.last_status + kaBadge;
 
     const gw = s.m2m_gateway || {};
     const liveOrigin = window.location.origin || 'http://127.0.0.1:8765';

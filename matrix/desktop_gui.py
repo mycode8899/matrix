@@ -1,5 +1,5 @@
 """
-Matrix Core v0.4.7 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.4.8 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Host Browser/OS Actuators, Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`),
 Proprioceptive Self-Control Bus, Dynamic Complexity `MTX` Metering & 1-Click Auto-Updater.
 
@@ -3366,8 +3366,14 @@ def run_bitcoin_core_style_client(
                         ),
                     )
 
+                ka_info = ag.get("keep_awake") or {}
+                ka_badge = (
+                    ("  [🛡️ 黑屏不断网防休眠守护中]" if is_zh else "  [🛡️ Screen-Off Keep-Awake Active]")
+                    if ag.get("worker_active") and ka_info.get("active")
+                    else ""
+                )
                 ai_worker_lbl_var.set(
-                    ("状态: " if is_zh else "Status: ") + str(ag.get("last_status", ""))
+                    ("状态: " if is_zh else "Status: ") + str(ag.get("last_status", "")) + ka_badge
                 )
                 if ag.get("worker_active"):
                     btn_worker_var.set(T("btn_stop_worker"))

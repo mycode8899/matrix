@@ -13,10 +13,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from typing import Any
+import urllib.error
 import urllib.request
 
-from matrix.network_http import urlopen_smart
+from matrix.network_http import reset_http_transport_after_sleep, urlopen_smart
 
 MIN_BLOCK_INTERVAL_MS = 15_000
 
@@ -501,7 +503,7 @@ def call_external_llm_for_poia(
             "stream": False,
             "format": "json",
         }
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "Connection": "close"}
     else:
         if not api_key.strip() and "127.0.0.1" not in base and "localhost" not in base:
             raise ValueError("Cloud LLM API requires a valid API Key (or switch to free local Ollama)")
@@ -516,18 +518,32 @@ def call_external_llm_for_poia(
             "messages": messages,
             "temperature": 0.1,
         }
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "Connection": "close"}
         if api_key.strip():
             headers["Authorization"] = f"Bearer {api_key.strip()}"
 
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urlopen_smart(req, timeout=timeout) as resp:
-        resp_data = json.loads(resp.read().decode("utf-8"))
+    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    resp_data: dict[str, Any] | None = None
+    for attempt in range(2):
+        req = urllib.request.Request(
+            endpoint,
+            data=body_bytes,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urlopen_smart(req, timeout=timeout) as resp:
+                resp_data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+            if attempt == 0:
+                reset_http_transport_after_sleep()
+                time.sleep(1.0)
+                continue
+            raise
+    assert resp_data is not None
 
     if prov == "ollama":
         content = str((resp_data.get("message") or {}).get("content", ""))

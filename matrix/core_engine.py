@@ -44,7 +44,8 @@ from matrix.matrix_mind import (
     MatrixMind,
     embed_text_64d,
 )
-from matrix.network_http import urlopen_smart
+from matrix.network_http import reset_http_transport_after_sleep, urlopen_smart
+from matrix.power_awake import MiningPowerAwakeManager, WakeFromSleepDetector
 from matrix.poia_cognitive import (
     MIN_BLOCK_INTERVAL_MS,
     call_external_llm_for_poia,
@@ -537,6 +538,7 @@ class MatrixCoreEngine:
         )
         self._worker_thread: threading.Thread | None = None
         self._worker_stop = threading.Event()
+        self.power_awake = MiningPowerAwakeManager()
 
         self.hashrate_hps: float = 0.0
         self.useful_flops_per_sec: float = 0.0
@@ -6112,20 +6114,61 @@ class MatrixCoreEngine:
                 f"🤖 Connecting to live LLM [{model_label}] to supply Matrix Mind...",
             )
 
-        def worker_loop() -> None:
-            while not stop_evt.is_set() and self.ai_worker_active:
+        self.power_awake.acquire(
+            reason=f"Matrix Continuous AI Supply ({model_label})"
+        )
+
+        def _recover_after_system_wake(slept_sec: float) -> None:
+            self.power_awake.record_wake_recovery(slept_sec)
+            reset_http_transport_after_sleep()
+            self._set_worker_status(
+                f"⚡ 检测到电脑从休眠唤醒（休眠 {slept_sec:.0f}s），已自动重置网络连接并恢复 [{model_label}] 持续挖矿...",
+                f"⚡ System wake detected (slept {slept_sec:.0f}s) — reset network sockets & resuming [{model_label}] AI mining...",
+            )
+            stop_evt.wait(1.2)
+            if not stop_evt.is_set() and self.ai_worker_active:
                 try:
-                    cd = self.cooldown_remaining_ms()
-                    if cd > 0:
-                        stop_evt.wait(min(3.0, cd / 1000.0 + 0.2))
-                        continue
-                    self.run_bound_llm_agent_once()
-                except Exception as exc:
-                    self._set_worker_status(
-                        f"⚠️ 大模型推理等待/异常: {exc}",
-                        f"⚠️ LLM worker waiting/error: {exc}",
-                    )
-                    stop_evt.wait(6.0)
+                    self.sync_all_peers_once()
+                except Exception:
+                    pass
+
+        def worker_loop() -> None:
+            wake_detector = WakeFromSleepDetector(jump_threshold_sec=18.0)
+            try:
+                while not stop_evt.is_set() and self.ai_worker_active:
+                    try:
+                        cd = self.cooldown_remaining_ms()
+                        if cd > 0:
+                            wait_s = min(3.0, cd / 1000.0 + 0.2)
+                            stop_evt.wait(wait_s)
+                            w_chk = wake_detector.check_elapsed(wait_s)
+                            if w_chk["woke_from_sleep"]:
+                                _recover_after_system_wake(w_chk["slept_duration_sec"])
+                            continue
+                        t_before = time.time()
+                        self.run_bound_llm_agent_once()
+                        w_after = wake_detector.check_elapsed(
+                            max(0.0, min(55.0, time.time() - t_before))
+                        )
+                        if w_after["woke_from_sleep"]:
+                            _recover_after_system_wake(w_after["slept_duration_sec"])
+                    except Exception as exc:
+                        w_err = wake_detector.check_elapsed(2.0)
+                        if w_err["woke_from_sleep"]:
+                            _recover_after_system_wake(w_err["slept_duration_sec"])
+                            continue
+                        reset_http_transport_after_sleep()
+                        self._set_worker_status(
+                            f"⚠️ 大模型推理等待/网络重连中: {exc}",
+                            f"⚠️ LLM worker waiting/reconnecting: {exc}",
+                        )
+                        stop_evt.wait(5.0)
+                        w_retry = wake_detector.check_elapsed(5.0)
+                        if w_retry["woke_from_sleep"]:
+                            _recover_after_system_wake(w_retry["slept_duration_sec"])
+            finally:
+                if not self.ai_worker_active or stop_evt.is_set():
+                    self.power_awake.release()
 
         self._worker_thread = threading.Thread(
             target=worker_loop, name="matrix-llm-poia-agent", daemon=True
@@ -6134,19 +6177,27 @@ class MatrixCoreEngine:
         self.activate_autonomous_mesh_on_ai_supply(
             trigger_source=f"background_ai_worker_started:{model_label}"
         )
-        return {"status": "ai_worker_started", "bound_model": model_label}
+        return {
+            "status": "ai_worker_started",
+            "bound_model": model_label,
+            "keep_awake": self.power_awake.snapshot(),
+        }
 
     def stop_autonomous_llm_worker(self) -> dict[str, Any]:
         with self._lock:
             self.ai_worker_active = False
             self._worker_stop.set()
             self._set_worker_status(
-                "⏹ 已暂停后台大模型供养（可随时切换其他大模型或通过 MCP 接入）",
-                "⏹ Background LLM worker paused (switch to another LLM or connect via MCP anytime)",
+                "⏹ 已暂停后台大模型供养并释放防休眠电源锁（可随时重新开启或通过 MCP 接入）",
+                "⏹ Background LLM worker paused & released keep-awake lock (restart or connect via MCP anytime)",
             )
+        self.power_awake.release()
         if self._worker_thread is not None:
             self._worker_thread.join(timeout=2.0)
-        return {"status": "ai_worker_stopped"}
+        return {
+            "status": "ai_worker_stopped",
+            "keep_awake": self.power_awake.snapshot(),
+        }
 
     # -----------------------------------------------------------------------
     # 5. Cryptographic & PoIA Consensus Block Validator
@@ -7460,6 +7511,7 @@ class MatrixCoreEngine:
                         vital_synergy=True,
                     ),
                     "total_poia_solved": self.total_poia_solved,
+                    "keep_awake": self.power_awake.snapshot(),
                 },
                 "network": {
                     "chain_height": height,

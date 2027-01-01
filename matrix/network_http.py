@@ -8,11 +8,35 @@ from http.server import ThreadingHTTPServer
 import ipaddress
 import os
 import socket
+import threading
+import time
+from typing import Any
 import urllib.error
 import urllib.parse
 import urllib.request
 
+_OPENER_LOCK = threading.Lock()
 _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_TRANSPORT_RESET_COUNT = 0
+_LAST_TRANSPORT_RESET_MS = 0
+
+
+def reset_http_transport_after_sleep() -> dict[str, Any]:
+    """
+    Flush global & direct `urllib.request` openers after OS resume from sleep/hibernate
+    so half-dead sockets and stale Wi-Fi/VPN proxy caches are discarded immediately.
+    """
+    global _NO_PROXY_OPENER, _TRANSPORT_RESET_COUNT, _LAST_TRANSPORT_RESET_MS
+    with _OPENER_LOCK:
+        _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        urllib.request.install_opener(None)
+        _TRANSPORT_RESET_COUNT += 1
+        _LAST_TRANSPORT_RESET_MS = int(time.time() * 1000)
+        return {
+            "reset_ok": True,
+            "transport_reset_count": _TRANSPORT_RESET_COUNT,
+            "last_reset_ms": _LAST_TRANSPORT_RESET_MS,
+        }
 
 
 class FastThreadingHTTPServer(ThreadingHTTPServer):
