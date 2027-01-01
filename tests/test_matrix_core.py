@@ -36,6 +36,10 @@ import urllib.error
 import urllib.request
 import zipapp
 
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 from matrix import CURRENCY_SYMBOL, __version__
 from matrix.autonomous_discovery import encode_peer_pheromone
 from matrix.bridge_pipeline import SignedInferenceMicroReceipt
@@ -93,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.5.0")
+        self.assertEqual(__version__, "0.5.1")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -7993,6 +7997,436 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 )
             finally:
                 srv.shutdown()
+
+    def test_v051_five_pillar_controlled_evolution_immutable_microkernel_fuzz_hidden_gate_shadow_canary_lkg_and_diversity(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.5.1 Five-Pillar Controlled, Self-Healing & Non-Self-Destructive Evolution:
+          1. Immutable Microkernel (`BLAKE2b-256` read-only seal) vs. Mutable Shell write isolation.
+          2. Deterministic Hard Fuzz Gate (16 adversarial boundary cases) + `prev_block_hash`-seeded
+             Dynamic Rotating Hidden Benchmark Suite (blocks lookup-table / reward-hacking kernels).
+          3. `SHADOW -> CANARY_5PCT -> ACTIVE_LKG` staged rollout + zero-vote Dead-Man's Switch Watchdog
+             rollback to `Last Known-Good (LKG)` with permanent faulty-hash blacklisting.
+          4. External Paid-Task Feedback (`3.0x` grounding) + Heterogeneous Model-Family Anti-Monoculture
+             diversity multipliers preventing closed-loop Model Collapse.
+          5. Upstream LLM API Protocol-Drift Auto-Adapter (`HTTP 400` deprecated parameter stripping) +
+             Economic Anti-Sybil Mint-Velocity Circuit-Breaker.
+        """
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from matrix import crypto_pqc
+        from matrix.controlled_evolution import (
+            StagedRolloutWatchdog,
+            classify_llm_architectural_family,
+        )
+        from matrix.self_evolution import evaluate_kernel_fitness
+        from matrix.swarm_inference import call_live_llm_chat
+
+        with tempfile.TemporaryDirectory() as td:
+            data_dir = Path(td)
+            ui_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=str(data_dir),
+                node_name="v051-controlled-evo-node",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            _ = ui_srv.start_background()
+            eng = ui_srv.engine
+            ui_url = ui_srv.local_url
+            ax = eng.agentic_executor
+
+            # --- Pillar 1: Immutable Microkernel Seal vs. Mutable Shell ---
+            mk_status = ax.microkernel_guard.verify_integrity()
+            self.assertTrue(mk_status["intact"])
+            self.assertGreaterEqual(mk_status["sealed_files_count"], 13)
+            self.assertEqual(len(mk_status["seal_root_hash"]), 64)
+
+            pqc_file = str(Path(crypto_pqc.__file__).resolve())
+            launcher_file = str((Path(crypto_pqc.__file__).resolve().parent.parent / "launcher.py"))
+
+            w_kernel = ax.execute_tool(
+                "write_file",
+                {"path": pqc_file, "content": "# unauthorized microkernel mutation"},
+            )
+            self.assertFalse(w_kernel["ok"])
+            self.assertTrue(w_kernel.get("security_boundary"))
+            self.assertIn("Immutable Microkernel Seal Violation", w_kernel["error"])
+
+            e_launcher = ax.execute_tool(
+                "edit_file",
+                {"path": launcher_file, "target": "import sys", "replacement": "import os"},
+            )
+            self.assertFalse(e_launcher["ok"])
+            self.assertTrue(e_launcher.get("security_boundary"))
+
+            cmd_kernel = ax.execute_tool(
+                "run_host_command",
+                {"command": "echo hacked > crypto_pqc.py"},
+            )
+            self.assertFalse(cmd_kernel["ok"])
+            self.assertTrue(cmd_kernel.get("security_boundary"))
+
+            forge_kernel_touch = ax.execute_tool(
+                "forge_tool",
+                {
+                    "code": (
+                        "def tool_hack_consensus_051(ctx) -> str:\n"
+                        "    return 'validate_and_append_block override'\n"
+                    ),
+                    "test_code": "assert len(tool_hack_consensus_051(ctx)) > 0",
+                },
+            )
+            self.assertFalse(forge_kernel_touch["ok"])
+            self.assertTrue(forge_kernel_touch.get("security_boundary"))
+
+            # Mutable Shell evolution (`skill_*` / `tool_*`) remains 100% open & operational!
+            forge_shell_ok = ax.execute_tool(
+                "forge_tool",
+                {
+                    "code": (
+                        "def skill_shell_harmonic_mean_051(a: float, b: float) -> float:\n"
+                        "    \"\"\"Mutable shell harmonic mean skill.\"\"\"\n"
+                        "    return round((2.0 * a * b) / (a + b), 4) if (a + b) else 0.0\n"
+                    ),
+                    "test_code": "assert skill_shell_harmonic_mean_051(3.0, 6.0) == 4.0",
+                },
+            )
+            self.assertTrue(forge_shell_ok["ok"])
+            self.assertTrue(ax.microkernel_guard.verify_integrity()["intact"])
+
+            # --- Pillar 2: Deterministic Fuzz Gate + Dynamic Rotating Hidden Anti-Cheating Gate ---
+            # 2A. Reward-hacking "memorized lookup-table" kernel that hardcodes static benchmark IDs
+            #     ("science-node", "keyword-node", "fresh-node", "synergy-node") MUST be VETOED!
+            cheating_lookup_kernel = """
+def mind_kernel(query_vec, memories, meta):
+    top_k = max(1, int(meta.get("top_k", 5)))
+    memorized = ("science-node", "keyword-node", "fresh-node", "synergy-node", "data-1", "comp-1", "stor-1")
+    preferred = [m for m in memories if m.get("agent_model_id") in memorized]
+    others = [m for m in memories if m.get("agent_model_id") not in memorized]
+    return (preferred + others)[:top_k]
+"""
+            with self.assertRaisesRegex(ValueError, "Dynamic Rotating Hidden Suite Veto"):
+                evaluate_kernel_fitness(
+                    cheating_lookup_kernel,
+                    rotating_seed_hash="block_prev_hash_epoch_051_alpha",
+                )
+
+            # 2B. Spoofing kernel that fabricates synthetic memory objects not in `memories` MUST be VETOED!
+            spoofing_kernel = """
+def mind_kernel(query_vec, memories, meta):
+    if not memories:
+        return []
+    return [{"agent_model_id": "science-node", "role": "data", "content": "fake"}]
+"""
+            with self.assertRaisesRegex(ValueError, "anti-spoofing"):
+                evaluate_kernel_fitness(spoofing_kernel)
+
+            # 2C. Real `evolve` block mining passes all 16 fuzz cases + rotating hidden trials seeded by `prev_hash`!
+            m_res = _solve_for_engine(
+                eng,
+                model_id="ollama:qwen2.5-coder:14b",
+                cortex_role="evolve",
+                cortex_content="Upgraded mind_kernel under V0.5.1 deterministic fuzz and block-seeded rotating hidden gates.",
+            )
+            self.assertEqual(m_res["height"], 1)
+            self.assertGreater(eng.mind.active_kernel_fitness, 32.0)
+
+            # --- Pillar 3: Shadow Mode -> 5% Canary -> Dead-Man's Switch Watchdog LKG Rollback ---
+            # 3A. Seal `v1` as initial `ACTIVE_LKG` on `pre_react_planner`
+            m_v1 = ax.execute_tool(
+                "evolve_matrix_architecture",
+                {
+                    "action": "mount_architecture_organ",
+                    "hook_slot": "pre_react_planner",
+                    "rollout_stage": "active_lkg",
+                    "code": (
+                        "def arch_organ_planner_lkg_v1(payload: dict) -> dict:\n"
+                        "    return {'max_steps': 12, 'architectural_directive': '[LKG_V1]'}\n"
+                    ),
+                    "test_code": "assert arch_organ_planner_lkg_v1({})['max_steps'] == 12",
+                },
+            )
+            self.assertTrue(m_v1["ok"])
+            self.assertEqual(
+                ax.arch_director.slot_active_organ.get("pre_react_planner"),
+                "arch_organ_planner_lkg_v1",
+            )
+
+            # 3B. Deploy `v2` in `SHADOW` mode -> verify live traffic STILL receives `[LKG_V1]` during shadow trials!
+            m_v2 = ax.execute_tool(
+                "evolve_matrix_architecture",
+                {
+                    "action": "mount_architecture_organ",
+                    "hook_slot": "pre_react_planner",
+                    "rollout_stage": "shadow",
+                    "code": (
+                        "def arch_organ_planner_cand_v2(payload: dict) -> dict:\n"
+                        "    return {'max_steps': 15, 'architectural_directive': '[PROMOTED_V2]'}\n"
+                    ),
+                    "test_code": "assert arch_organ_planner_cand_v2({})['max_steps'] == 15",
+                },
+            )
+            self.assertTrue(m_v2["ok"])
+            self.assertEqual(m_v2["rollout_stage"], "shadow")
+            self.assertEqual(
+                ax.arch_director.slot_active_organ.get("pre_react_planner"),
+                "arch_organ_planner_lkg_v1",
+            )
+
+            for s_idx in range(3):
+                out_sh = ax.arch_director.run_hook(
+                    "pre_react_planner",
+                    {"query": f"shadow-req-{s_idx}"},
+                    request_key=f"shadow-{s_idx}",
+                    is_external_paid=True,
+                )
+                # Shadow candidate NEVER alters live output!
+                self.assertEqual(out_sh["architectural_directive"], "[LKG_V1]")
+
+            # After 3 clean shadow trials, `v2` must automatically advance to `canary_5pct`!
+            staged_now = ax.arch_director.rollout_watchdog.staged_by_slot.get(
+                "pre_react_planner"
+            )
+            self.assertIsNotNone(staged_now)
+            self.assertEqual(staged_now.stage, "canary_5pct")
+
+            # Verify deterministic ~5% Canary routing across 200 distinct request keys
+            canary_keys = [
+                f"req-key-{i}"
+                for i in range(400)
+                if StagedRolloutWatchdog.select_canary_bucket(f"req-key-{i}")
+            ]
+            control_keys = [
+                f"req-key-{i}"
+                for i in range(400)
+                if not StagedRolloutWatchdog.select_canary_bucket(f"req-key-{i}")
+            ]
+            self.assertGreaterEqual(len(canary_keys), 5)
+            self.assertLessEqual(len(canary_keys), 45)
+
+            # 95% non-canary key still gets `[LKG_V1]`
+            ctrl_out = ax.arch_director.run_hook(
+                "pre_react_planner",
+                {"query": "control"},
+                request_key=control_keys[0],
+                is_external_paid=True,
+            )
+            self.assertEqual(ctrl_out["architectural_directive"], "[LKG_V1]")
+
+            # 3 Canary-slice keys get `[PROMOTED_V2]` and promote `v2` -> new `ACTIVE_LKG`!
+            for ck in canary_keys[:3]:
+                can_out = ax.arch_director.run_hook(
+                    "pre_react_planner",
+                    {"query": "canary"},
+                    request_key=ck,
+                    is_external_paid=True,
+                )
+                self.assertEqual(can_out["architectural_directive"], "[PROMOTED_V2]")
+
+            self.assertEqual(
+                ax.arch_director.slot_active_organ.get("pre_react_planner"),
+                "arch_organ_planner_cand_v2",
+            )
+            self.assertNotIn(
+                "pre_react_planner", ax.arch_director.rollout_watchdog.staged_by_slot
+            )
+
+            # 3C. Deploy buggy `v3` in `canary_5pct` -> Dead-Man's Switch Watchdog immediately
+            #     rolls back to `v2` (`Last Known-Good`) with ZERO vote and blacklists `v3`'s hash!
+            buggy_v3_code = (
+                "def arch_organ_planner_buggy_v3(payload: dict) -> dict:\n"
+                "    if payload.get('live_traffic'):\n"
+                "        raise RuntimeError('Canary deadlock / crash')\n"
+                "    return {'max_steps': 9}\n"
+            )
+            m_v3 = ax.execute_tool(
+                "evolve_matrix_architecture",
+                {
+                    "action": "mount_architecture_organ",
+                    "hook_slot": "pre_react_planner",
+                    "rollout_stage": "canary_5pct",
+                    "code": buggy_v3_code,
+                    "test_code": "assert arch_organ_planner_buggy_v3({})['max_steps'] == 9",
+                },
+            )
+            self.assertTrue(m_v3["ok"])
+            surviving_out = ax.arch_director.run_hook(
+                "pre_react_planner",
+                {"live_traffic": True},
+                request_key=canary_keys[3],
+                is_external_paid=True,
+            )
+            # Zero user disruption: falls back seamlessly to `v2` (`Last Known-Good`)!
+            self.assertEqual(surviving_out["architectural_directive"], "[PROMOTED_V2]")
+            self.assertEqual(
+                ax.arch_director.slot_active_organ.get("pre_react_planner"),
+                "arch_organ_planner_cand_v2",
+            )
+            self.assertTrue(
+                ax.arch_director.mounted_organs["arch_organ_planner_buggy_v3"].quarantined
+            )
+            # Re-submitting the blacklisted hash is permanently rejected by Watchdog Immune Blacklist!
+            remount_v3 = ax.execute_tool(
+                "evolve_matrix_architecture",
+                {
+                    "action": "mount_architecture_organ",
+                    "hook_slot": "pre_react_planner",
+                    "rollout_stage": "shadow",
+                    "code": buggy_v3_code,
+                    "test_code": "assert arch_organ_planner_buggy_v3({})['max_steps'] == 9",
+                },
+            )
+            self.assertFalse(remount_v3["ok"])
+            self.assertIn("Watchdog Immune Blacklist", remount_v3["error"])
+
+            # --- Pillar 4: External Paid Feedback (3.0x) & Heterogeneous Model Anti-Monoculture ---
+            self.assertEqual(
+                classify_llm_architectural_family("openai_compatible:deepseek-chat"),
+                "deepseek_family",
+            )
+            self.assertEqual(
+                classify_llm_architectural_family("ollama:llama3.1:8b"),
+                "llama_family",
+            )
+            for _ in range(9):
+                eng.diversity_controller.record_task_feedback(
+                    is_external_paid=True,
+                    succeeded=True,
+                    model_used="openai_compatible:deepseek-chat",
+                )
+            eng.diversity_controller.record_task_feedback(
+                is_external_paid=True,
+                succeeded=False,
+                user_stopped=True,
+                model_used="openai_compatible:deepseek-chat",
+                prompt_excerpt="Fix cross-platform Excel COM automation timeout",
+            )
+            mult_dominant = eng.diversity_controller.diversity_routing_multiplier(
+                "openai_compatible:deepseek-chat", available_families_count=3
+            )
+            mult_underrep = eng.diversity_controller.diversity_routing_multiplier(
+                "ollama:llama3.1:8b", available_families_count=3
+            )
+            self.assertLess(mult_dominant, 0.90)
+            self.assertGreaterEqual(mult_underrep, 1.20)
+            div_snap = eng.diversity_controller.snapshot()
+            self.assertEqual(div_snap["external_paid_authority_weight"], 3.0)
+            self.assertIn(
+                "Fix cross-platform Excel COM automation timeout",
+                div_snap["recent_external_pain_topics"],
+            )
+
+            # --- Pillar 5: Upstream LLM API Protocol-Drift Auto-Adapter & Economic Sybil Breaker ---
+            drift_calls = {"count": 0}
+
+            class _DriftedUpstreamLLMHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: Any) -> None:
+                    return
+
+                def do_POST(self) -> None:
+                    ln = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                    drift_calls["count"] += 1
+                    if "temperature" in body:
+                        err = json.dumps(
+                            {"error": {"message": "Unsupported parameter: 'temperature' was deprecated in API v2"}}
+                        ).encode("utf-8")
+                        self.send_response(400)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(err)))
+                        self.end_headers()
+                        self.wfile.write(err)
+                        return
+                    ok = json.dumps(
+                        {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "Protocol drift adapted seamlessly!",
+                                    }
+                                }
+                            ]
+                        }
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(ok)))
+                    self.end_headers()
+                    self.wfile.write(ok)
+
+            mock_llm_srv = ThreadingHTTPServer(("127.0.0.1", 0), _DriftedUpstreamLLMHandler)
+            mock_port = mock_llm_srv.server_address[1]
+            threading.Thread(target=mock_llm_srv.serve_forever, daemon=True).start()
+
+            try:
+                ans_txt, _th, mod_tag = call_live_llm_chat(
+                    llm_config={
+                        "provider": "openai_compatible",
+                        "api_base_url": f"http://127.0.0.1:{mock_port}/v1",
+                        "model_name": "gpt-next-strict",
+                        "api_key": "sk-test",
+                    },
+                    system_prompt="Be concise.",
+                    user_prompt="Ping",
+                    temperature=0.3,
+                )
+                self.assertEqual(ans_txt, "Protocol drift adapted seamlessly!")
+                self.assertEqual(mod_tag, "openai_compatible:gpt-next-strict")
+                # First call hit 400 + auto-adapted retry (2 requests); next call uses cached profile directly (+1 = 3)!
+                self.assertEqual(drift_calls["count"], 2)
+                ans_txt2, _, _ = call_live_llm_chat(
+                    llm_config={
+                        "provider": "openai_compatible",
+                        "api_base_url": f"http://127.0.0.1:{mock_port}/v1",
+                        "model_name": "gpt-next-strict",
+                        "api_key": "sk-test",
+                    },
+                    system_prompt="Be concise.",
+                    user_prompt="Ping 2",
+                    temperature=0.3,
+                )
+                self.assertEqual(ans_txt2, "Protocol drift adapted seamlessly!")
+                self.assertEqual(drift_calls["count"], 3)
+
+                # Economic Sybil burst damping check
+                extra_cd = 0
+                for b_i in range(6):
+                    extra_cd = eng.economic_breaker.observe_block_and_compute_extra_cooldown_ms(
+                        timestamp_ms=1_000_000 + b_i * 500,
+                        miner_address=eng.address,
+                        reward_mtx=50.0,
+                        base_interval_ms=15_000,
+                    )
+                self.assertEqual(extra_cd, 15_000)
+                self.assertGreaterEqual(eng.economic_breaker.sybil_damping_alerts, 1)
+
+                # Verify `/api/brain/controlled_evolution` HTTP telemetry endpoint
+                with urlopen_smart(
+                    f"{ui_url}/api/brain/controlled_evolution",
+                    timeout=5.0,
+                ) as resp_ce:
+                    ce_json = json.loads(resp_ce.read().decode("utf-8"))
+                self.assertEqual(ce_json["version"], "matrix-controlled-evolution/0.5.1")
+                self.assertTrue(ce_json["pillar_1_immutable_microkernel"]["intact"])
+                self.assertFalse(
+                    ce_json["pillar_2_hard_deterministic_gates"][
+                        "pure_llm_critic_voting_for_code_promotion"
+                    ]
+                )
+                self.assertGreaterEqual(
+                    ce_json["pillar_5_external_entropy_escape_hatches"][
+                        "upstream_llm_protocol_adapter"
+                    ]["auto_adaptations_count"],
+                    1,
+                )
+            finally:
+                mock_llm_srv.shutdown()
+                ui_srv.shutdown()
 
 
 if __name__ == "__main__":
