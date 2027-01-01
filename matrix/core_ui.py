@@ -455,6 +455,16 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path in (
+                    "/api/v1/m2m/cluster",
+                    "/api/brain/cluster",
+                ):
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_al4_cluster_state(),
+                    )
+                    return
+
                 if route_path == "/core/capabilities":
                     self._send_json(
                         HTTPStatus.OK, eng.get_node_capability_manifest()
@@ -877,6 +887,7 @@ class MatrixCoreServer:
                                 agentic_mode=(
                                     bool(raw_ag) if raw_ag is not None else None
                                 ),
+                                cluster_mode=str(data.get("cluster_mode", "auto")),
                                 model=str(data.get("model", "matrix-swarm-deep")),
                                 fee_mtx=(
                                     float(raw_fee_q)
@@ -1660,11 +1671,13 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         <div style="font-size:0.79rem;color:#94a3b8;margin-top:0.4rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
           <span>MemRoot: <code id="brainMemRoot">...</code> | NeuralHash: <code id="brainWeightsRoot">...</code> | GNW Sync: <b id="brainGnwSync" style="color:#f472b6;">0.0</b> (🔥<b id="brainGnwIgn">0</b>) | Backprop: <b id="brainBpSteps" style="color:#fbbf24;">0</b> | IQ: <b id="brainIqVal" style="color:#6ee7b7;">100.0</b></span>
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="toggleClusterBox()" style="border-color:#0284c7;color:#7dd3fc;"><span data-i18n="btn_view_cluster">🐝 AL4 Agent Cluster</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleGnwBox()" style="border-color:#831843;color:#f9a8d4;"><span data-i18n="btn_view_gnw">🔥 GNW Global Workspace (Neuron 2011)</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleSkillsBox()"><span data-i18n="btn_view_skills">🧰 View On-Chain Skill Library</span> (<span id="btnSkillCnt">3</span>)</button>
             <button class="btn btn-ghost btn-sm" onclick="toggleGenomeCode()" data-i18n="btn_view_genome">🧬 View Self-Modifying Kernel & Neural Weights</button>
           </div>
         </div>
+        <pre class="code-box" id="clusterCodeBox" style="display:none;margin-top:0.75rem;color:#bae6fd;border-color:#0284c7;"></pre>
         <pre class="code-box" id="gnwCodeBox" style="display:none;margin-top:0.75rem;color:#fbcfe8;border-color:#831843;"></pre>
         <pre class="code-box" id="skillsCodeBox" style="display:none;margin-top:0.75rem;color:#7dd3fc;"></pre>
         <pre class="code-box" id="genomeCodeBox" style="display:none;margin-top:0.75rem;color:#c4b5fd;"></pre>
@@ -1694,9 +1707,14 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div style="border-top:1px solid var(--border);padding-top:1rem;">
-        <div style="font-weight:600;margin-bottom:0.45rem;" data-i18n="qa_title">💬 Ask the Matrix Mother Mind (Multi-Turn Wallet Context · Press Enter to Send · Billed in MTX):</div>
+        <div style="font-weight:600;margin-bottom:0.45rem;" data-i18n="qa_title">💬 AL4 Parallel Agent Cluster Workbench (Multi-Turn Wallet Context · Press Enter to Send · Billed in MTX):</div>
         <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
-          <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (type anytime even while executing to queue next task)" style="flex:1;min-width:260px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
+          <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (type anytime even while executing to queue next task)" style="flex:1;min-width:240px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
+          <select id="brainClusterMode" style="background:#081c26;border:1px solid #0284c7;color:#7dd3fc;padding:0.55rem 0.65rem;border-radius:8px;font-weight:600;font-size:0.84rem;">
+            <option value="auto" data-i18n="opt_cm_auto">⚡ Auto AL4 (Smart)</option>
+            <option value="cluster" data-i18n="opt_cm_cluster">🐝 AL4 Parallel Cluster</option>
+            <option value="solo" data-i18n="opt_cm_solo">🎯 Solo Fast Agent</option>
+          </select>
           <button class="btn btn-primary" id="btnAskBrain" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🚀 Execute / Ask Matrix</button>
           <button class="btn btn-danger" id="btnStopBrain" onclick="stopMatrixBrain()" data-i18n="btn_stop_brain" style="display:none;">⏹ Stop</button>
           <button class="btn btn-ghost btn-sm" onclick="clearWalletConversation()" data-i18n="btn_clear_conv">🧹 Clear Context</button>
@@ -1872,7 +1890,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.5.3 — Empirical-Hardened Active-Inference AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.6.0 — Anthropic-Style AL4 Parallel Agent Cluster Workbench & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1923,10 +1941,11 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Blind Platt-Calibrated HOT, Adversarial Cross-Exam & Fuzz-Canary-GC Tool Forge (v0.5.3)",
-    brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
+    brain_h3: "🧠 THE MATRIX — AL4 Parallel Agent Cluster Workbench, Context Sharding & Controlled Evolution (v0.6.0)",
+    brain_desc: "Anthropic-style AL4 Parallel Agent Cluster Workbench: Lead Architect decomposes complex engineering/research goals into non-overlapping parallel sub-agents running concurrently in isolated context windows (`ThreadPoolExecutor`), compressing sub-contexts by 70%~90%, verifying artifacts deterministically, and delivering clean results!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
+    btn_view_cluster: "🐝 AL4 Agent Cluster",
     btn_view_gnw: "🔥 GNW Global Workspace (Neuron 2011)",
     btn_view_skills: "🧰 View On-Chain Skill Library",
     btn_view_genome: "🧬 View Self-Modifying Kernel & Neural Weights",
@@ -1935,8 +1954,11 @@ const I18N = {
     pil_storage: "💾 Storage (16-Sector PoR)",
     pil_survival: "🛡️ Survival (64-Hop PoS)",
     pil_evolve: "🧬 Recursive Code & Skill Evolution (evolve)",
-    qa_title: "💬 Ask the Matrix Mother Mind (Live P2P Proposer → AST Sandbox Verifier → Critic Crossover):",
-    ph_brain_q: "Type a task or follow-up question & press Enter (wallet-isolated multi-turn memory · billed in MTX)",
+    qa_title: "💬 AL4 Parallel Agent Cluster Workbench (Lead Decomposer → Parallel Isolated Workers → Verified Delivery):",
+    ph_brain_q: "Type a task or complex project & press Enter (Auto or Force AL4 Parallel Sub-Agent Cluster · billed in MTX)",
+    opt_cm_auto: "⚡ Auto AL4 (Smart)",
+    opt_cm_cluster: "🐝 AL4 Parallel Cluster",
+    opt_cm_solo: "🎯 Solo Fast Agent",
     btn_ask_brain: "🚀 Execute / Ask Matrix",
     btn_ask_queue: "📥 Queue Next",
     btn_stop_brain: "⏹ Stop",
@@ -1982,7 +2004,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.5.3 — 实证硬化盲测校准 + 对抗交叉验算 + 主动推理母体大模型客户端 (MTX)",
+    top_sub: "Core v0.6.0 — Anthropic 范式 AL4 并行分工智能体集群工作台与抗量子钱包 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2033,10 +2055,11 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 分模型盲测温度校准 + 对抗交叉验算防自证 + 自造工具灰度淘汰漏斗 (v0.5.3)",
-    brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
+    brain_h3: "🧠 THE MATRIX — AL4 并行分工智能体集群工作台 + 独立子上下文压缩 + 五重受控演化 (v0.6.0)",
+    brain_desc: "内置 Anthropic 范式 AL4 并行智能体集群引擎：主控架构师自动将复杂工程/调研任务拆解为互不重叠的并行子工单，并发拉起多个独立上下文子智能体同时干活（调研、写代码、跑测试互不污染上下文），经 70%~90% 子上下文压缩与沙盒产物验证后汇总交付！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
+    btn_view_cluster: "🐝 查看 AL4 并行集群分工",
     btn_view_gnw: "🔥 查看 GNW 全局神经工作空间 (Neuron 2011)",
     btn_view_skills: "🧰 查看母体自造链上工具箱",
     btn_view_genome: "🧬 查看自修改内核与神经网络参数",
@@ -2045,8 +2068,11 @@ const I18N = {
     pil_storage: "💾 储存供给 (16扇区封印)",
     pil_survival: "🛡️ 存活供给 (64跳心跳)",
     pil_evolve: "🧬 递归代码自我改进 & 新工具合成 (evolve)",
-    qa_title: "💬 与 Matrix 母体多轮连续对话与执行任务（按回车直接发送 · 当前钱包专属上下文记忆 · 按次消耗 MTX）：",
-    ph_brain_q: "直接输入任务或追问并按【回车键 Enter】发送（上下文归属当前钱包本地记忆，切换钱包自动开启新上下文）",
+    qa_title: "💬 AL4 并行智能体集群工作台（主控拆解 → 多子智能体独立上下文并发实干 → 压缩验收交付）：",
+    ph_brain_q: "输入问题或复杂工程任务按【回车键 Enter】发送（右侧可选智能自适应或强制 AL4 并行集群分工 · 按量消耗 MTX）",
+    opt_cm_auto: "⚡ 智能自适应 (Auto AL4)",
+    opt_cm_cluster: "🐝 AL4 并行集群分工",
+    opt_cm_solo: "🎯 单智能体快速",
     btn_ask_brain: "🚀 执行任务 / 提问母体",
     btn_ask_queue: "📥 加入队列 / 下一条",
     btn_stop_brain: "⏹ 停止执行",
@@ -2735,6 +2761,36 @@ async function refreshState() {
   } catch (e) {}
 }
 
+async function toggleClusterBox() {
+  const box = document.getElementById('clusterCodeBox');
+  if (box.style.display === 'block') { box.style.display = 'none'; return; }
+  const r = await fetch('/api/brain/cluster');
+  const d = await r.json();
+  const isZh = currentLang === 'zh';
+  const runs = d.recent_cluster_runs || [];
+  let lines = [
+    `=== 🐝 Matrix AL4 Parallel Multi-Agent Cluster Workbench (${d.version || '0.6.0'}) ===`,
+    `Paradigm: ${d.paradigm}`,
+    `Clusters Launched: ${d.total_clusters_launched || 0} | Total Parallel Workers Spawned: ${d.total_parallel_workers_spawned || 0} (Avg Team Size: ${d.average_team_size || 0})`,
+    `Total Worker Tool Executions: ${d.total_worker_tool_calls || 0} | Cumulative Sub-Context Compression: ${d.cumulative_context_compression_pct || 0}%\n`
+  ];
+  if (!runs.length) {
+    lines.push(isZh
+      ? '  (尚未运行过集群任务 — 在下方选择【🐝 AL4 并行集群分工】或提交复杂多模块工程任务即可并发拉起多子智能体团队！)'
+      : '  (No cluster runs yet — select [🐝 AL4 Parallel Cluster] below or submit a complex multi-part engineering task!)');
+  } else {
+    for (const cr of runs.slice(0, 5)) {
+      lines.push(`▶ [${cr.cluster_id}] Workers=${cr.workers_count} (Verified=${cr.verified_workers_count}) | Speedup=${cr.parallel_speedup_factor}x (${cr.parallel_wave_wall_ms}ms vs serial ${cr.serial_equivalent_worker_ms}ms) | Context Saved=${cr.context_compression_ratio_pct}%`);
+      for (const wh of (cr.worker_handoffs || [])) {
+        lines.push(`    • ${wh.worker_id} [${wh.role} · ${wh.specialty}] (${wh.model_used}) -> status=${wh.status} | tools=${(wh.tools_invoked || []).join(',') || 'analysis'} | artifacts=${(wh.verified_artifacts || []).join(',') || 'none'} | compressed=${wh.compression_ratio_pct}%`);
+      }
+      lines.push('');
+    }
+  }
+  box.textContent = lines.join('\n');
+  box.style.display = 'block';
+}
+
 async function toggleGnwBox() {
   const box = document.getElementById('gnwCodeBox');
   if (box.style.display === 'block') { box.style.display = 'none'; return; }
@@ -2758,7 +2814,7 @@ async function toggleGnwBox() {
   const ignLines = (g.recent_ignitions && g.recent_ignitions.length)
     ? g.recent_ignitions.map(ig => `  🔥 Block #${ig.height} [${ig.source_module}] drive=${ig.bottom_up_salience} → peak=${ig.peak_activation} (trajectory: ${(ig.trajectory || []).join(' → ')}) | sync=${ig.synchrony_after}`).join('\n')
     : (isZh ? '  (尚无点火记录)' : '  (No global ignitions recorded yet)');
-  const affHeader = `=== ⚡ Active Inference Free Energy & 4D Interoceptive Neuromodulatory Physics (V0.5.3) ===\n`
+  const affHeader = `=== ⚡ Active Inference Free Energy & 4D Interoceptive Neuromodulatory Physics (V0.6.0) ===\n`
     + `Variational Free Energy F(t)=${vfe.F_total ?? '--'} | Slope dF/dt=${vfe.dF_dt ?? '--'} | Reentrant Causal Coupling Φ_reentrant=${rci.reentrant_phi_index ?? '--'} | Regime=${ph.dominant_dynamical_regime || 'homeostatic_equilibrium'}\n`
     + `4D Neuromodulators: Urgency(NE)=${nm.norepinephrine_urgency ?? '--'} | Epistemic(ACh)=${nm.acetylcholine_epistemic_tension ?? '--'} | Curiosity(CUR)=${nm.curiosity_exploratory_drive ?? '--'} | Epiphany(DA)=${nm.dopamine_epiphany_burst ?? '--'} (Aha! bursts=${aff.epiphany_events_count ?? 0})\n`
     + `Modulated Runtime Physics: LLM_temp=${ph.effective_llm_temperature ?? '--'} (DMN_temp=${ph.effective_dmn_exploration_temperature ?? '--'}) | ReAct_max_steps=${ph.effective_react_max_steps ?? '--'} | RiskAversion=${ph.game_theory_risk_aversion_gain ?? '--'}x | SynapticPlasticity=${ph.synaptic_plasticity_gain ?? '--'}x | GNW_Δθ=${ph.gnw_theta_shift ?? '--'}\n\n`;
@@ -2811,7 +2867,7 @@ async function toggleGenomeCode() {
   const hist = (d.evolution_history && d.evolution_history.length)
     ? d.evolution_history.map(e => `  • #${e.height} Kernel v${e.kernel_version} (${e.prev_fitness} → ${e.new_fitness}${e.synthesized_skill_name ? ', +' + e.synthesized_skill_name : ''}, by ${e.agent_model_id}): ${e.summary}`).join('\n')
     : '  • Genesis Kernel v1';
-  box.textContent = `=== 0. Controlled Non-Self-Destructive Evolution Safeguards (V0.5.3) ===\n`
+  box.textContent = `=== 0. Controlled Non-Self-Destructive Evolution Safeguards (V0.6.0) ===\n`
     + `  Immutable Microkernel Seal: ${mk.intact ? 'INTACT' : 'ALERT'} (${mk.sealed_files_count || 0} core files locked | BLAKE2b=${(mk.seal_root_hash || '').slice(0, 20)}..)\n`
     + `  Deterministic Hard Gate: 16 Fuzz Cases + 3 Block-Seeded Rotating Hidden Trials (<= 65ms, 0 LLM-Critic gaming)\n`
     + `  Shadow -> 5% Canary -> LKG Watchdog: LKG=${JSON.stringify(wd.last_known_good_by_slot || {})} | Rollbacks=${(wd.recent_deadman_rollbacks || []).length}\n`
@@ -2996,10 +3052,12 @@ async function runSingleBrainQuery(q) {
     box.scrollTop = box.scrollHeight;
   }, 420);
   try {
+    const cmSel = document.getElementById('brainClusterMode');
+    const cMode = cmSel ? cmSel.value : 'auto';
     const r = await fetch('/api/brain/query', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({query: q, lang: currentLang})
+      body: JSON.stringify({query: q, lang: currentLang, cluster_mode: cMode})
     });
     const d = await r.json();
     clearInterval(timer);

@@ -1,7 +1,7 @@
 """
-Matrix Core v0.5.3 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Blind Per-Model Platt Calibration, Adversarial Cross-Verification, Universal Tool Fuzz/Canary/GC
-Lifecycle, Active Inference Neuromodulatory Physics, Dynamic `MTX` Metering & Auto-Updater.
+Matrix Core v0.6.0 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Anthropic-Style AL4 Parallel Agent Cluster Workbench, Blind Platt Calibration, Adversarial
+Cross-Verification, Universal Tool Fuzz/Canary/GC Lifecycle, Dynamic `MTX` Metering & Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -68,9 +68,13 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_scarce": "🎯 Urgent Scarcest Need:",
         "k_treasury": "🏛️ Treasury & Vitality:",
         "recent_tx_title": "Recent Wallet Transactions",
-        "qa_box_title": "💬 Matrix Agentic Mother Mind (Multi-Turn Context · Press Enter to Send · Billed in MTX)",
+        "qa_box_title": "💬 Matrix AL4 Parallel Agent Cluster Workbench (Multi-Turn Context · Enter to Send · Billed in MTX)",
         "thinking_gray_msg": "Reasoning & executing",
-        "conv_empty_hint": "💬 Wallet-isolated multi-turn memory ready — type above and press Enter to send (billed at dynamic MTX rate; switching wallets starts a fresh context).",
+        "conv_empty_hint": "💬 AL4 Parallel Agent Cluster Workbench ready — choose [⚡ Auto AL4] or [🐝 AL4 Cluster] above, type a goal, and press Enter (complex tasks decompose into parallel context-isolated sub-agents!).",
+        "cm_auto": "⚡ Auto AL4",
+        "cm_cluster": "🐝 AL4 Cluster",
+        "cm_solo": "🎯 Solo Agent",
+        "btn_cluster_insp": "🐝 Inspect AL4 Cluster",
         "btn_ask": "🚀 Execute / Ask Matrix",
         "btn_ask_queue": "📥 Queue Next",
         "btn_stop_task": "⏹ Stop",
@@ -185,9 +189,13 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "k_scarce": "🎯 母体当前最急需:",
         "k_treasury": "🏛️ 母体金库 & 存活率:",
         "recent_tx_title": "最近钱包收支记录 (Recent Transactions)",
-        "qa_box_title": "💬 Matrix 母体多轮连续干活与对话（按回车直接发送 · 当前钱包专属上下文记忆 · 按次消耗 MTX）",
+        "qa_box_title": "💬 Matrix AL4 并行智能体集群工作台（主控拆解 + 多子智能体并发分工 · 按回车发送 · 按量消耗 MTX）",
         "thinking_gray_msg": "正在推理",
-        "conv_empty_hint": "💬 当前钱包专属多轮上下文记忆已就绪：直接在上方会话框输入并按【回车键 Enter】即可连续对话或执行任务（按动态 MTX 费率扣费，切换钱包自动开启新上下文）。",
+        "conv_empty_hint": "💬 AL4 并行分工智能体集群已就绪：在上方输入框右侧可选择【⚡ 智能自适应】或【🐝 AL4 并行集群】，输入复杂工程/调研目标按【回车键 Enter】即可自动拆解多子智能体并发执行！",
+        "cm_auto": "⚡ 智能自适应",
+        "cm_cluster": "🐝 AL4 并行集群",
+        "cm_solo": "🎯 单智能体快速",
+        "btn_cluster_insp": "🐝 查看 AL4 集群分工",
         "btn_ask": "🚀 执行任务 / 提问母体",
         "btn_ask_queue": "📥 加入队列 / 下一条",
         "btn_stop_task": "⏹ 停止执行",
@@ -1245,11 +1253,36 @@ def run_bitcoin_core_style_client(
         qa_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
         attach_edit_context_menu(qa_entry)
 
+        cluster_mode_state = {"mode": "auto"}
+        cm_combo = ttk.Combobox(
+            qa_row,
+            state="readonly",
+            width=15,
+            font=(FONT_FAMILY, 9, "bold"),
+        )
+
+        def sync_cluster_mode_combo_labels() -> None:
+            opts = [T("cm_auto"), T("cm_cluster"), T("cm_solo")]
+            cm_combo["values"] = opts
+            idx_map = {"auto": 0, "cluster": 1, "solo": 2}
+            cm_combo.current(idx_map.get(cluster_mode_state["mode"], 0))
+
+        def _on_cm_combo_selected(_ev: Any = None) -> None:
+            idx_c = cm_combo.current()
+            cluster_mode_state["mode"] = ("auto", "cluster", "solo")[
+                idx_c if 0 <= idx_c < 3 else 0
+            ]
+
+        cm_combo.bind("<<ComboboxSelected>>", _on_cm_combo_selected)
+        sync_cluster_mode_combo_labels()
+        cm_combo.pack(side="left", padx=(0, 6))
+
         btn_ask_var = tk.StringVar(value=T("btn_ask"))
         btn_stop_task_var = tk.StringVar(value=T("btn_stop_task"))
         btn_preempt_q_var = tk.StringVar(value=T("btn_preempt_queue"))
         btn_clear_q_var = tk.StringVar(value=T("btn_clear_queue"))
         queue_info_var = tk.StringVar(value="")
+        btn_cluster_insp_var = tk.StringVar(value=T("btn_cluster_insp"))
         btn_gnw_var = tk.StringVar(value=T("btn_gnw"))
         btn_skills_var = tk.StringVar(value=T("btn_skills"))
         btn_genome_var = tk.StringVar(value=T("btn_genome"))
@@ -1488,7 +1521,12 @@ def run_bitcoin_core_style_client(
 
             def _work() -> None:
                 try:
-                    res = eng.query_matrix_mind(q, lang=cur_l, on_progress=_on_step)
+                    res = eng.query_matrix_mind(
+                        q,
+                        lang=cur_l,
+                        cluster_mode=cluster_mode_state["mode"],
+                        on_progress=_on_step,
+                    )
                     fee_paid = res.get("fee_paid_mtx", 0)
                     rem_mtx = res.get("remaining_available_mtx", 0)
                     turn_idx = res.get("conversation_turn_index", 1)
@@ -1640,6 +1678,34 @@ def run_bitcoin_core_style_client(
                 )
             except Exception as exc:
                 set_status(str(exc), is_error=True)
+
+        def on_inspect_cluster() -> None:
+            d = eng.get_al4_cluster_state()
+            runs = d.get("recent_cluster_runs") or []
+            is_zh = lang_state["lang"] == "zh"
+            lines = [
+                f"=== 🐝 Matrix AL4 Parallel Multi-Agent Cluster Workbench (v{__version__}) ===",
+                f"Paradigm: {d.get('paradigm')}",
+                f"Clusters Launched: {d.get('total_clusters_launched', 0)} | Parallel Workers Spawned: {d.get('total_parallel_workers_spawned', 0)} (Avg Team Size: {d.get('average_team_size', 0)})",
+                f"Total Worker Tool Calls: {d.get('total_worker_tool_calls', 0)} | Cumulative Sub-Context Compression: {d.get('cumulative_context_compression_pct', 0)}%\n",
+            ]
+            if not runs:
+                lines.append(
+                    "  (尚未运行过集群任务 — 在上方选择【🐝 AL4 并行集群】或输入复杂多步工程任务按回车即可并发拉起多子智能体团队！)"
+                    if is_zh
+                    else "  (No cluster runs yet — select [🐝 AL4 Cluster] above or submit a multi-part engineering task!)"
+                )
+            else:
+                for cr in runs[:5]:
+                    lines.append(
+                        f"▶ [{cr.get('cluster_id')}] Workers={cr.get('workers_count')} (Verified={cr.get('verified_workers_count')}) | Speedup={cr.get('parallel_speedup_factor')}x ({cr.get('parallel_wave_wall_ms')}ms vs serial {cr.get('serial_equivalent_worker_ms')}ms) | Context Saved={cr.get('context_compression_ratio_pct')}%"
+                    )
+                    for wh in cr.get("worker_handoffs") or []:
+                        lines.append(
+                            f"    • {wh.get('worker_id')} [{wh.get('role')} · {wh.get('specialty')}] ({wh.get('model_used')}) -> status={wh.get('status')} | tools={','.join(wh.get('tools_invoked') or []) or 'analysis'} | artifacts={','.join(wh.get('verified_artifacts') or []) or 'none'} | compressed={wh.get('compression_ratio_pct')}%"
+                        )
+                    lines.append("")
+            write_console("\n".join(lines))
 
         def on_inspect_gnw() -> None:
             g = eng.get_gnw_workspace(lang=lang_state["lang"])
@@ -1797,6 +1863,7 @@ def run_bitcoin_core_style_client(
         ).pack(side="right", padx=(6, 0))
         insp_row = tk.Frame(c_qa, bg=BG_CARD)
         insp_row.pack(fill="x", pady=(6, 0))
+        mk_btn(insp_row, btn_cluster_insp_var, on_inspect_cluster, bg="#082f49", fg="#7dd3fc").pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_gnw_var, on_inspect_gnw).pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_skills_var, on_inspect_skills).pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_genome_var, on_inspect_genome).pack(side="left", padx=(0, 6))
@@ -3513,6 +3580,8 @@ def run_bitcoin_core_style_client(
             t_tx_tbl.set(T("tx_table_title"))
             t_blk_tbl.set(T("blk_table_title"))
             status_msg_var.set(T("status_ready"))
+            btn_cluster_insp_var.set(T("btn_cluster_insp"))
+            sync_cluster_mode_combo_labels()
             sync_role_dropdown_labels()
             refresh_all()
 

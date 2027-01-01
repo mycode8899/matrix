@@ -577,6 +577,12 @@ class MatrixCoreEngine:
             skill_library_getter=lambda: self.mind.skill_library,
             on_tool_forged=self._on_agentic_tool_forged,
         )
+        from matrix.al4_agent_cluster import AL4ClusterTelemetryRegistry
+
+        self.al4_cluster_registry = AL4ClusterTelemetryRegistry()
+        self.agentic_executor._cluster_endpoints_getter = (
+            self._candidate_agentic_llm_configs
+        )
 
         self._load_chain_from_disk()
 
@@ -2101,6 +2107,7 @@ class MatrixCoreEngine:
         *,
         on_progress: Any = None,
         agentic_mode: bool | None = None,
+        cluster_mode: str = "auto",
         model: str = "matrix-swarm-deep",
         fee_mtx: int | float | None = None,
         charge_mtx: bool = True,
@@ -2185,17 +2192,35 @@ class MatrixCoreEngine:
             evo_gen = self.mind.evolution_generation
             m2m_neurons = self.get_active_m2m_inference_neurons()
 
+        from matrix.al4_agent_cluster import (
+            run_al4_parallel_agent_cluster,
+            should_activate_al4_cluster,
+        )
+
+        eff_cluster_mode = (
+            "cluster"
+            if model_id == "matrix-cluster-al4"
+            else str(cluster_mode or "auto").strip().lower()
+        )
+        activate_al4_cluster = should_activate_al4_cluster(
+            clean_q, cluster_mode=eff_cluster_mode
+        )
+
         has_distributed_swarm_peers = bool(
             cand_peers or (m2m_neurons and not self._llm_explicitly_bound)
         )
         use_agentic = (
-            bool(agentic_mode)
-            if agentic_mode is not None
+            True
+            if activate_al4_cluster
             else (
-                True
-                if not has_distributed_swarm_peers
-                else query_likely_needs_agentic_tools(
-                    clean_q, active_artifacts=ctx_pkg["active_artifacts"]
+                bool(agentic_mode)
+                if agentic_mode is not None
+                else (
+                    True
+                    if not has_distributed_swarm_peers
+                    else query_likely_needs_agentic_tools(
+                        clean_q, active_artifacts=ctx_pkg["active_artifacts"]
+                    )
                 )
             )
         )
@@ -2346,7 +2371,12 @@ class MatrixCoreEngine:
                         except Exception:
                             pass
 
-                for ac in agent_cands:
+                if activate_al4_cluster and agent_cands:
+                    agent_iter_list = [agent_cands[0]]
+                else:
+                    agent_iter_list = agent_cands
+
+                for ac in agent_iter_list:
                     try:
                         run_handle.raise_if_cancelled({})
                         with self._lock:
@@ -2356,35 +2386,72 @@ class MatrixCoreEngine:
                             mod_temp = float(
                                 self.mind.affective_inference.physics.effective_llm_temperature
                             )
-                        ag_out = run_builtin_agentic_react_loop(
-                            executor=self.agentic_executor,
-                            llm_config=ac["llm_config"],
-                            query=clean_q,
-                            lang=eff_lang,
-                            memories_context=matched,
-                            prior_messages=ctx_pkg["prior_messages"],
-                            active_artifacts=ctx_pkg["active_artifacts"],
-                            max_steps=mod_steps,
-                            sampling_temperature=mod_temp,
-                            on_progress=_emit_prog,
-                            run_handle=run_handle,
-                        )
-                        contrib_peer = (
-                            [
+                        if activate_al4_cluster:
+                            ag_out = run_al4_parallel_agent_cluster(
+                                executor=self.agentic_executor,
+                                candidate_endpoints=agent_cands,
+                                query=clean_q,
+                                lang=eff_lang,
+                                memories_context=matched,
+                                prior_messages=ctx_pkg["prior_messages"],
+                                active_artifacts=ctx_pkg["active_artifacts"],
+                                max_workers=5,
+                                worker_max_steps=max(4, min(10, mod_steps)),
+                                sampling_temperature=mod_temp,
+                                on_progress=_emit_prog,
+                                run_handle=run_handle,
+                            )
+                            self.al4_cluster_registry.record_run(
+                                ag_out["cluster_report"]
+                            )
+                        else:
+                            ag_out = run_builtin_agentic_react_loop(
+                                executor=self.agentic_executor,
+                                llm_config=ac["llm_config"],
+                                query=clean_q,
+                                lang=eff_lang,
+                                memories_context=matched,
+                                prior_messages=ctx_pkg["prior_messages"],
+                                active_artifacts=ctx_pkg["active_artifacts"],
+                                max_steps=mod_steps,
+                                sampling_temperature=mod_temp,
+                                on_progress=_emit_prog,
+                                run_handle=run_handle,
+                            )
+                        is_cluster_run = bool(ag_out.get("al4_cluster_used"))
+                        cl_rep = ag_out.get("cluster_report") or {}
+                        if is_cluster_run:
+                            contrib_peer = [
                                 {
-                                    "miner_address": ac["miner_address"],
-                                    "agent_model_id": ag_out["model_used"],
-                                    "subtask_id": "agentic-1",
+                                    "miner_address": str(wh.get("miner_address") or ""),
+                                    "agent_model_id": str(wh.get("model_used") or ""),
+                                    "subtask_id": str(wh.get("worker_id") or "worker-1"),
                                     "capability": "systems_arch",
-                                    "sandbox_passed": True,
+                                    "sandbox_passed": wh.get("status") != "failed",
                                     "verification_score": 98.0,
-                                    "answer_excerpt": ag_out["final_answer"][:160],
+                                    "answer_excerpt": str(wh.get("distilled_summary") or "")[:160],
                                 }
+                                for wh in (cl_rep.get("worker_handoffs") or [])
+                                if wh.get("miner_address")
+                                and wh.get("miner_address") != my_addr
                             ]
-                            if ac.get("miner_address")
-                            and ac["miner_address"] != my_addr
-                            else []
-                        )
+                        else:
+                            contrib_peer = (
+                                [
+                                    {
+                                        "miner_address": ac["miner_address"],
+                                        "agent_model_id": ag_out["model_used"],
+                                        "subtask_id": "agentic-1",
+                                        "capability": "systems_arch",
+                                        "sandbox_passed": True,
+                                        "verification_score": 98.0,
+                                        "answer_excerpt": ag_out["final_answer"][:160],
+                                    }
+                                ]
+                                if ac.get("miner_address")
+                                and ac["miner_address"] != my_addr
+                                else []
+                            )
                         prior_txt_ag = "\n".join(
                             str(m.get("content") or "")
                             for m in ctx_pkg["prior_messages"]
@@ -2396,6 +2463,11 @@ class MatrixCoreEngine:
                         sb_total_ag = int(ag_out["steps_count"]) + int(
                             ag_out.get("inline_sandbox_verified_count") or 0
                         )
+                        eff_prop_cnt = (
+                            max(1, int(cl_rep.get("workers_count") or 1))
+                            if is_cluster_run
+                            else 1
+                        )
                         wb_ag = compute_dynamic_workload_mtx_fee(
                             model_id,
                             prompt_text=clean_q,
@@ -2404,7 +2476,7 @@ class MatrixCoreEngine:
                             tools_invoked=list(ag_out.get("tools_invoked") or []),
                             tool_observations_chars=obs_chars_ag,
                             forged_tools_count=len(ag_out.get("forged_tools") or []),
-                            proposers_count=1,
+                            proposers_count=eff_prop_cnt,
                             sandbox_verified_count=sb_total_ag,
                             chain_height=cur_h,
                             difficulty_bits=cur_diff,
@@ -2446,12 +2518,17 @@ class MatrixCoreEngine:
                             for e in ui_effects_ag
                         )
                         conv_rec: dict[str, Any] = {}
+                        inf_mode_ag = (
+                            "al4_parallel_agent_cluster"
+                            if is_cluster_run
+                            else "agentic_multi_step_react_executor"
+                        )
                         if my_addr and not conv_cleared_ag:
                             conv_rec = self.conversation_memory.record_completed_turn(
                                 my_addr,
                                 user_query=clean_q,
                                 assistant_response=ag_out["final_answer"],
-                                inference_mode="agentic_multi_step_react_executor",
+                                inference_mode=inf_mode_ag,
                                 fee_paid_mtx=settlement_info["fee_paid_mtx"],
                                 complexity_tier=wb_ag["complexity_tier"],
                                 payment_tx_id=settlement_info["payment_tx_id"],
@@ -2494,24 +2571,35 @@ class MatrixCoreEngine:
                             prompt_excerpt=clean_q,
                         )
                         hidden_trace_ag = (
-                            f"【Matrix 母体分布式进化推理交付 · 1 神经元协同 | Kernel v{k_ver} | "
-                            f"工具步数={ag_out['steps_count']} · 沙箱验算={sb_total_ag} | 真实 Loss={cur_loss}】"
+                            f"【Matrix AL4 并行智能体集群交付 · {eff_prop_cnt} 子智能体并发分工 | "
+                            f"加速比={cl_rep.get('parallel_speedup_factor', 1.0)}x · 上下文压缩={cl_rep.get('context_compression_ratio_pct', 0)}% · 工具步数={len(ag_out['tools_invoked'])}】"
+                            if is_cluster_run
+                            else (
+                                f"【Matrix 母体分布式进化推理交付 · 1 神经元协同 | Kernel v{k_ver} | "
+                                f"工具步数={ag_out['steps_count']} · 沙箱验算={sb_total_ag} | 真实 Loss={cur_loss}】"
+                            )
+                        )
+                        critic_ag = (
+                            f"AL4 Parallel Agent Cluster ({eff_prop_cnt} isolated workers · {cl_rep.get('parallel_speedup_factor', 1.0)}x speedup · {cl_rep.get('context_compression_ratio_pct', 0)}% context compression)"
+                            if is_cluster_run
+                            else f"Agentic Multi-Step Executor ({ag_out['model_used']}) invoked {len(ag_out['tools_invoked'])} tools"
                         )
                         resp_ag: dict[str, Any] = {
                             "query": clean_q,
                             "lang": eff_lang,
                             "model": model_id,
-                            "inference_mode": "agentic_multi_step_react_executor",
+                            "inference_mode": inf_mode_ag,
                             "honest_zero_template": True,
-                            "proposers_count": 1,
+                            "proposers_count": eff_prop_cnt,
                             "sandbox_verified_count": sb_total_ag,
                             "sandbox_rejected_count": 0,
-                            "critic_summary": f"Agentic Multi-Step Executor ({ag_out['model_used']}) invoked {len(ag_out['tools_invoked'])} tools",
+                            "critic_summary": critic_ag,
                             "proposers_trace": [],
                             "minted_skills": list(ag_out.get("forged_tools") or []),
                             "neural_routing": self.mind.neural_router.forward(q_vec),
                             "gnw_workspace": gnw_snap,
                             "affective_active_inference": aff_snap_ag,
+                            "al4_cluster": cl_rep if is_cluster_run else None,
                             "agentic_execution": ag_out,
                             "ui_effects": ui_effects_ag,
                             "unconsumed_queued_messages": list(
@@ -3582,6 +3670,9 @@ class MatrixCoreEngine:
         eff_lang = normalize_lang(lang or self.ui_lang)
         with self._lock:
             return self.mind.affective_inference.snapshot(lang=eff_lang)
+
+    def get_al4_cluster_state(self) -> dict[str, Any]:
+        return self.al4_cluster_registry.snapshot()
 
     def run_empirical_ablation_benchmark(self, seed: int = 20270503) -> dict[str, Any]:
         """
@@ -5021,17 +5112,25 @@ class MatrixCoreEngine:
             cand_peers or (m2m_neurons and not self._llm_explicitly_bound)
         )
         use_external_fc = bool(caller_tools and caller_tool_choice != "none")
+        raw_api_cluster = str(payload.get("cluster_mode") or "").strip().lower()
+        api_force_cluster = bool(
+            model_id == "matrix-cluster-al4" or raw_api_cluster == "cluster"
+        )
         use_server_agentic = (
             not use_external_fc
             and (
-                bool(payload["matrix_agentic"])
-                if payload.get("matrix_agentic") is not None
+                True
+                if api_force_cluster
                 else (
-                    True
-                    if not has_api_distributed_peers
-                    else query_likely_needs_agentic_tools(
-                        single_turn_query,
-                        active_artifacts=api_ctx_pkg["active_artifacts"],
+                    bool(payload["matrix_agentic"])
+                    if payload.get("matrix_agentic") is not None
+                    else (
+                        True
+                        if not has_api_distributed_peers
+                        else query_likely_needs_agentic_tools(
+                            single_turn_query,
+                            active_artifacts=api_ctx_pkg["active_artifacts"],
+                        )
                     )
                 )
             )
@@ -5094,44 +5193,99 @@ class MatrixCoreEngine:
                     continue
 
         elif use_server_agentic:
-            for ac in self._candidate_agentic_llm_configs():
+            from matrix.al4_agent_cluster import (
+                run_al4_parallel_agent_cluster,
+                should_activate_al4_cluster,
+            )
+
+            api_cands = self._candidate_agentic_llm_configs()
+            api_run_cluster = should_activate_al4_cluster(
+                single_turn_query,
+                cluster_mode="cluster" if api_force_cluster else (raw_api_cluster or "auto"),
+            )
+            iter_api_cands = [api_cands[0]] if (api_run_cluster and api_cands) else api_cands
+            for ac in iter_api_cands:
                 try:
-                    ag_res = run_builtin_agentic_react_loop(
-                        executor=self.agentic_executor,
-                        llm_config=ac["llm_config"],
-                        query=single_turn_query,
-                        lang=eff_lang,
-                        memories_context=matched,
-                        prior_messages=caller_prior_msgs,
-                        active_artifacts=api_ctx_pkg["active_artifacts"],
-                        max_steps=14,
-                    )
+                    if api_run_cluster:
+                        ag_res = run_al4_parallel_agent_cluster(
+                            executor=self.agentic_executor,
+                            candidate_endpoints=api_cands,
+                            query=single_turn_query,
+                            lang=eff_lang,
+                            memories_context=matched,
+                            prior_messages=caller_prior_msgs,
+                            active_artifacts=api_ctx_pkg["active_artifacts"],
+                            max_workers=5,
+                            worker_max_steps=8,
+                        )
+                        self.al4_cluster_registry.record_run(ag_res["cluster_report"])
+                    else:
+                        ag_res = run_builtin_agentic_react_loop(
+                            executor=self.agentic_executor,
+                            llm_config=ac["llm_config"],
+                            query=single_turn_query,
+                            lang=eff_lang,
+                            memories_context=matched,
+                            prior_messages=caller_prior_msgs,
+                            active_artifacts=api_ctx_pkg["active_artifacts"],
+                            max_steps=14,
+                        )
                     agentic_exec_meta = ag_res
+                    is_api_cl = bool(ag_res.get("al4_cluster_used"))
+                    cl_api_rep = ag_res.get("cluster_report") or {}
                     sb_total_api = int(ag_res["steps_count"]) + int(
                         ag_res.get("inline_sandbox_verified_count") or 0
                     )
-                    contrib_peer = (
-                        [
+                    if is_api_cl:
+                        contrib_peer = [
                             {
-                                "miner_address": ac["miner_address"],
-                                "agent_model_id": ag_res["model_used"],
-                                "subtask_id": "agentic-1",
+                                "miner_address": str(wh.get("miner_address") or ""),
+                                "agent_model_id": str(wh.get("model_used") or ""),
+                                "subtask_id": str(wh.get("worker_id") or "worker-1"),
                                 "capability": "systems_arch",
-                                "sandbox_passed": True,
+                                "sandbox_passed": wh.get("status") != "failed",
                                 "verification_score": 98.0,
-                                "answer_excerpt": ag_res["final_answer"][:160],
+                                "answer_excerpt": str(wh.get("distilled_summary") or "")[:160],
                             }
+                            for wh in (cl_api_rep.get("worker_handoffs") or [])
+                            if wh.get("miner_address")
+                            and wh.get("miner_address") != payer_addr
                         ]
-                        if ac.get("miner_address")
-                        and ac["miner_address"] != payer_addr
-                        else []
-                    )
+                    else:
+                        contrib_peer = (
+                            [
+                                {
+                                    "miner_address": ac["miner_address"],
+                                    "agent_model_id": ag_res["model_used"],
+                                    "subtask_id": "agentic-1",
+                                    "capability": "systems_arch",
+                                    "sandbox_passed": True,
+                                    "verification_score": 98.0,
+                                    "answer_excerpt": ag_res["final_answer"][:160],
+                                }
+                            ]
+                            if ac.get("miner_address")
+                            and ac["miner_address"] != payer_addr
+                            else []
+                        )
                     swarm_out = {
-                        "inference_mode": "agentic_multi_step_react_executor",
-                        "proposers_count": 1,
+                        "inference_mode": (
+                            "al4_parallel_agent_cluster"
+                            if is_api_cl
+                            else "agentic_multi_step_react_executor"
+                        ),
+                        "proposers_count": (
+                            max(1, int(cl_api_rep.get("workers_count") or 1))
+                            if is_api_cl
+                            else 1
+                        ),
                         "sandbox_verified_count": sb_total_api,
                         "sandbox_rejected_count": 0,
-                        "critic_summary": f"Agentic Multi-Step Executor ({ag_res['model_used']}) executed {ag_res['steps_count']} tool steps",
+                        "critic_summary": (
+                            f"AL4 Parallel Agent Cluster ({cl_api_rep.get('workers_count', 1)} isolated workers · {cl_api_rep.get('parallel_speedup_factor', 1.0)}x speedup)"
+                            if is_api_cl
+                            else f"Agentic Multi-Step Executor ({ag_res['model_used']}) executed {ag_res['steps_count']} tool steps"
+                        ),
                         "proposers_trace": [],
                         "subtasks_plan": [],
                         "capability_gap_report": {"coverage_counts": {}},
@@ -5141,6 +5295,7 @@ class MatrixCoreEngine:
                         "gnw_workspace": self.mind.gnw.snapshot(lang=eff_lang),
                         "honeybee_decision": {},
                         "game_theory": {},
+                        "al4_cluster": cl_api_rep if is_api_cl else None,
                         "contributing_peer_miners": contrib_peer,
                         "final_answer": ag_res["final_answer"],
                     }

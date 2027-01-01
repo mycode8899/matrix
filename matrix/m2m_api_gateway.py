@@ -71,12 +71,20 @@ MATRIX_API_MODELS: dict[str, dict[str, Any]] = {
         "description_en": "Deterministic AST Sandbox Math, Logic & Security Verification Audit (3 MTX)",
         "description_zh": "确定性 AST 沙箱数学精算与对抗性逻辑安全审计 (3 MTX)",
     },
+    "matrix-cluster-al4": {
+        "id": "matrix-cluster-al4",
+        "task_type": "al4_parallel_cluster",
+        "min_fee_mtx": 10,
+        "description_en": "Anthropic-Style AL4 Parallel Sub-Agent Cluster: Lead Architect + Parallel Isolated Workers + Context Compression (10 MTX)",
+        "description_zh": "Anthropic 范式 AL4 并行分工智能体集群：主控拆解 + 多子智能体独立上下文并发执行与压缩验收 (10 MTX)",
+    },
 }
 
 TASK_TYPE_TO_MODEL_ID: dict[str, str] = {
     "deep_synthesis": "matrix-swarm-deep",
     "code_architect": "matrix-swarm-architect",
     "fact_audit": "matrix-swarm-audit",
+    "al4_parallel_cluster": "matrix-cluster-al4",
 }
 
 
@@ -121,6 +129,7 @@ GENESIS_DYNAMIC_BASE_FEE_BY_MODEL: dict[str, float] = {
     "matrix-swarm-audit": 0.20,
     "matrix-swarm-deep": 0.25,
     "matrix-swarm-architect": 0.40,
+    "matrix-cluster-al4": 0.45,
 }
 GENESIS_DYNAMIC_MAX_CAP_MTX: float = 15.0
 GENESIS_INPUT_TOKEN_RATE_MTX: float = 0.0005    # 0.50 MTX / 1K input & observation tokens

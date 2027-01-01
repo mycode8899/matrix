@@ -728,6 +728,54 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "spawn_agent_cluster",
+            "description": (
+                "Anthropic-Style AL4 Parallel Sub-Agent Cluster (`V0.6.0`): Fan out 2 to 6 NON-OVERLAPPING "
+                "parallel worker sub-agents (`ThreadPoolExecutor`), each running inside its OWN isolated sub-context "
+                "window with full workspace/research/code/test tools, then receive verified & compressed handoff packets!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {
+                        "type": "string",
+                        "description": "High-level parent goal shared across the cluster.",
+                    },
+                    "subtasks": {
+                        "type": "array",
+                        "description": "2 to 6 non-overlapping parallel sub-agent work orders.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "role": {"type": "string"},
+                                "specialty": {
+                                    "type": "string",
+                                    "enum": [
+                                        "research",
+                                        "code_build",
+                                        "test_verify",
+                                        "security_audit",
+                                        "data_analysis",
+                                    ],
+                                },
+                                "owned_files": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                },
+                                "objective": {"type": "string"},
+                                "acceptance_criteria": {"type": "string"},
+                            },
+                            "required": ["role", "objective"],
+                        },
+                    },
+                },
+                "required": ["goal", "subtasks"],
+            },
+        },
+    },
 )
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
@@ -1003,6 +1051,8 @@ class MatrixAgenticExecutor:
         self._meta_evolution_fn = meta_evolution_fn
         self._skill_library_getter = skill_library_getter
         self._on_tool_forged = on_tool_forged
+        self._cluster_endpoints_getter: Callable[[], list[dict[str, Any]]] | None = None
+        self._workspace_io_lock = threading.RLock()
         self.allow_loopback_fetch = bool(allow_loopback_fetch)
         self.web_search_endpoint_override = str(web_search_endpoint_override or "").strip()
         self.total_tasks_executed: int = 0
@@ -1545,12 +1595,14 @@ class MatrixAgenticExecutor:
             self.microkernel_guard.assert_path_writable(fp)
         except ImmutableKernelViolationError as mk_exc:
             return {"ok": False, "security_boundary": True, "error": str(mk_exc)}
-        fp.parent.mkdir(parents=True, exist_ok=True)
-        if append and fp.exists():
-            with open(fp, "a", encoding="utf-8") as f:
-                f.write(content)
-        else:
-            fp.write_text(content, encoding="utf-8")
+        with self._workspace_io_lock:
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            if append and fp.exists():
+                with open(fp, "a", encoding="utf-8") as f:
+                    f.write(content)
+            else:
+                fp.write_text(content, encoding="utf-8")
+            total_lines = len(fp.read_text(encoding="utf-8", errors="replace").splitlines())
         rel_norm = self._display_path(fp)
         return {
             "ok": True,
@@ -1558,7 +1610,7 @@ class MatrixAgenticExecutor:
             "path": rel_norm,
             "absolute_path": str(fp),
             "bytes_written": len(content.encode("utf-8")),
-            "total_lines": len(fp.read_text(encoding="utf-8", errors="replace").splitlines()),
+            "total_lines": total_lines,
         }
 
     def tool_edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -1574,18 +1626,19 @@ class MatrixAgenticExecutor:
             self.microkernel_guard.assert_path_writable(fp)
         except ImmutableKernelViolationError as mk_exc:
             return {"ok": False, "security_boundary": True, "error": str(mk_exc)}
-        if not fp.exists() or not fp.is_file():
-            return {"ok": False, "error": f"File `{rel}` does not exist in workspace"}
-        existing = fp.read_text(encoding="utf-8", errors="replace")
-        occurrences = existing.count(target)
-        if occurrences == 0:
-            return {
-                "ok": False,
-                "path": rel,
-                "error": "Exact `target` text not found in file; call `read_file` first to verify exact whitespace.",
-            }
-        updated = existing.replace(target, replacement)
-        fp.write_text(updated, encoding="utf-8")
+        with self._workspace_io_lock:
+            if not fp.exists() or not fp.is_file():
+                return {"ok": False, "error": f"File `{rel}` does not exist in workspace"}
+            existing = fp.read_text(encoding="utf-8", errors="replace")
+            occurrences = existing.count(target)
+            if occurrences == 0:
+                return {
+                    "ok": False,
+                    "path": rel,
+                    "error": "Exact `target` text not found in file; call `read_file` first to verify exact whitespace.",
+                }
+            updated = existing.replace(target, replacement)
+            fp.write_text(updated, encoding="utf-8")
         rel_norm = self._display_path(fp)
         return {
             "ok": True,
@@ -2012,6 +2065,44 @@ class MatrixAgenticExecutor:
             timeout_sec=float(args.get("timeout_sec") or 90.0),
         )
 
+    def tool_spawn_agent_cluster(self, args: dict[str, Any]) -> dict[str, Any]:
+        from matrix.al4_agent_cluster import run_al4_parallel_agent_cluster
+
+        goal = str(args.get("goal") or args.get("query") or "").strip()
+        raw_subs = args.get("subtasks")
+        if not goal:
+            return {"ok": False, "error": "Missing required `goal` for `spawn_agent_cluster`"}
+        eps = (
+            self._cluster_endpoints_getter()
+            if callable(self._cluster_endpoints_getter)
+            else []
+        )
+        if not eps:
+            return {
+                "ok": False,
+                "error": "No live LLM endpoints configured on this node for parallel sub-agent cluster execution",
+            }
+        out = run_al4_parallel_agent_cluster(
+            executor=self,
+            candidate_endpoints=eps,
+            query=goal,
+            preset_subtasks=raw_subs if isinstance(raw_subs, list) else None,
+            max_workers=int(args.get("max_workers") or 5),
+            worker_max_steps=int(args.get("worker_max_steps") or 6),
+            run_handle=self.current_run_handle(),
+        )
+        rep = out.get("cluster_report") or {}
+        return {
+            "ok": True,
+            "cluster_id": rep.get("cluster_id"),
+            "workers_count": rep.get("workers_count"),
+            "parallel_speedup_factor": rep.get("parallel_speedup_factor"),
+            "context_compression_ratio_pct": rep.get("context_compression_ratio_pct"),
+            "verified_workspace_artifacts": out.get("verified_workspace_artifacts", []),
+            "worker_handoffs": rep.get("worker_handoffs", []),
+            "synthesized_summary": out.get("final_answer", ""),
+        }
+
     def tool_evolve_matrix_architecture(self, args: dict[str, Any]) -> dict[str, Any]:
         act = str(args.get("action") or "inspect_roadmap_and_codebase").strip().lower()
         req_stage = str(args.get("rollout_stage") or "active_lkg").strip().lower()
@@ -2115,6 +2206,14 @@ class MatrixAgenticExecutor:
             }
 
         # V0.5.3 Gate 1: Reject tautological unit tests (`assert True` or never invoking target function)
+        import ast
+        from matrix.empirical_verification import audit_unit_test_invokes_function
+        from matrix.skill_forge import DeterministicMockCapabilityCtx
+
+        with self._workspace_io_lock:
+            return self._tool_forge_tool_locked(code_str=code_str, test_str=test_str)
+
+    def _tool_forge_tool_locked(self, *, code_str: str, test_str: str) -> dict[str, Any]:
         import ast
         from matrix.empirical_verification import audit_unit_test_invokes_function
         from matrix.skill_forge import DeterministicMockCapabilityCtx
@@ -2284,6 +2383,7 @@ class MatrixAgenticExecutor:
             "control_matrix_self": self.tool_control_matrix_self,
             "forge_tool": self.tool_forge_tool,
             "evolve_matrix_architecture": self.tool_evolve_matrix_architecture,
+            "spawn_agent_cluster": self.tool_spawn_agent_cluster,
         }
         fn = dispatch.get(clean_name)
 
@@ -2447,7 +2547,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.5.3",
+            "version": "matrix-unified-tool-forge/0.6.0",
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),
@@ -2873,6 +2973,9 @@ def run_builtin_agentic_react_loop(
     sampling_temperature: float = 0.15,
     on_progress: Callable[[str], None] | None = None,
     run_handle: AgenticRunHandle | None = None,
+    role_system_preamble: str = "",
+    exclude_tools: set[str] | None = None,
+    consume_mid_run_steers: bool = True,
 ) -> dict[str, Any]:
     """
     Execute an Antigravity-style Multi-Step Autonomous ReAct & Self-Researching Loop:
@@ -2889,7 +2992,12 @@ def run_builtin_agentic_react_loop(
 
     _ = _rel_or_abs_artifact_label
     is_en = str(lang or "").lower().startswith("en")
-    init_schemas = executor.get_unified_tools_schema()
+    excluded_set = set(exclude_tools or ())
+    init_schemas = [
+        s
+        for s in executor.get_unified_tools_schema()
+        if s["function"]["name"] not in excluded_set
+    ]
     tools_desc_lines = [
         f"- `{t['function']['name']}`: {t['function']['description']} | params={json.dumps(t['function']['parameters']['properties'])}"
         for t in init_schemas
@@ -2926,8 +3034,10 @@ def run_builtin_agentic_react_loop(
         pre_arch_directive = str(pre_hook_out.get("architectural_directive") or "").strip()
     pre_arch_block = f"\n{pre_arch_directive}\n" if pre_arch_directive else ""
 
+    role_hdr = f"{role_system_preamble.strip()}\n\n" if role_system_preamble.strip() else ""
     sys_prompt = (
-        "You are Matrix Mother Mind V0.5.2 — a self-evolving, controlled-evolution, Active-Inference autonomous AI execution runtime living on the user's computer.\n"
+        f"{role_hdr}"
+        "You are Matrix Mother Mind V0.6.0 — an AL4 parallel agentic execution runtime living on the user's computer.\n"
         f"{host_env_txt}"
         f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}` | Evolved Architecture Dir: `{executor.arch_director.arch_root}`\n"
         f"{active_files_txt}{pre_arch_block}\n"
@@ -3013,7 +3123,7 @@ def run_builtin_agentic_react_loop(
             if eff_handle is not None:
                 eff_handle.raise_if_cancelled(_build_partial_cancel_payload)
                 # Antigravity Mid-Run Steer: consume any live user instructions submitted while previous step ran!
-                live_steers = eff_handle.pop_steers()
+                live_steers = eff_handle.pop_steers() if consume_mid_run_steers else []
                 if live_steers:
                     steered_messages.extend(live_steers)
                     executor.total_mid_run_steers += len(live_steers)
@@ -3043,7 +3153,11 @@ def run_builtin_agentic_react_loop(
 
             # Re-query unified tool schemas on EVERY step so any tool hot-mounted via `forge_tool`
             # on Step k is immediately exposed in `tools_schema` on Step k + 1!
-            live_schemas = executor.get_unified_tools_schema()
+            live_schemas = [
+                s
+                for s in executor.get_unified_tools_schema()
+                if s["function"]["name"] not in excluded_set
+            ]
             msg_obj, raw_txt, model_used = _call_llm_messages_with_optional_tools(
                 llm_config,
                 messages,
@@ -3062,7 +3176,7 @@ def run_builtin_agentic_react_loop(
                 # without having tried `control_matrix_self` or `forge_tool`, intercept & self-correct once!
                 if (
                     not helpless_reflex_corrected
-                    and not steps_trace
+                    and len(steps_trace) <= 3
                     and step_idx < int(max_steps)
                     and cand_final
                     and _HELPLESS_REFUSAL_RE.search(cand_final)
