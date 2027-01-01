@@ -590,6 +590,7 @@ def run_swarm_evolutionary_inference(
     hot_metacognition: Any = None,
     local_conversation_context: str = "",
     diversity_controller: Any = None,
+    affective_engine: Any = None,
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
@@ -911,10 +912,15 @@ def run_swarm_evolutionary_inference(
         stage1_assignments.append((extra_n, fallback_st, ang))
 
     stage1_results_by_subtask: dict[str, list[dict[str, Any]]] = {}
+    eff_stage1_temp = (
+        float(affective_engine.physics.effective_llm_temperature)
+        if affective_engine is not None and hasattr(affective_engine, "physics")
+        else 0.2
+    )
     if stage1_assignments:
         with ThreadPoolExecutor(max_workers=max(1, len(stage1_assignments))) as pool:
             fut_map = {
-                pool.submit(_invoke_neuron, n_obj, st_obj, ang_txt, "", 0.2): (
+                pool.submit(_invoke_neuron, n_obj, st_obj, ang_txt, "", eff_stage1_temp): (
                     n_obj,
                     st_obj,
                     ang_txt,
@@ -1148,9 +1154,21 @@ def run_swarm_evolutionary_inference(
                     bottom_up_salience=bu_drive,
                 )
             )
+        base_gnw_theta = (
+            gnw_ws_Engine.emergent_colony_theta
+            if gnw_ws_Engine.emergent_colony_theta is not None
+            else gnw_ws_Engine.theta_ignition
+        )
+        eff_gnw_theta = max(
+            0.54,
+            min(
+                0.80,
+                float(base_gnw_theta) + float(getattr(gnw_ws_Engine, "neuromodulatory_theta_shift", 0.0)),
+            ),
+        )
         gnw_comp = gnw_ws_Engine.run_recurrent_ignition_competition(
             prop_coalitions,
-            theta_override=gnw_ws_Engine.emergent_colony_theta,
+            theta_override=eff_gnw_theta,
         )
         comp_by_id = {c["coalition_id"]: c for c in gnw_comp}
         for idx, prop in enumerate(proposals):

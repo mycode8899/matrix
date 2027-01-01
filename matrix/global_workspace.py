@@ -144,6 +144,7 @@ class GlobalNeuronalWorkspace:
         self.ema_confidence: float = 0.5
         self.theta_ignition: float = THETA_IGNITION
         self.emergent_colony_theta: float | None = None
+        self.neuromodulatory_theta_shift: float = 0.0
         self.continuous_stream_vec: list[float] = [0.0] * WORKSPACE_DIM
         self.workspace_digest: str = self._compute_workspace_digest()
 
@@ -619,6 +620,22 @@ class GlobalNeuronalWorkspace:
                 self.emergent_colony_theta
                 if self.emergent_colony_theta is not None
                 else self.theta_ignition
+            ),
+            "neuromodulatory_theta_shift": self.neuromodulatory_theta_shift,
+            "neuromodulated_effective_theta": round(
+                max(
+                    0.54,
+                    min(
+                        0.80,
+                        (
+                            self.emergent_colony_theta
+                            if self.emergent_colony_theta is not None
+                            else self.theta_ignition
+                        )
+                        + self.neuromodulatory_theta_shift,
+                    ),
+                ),
+                4,
             ),
             "continuous_stream_active": sum(abs(x) for x in self.continuous_stream_vec)
             > 1e-9,

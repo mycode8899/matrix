@@ -1817,6 +1817,9 @@ class MatrixCoreEngine:
                     "self_narrative": (
                         hot.get("autobiographical_self_model") or {}
                     ).get("self_narrative"),
+                    "interoceptive_self_report": (
+                        hot.get("autobiographical_self_model") or {}
+                    ).get("interoceptive_self_report"),
                 },
                 "dmn_kuramoto_heartbeat": {
                     "mode": (hot.get("dmn_resting_network") or {}).get("current_mode"),
@@ -1831,6 +1834,9 @@ class MatrixCoreEngine:
                 "ant_colony_threshold": sc.get("ant_sensory_threshold"),
                 "honeybee_cross_inhibition": sc.get("honeybee_cross_inhibition"),
                 "game_theory_decisions": gt.get("conscious_executive_decisions"),
+                "affective_active_inference": self.get_affective_inference_state(
+                    lang=cur_l
+                ),
             }
 
         if act in ("inspect_genome_and_tools", "inspect_genome"):
@@ -2343,6 +2349,13 @@ class MatrixCoreEngine:
                 for ac in agent_cands:
                     try:
                         run_handle.raise_if_cancelled({})
+                        with self._lock:
+                            mod_steps = int(
+                                self.mind.affective_inference.physics.effective_react_max_steps
+                            )
+                            mod_temp = float(
+                                self.mind.affective_inference.physics.effective_llm_temperature
+                            )
                         ag_out = run_builtin_agentic_react_loop(
                             executor=self.agentic_executor,
                             llm_config=ac["llm_config"],
@@ -2351,7 +2364,8 @@ class MatrixCoreEngine:
                             memories_context=matched,
                             prior_messages=ctx_pkg["prior_messages"],
                             active_artifacts=ctx_pkg["active_artifacts"],
-                            max_steps=14,
+                            max_steps=mod_steps,
+                            sampling_temperature=mod_temp,
                             on_progress=_emit_prog,
                             run_handle=run_handle,
                         )
@@ -2448,7 +2462,30 @@ class MatrixCoreEngine:
                         with self._lock:
                             cur_loss = self.mind.model_training_loss()
                             cur_iq = self.mind.mind_iq_index()
+                            had_retry_fix = any(
+                                '"ok": false' in str(s.get("observation_preview", "")).lower()
+                                for s in (ag_out.get("steps_trace") or [])
+                            )
+                            self.mind.affective_inference.observe_runtime_interaction(
+                                sandbox_rejections=0,
+                                sandbox_verifications=sb_total_ag,
+                                runtime_errors=0,
+                                forged_tools_count=len(ag_out.get("forged_tools") or []),
+                                resolved_after_retry=had_retry_fix,
+                                hot_auroc2=self.mind.hot_metacognition.type2_auroc2(),
+                                hot_blind_spots_count=len(
+                                    self.mind.hot_metacognition.cognitive_blind_spots()
+                                ),
+                                gnw_access_index=self.mind.gnw.conscious_access_index(),
+                                neural_empirical_loss=cur_loss,
+                            )
+                            self.mind.gnw.neuromodulatory_theta_shift = (
+                                self.mind.affective_inference.physics.gnw_theta_shift
+                            )
                             gnw_snap = self.mind.gnw.snapshot(lang=eff_lang)
+                            aff_snap_ag = self.mind.affective_inference.snapshot(
+                                lang=eff_lang
+                            )
                         self.diversity_controller.record_task_feedback(
                             is_external_paid=bool(charge_mtx),
                             succeeded=True,
@@ -2474,6 +2511,7 @@ class MatrixCoreEngine:
                             "minted_skills": list(ag_out.get("forged_tools") or []),
                             "neural_routing": self.mind.neural_router.forward(q_vec),
                             "gnw_workspace": gnw_snap,
+                            "affective_active_inference": aff_snap_ag,
                             "agentic_execution": ag_out,
                             "ui_effects": ui_effects_ag,
                             "unconsumed_queued_messages": list(
@@ -2549,6 +2587,7 @@ class MatrixCoreEngine:
                         hot_metacognition=self.mind.hot_metacognition,
                         local_conversation_context=ctx_pkg["swarm_context_block"],
                         diversity_controller=self.diversity_controller,
+                        affective_engine=self.mind.affective_inference,
                     )
                 except BaseException as exc_sw:
                     sw_box["err"] = exc_sw
@@ -2642,6 +2681,26 @@ class MatrixCoreEngine:
             )
             cur_loss = self.mind.model_training_loss()
             cur_iq = self.mind.mind_iq_index()
+            self.mind.affective_inference.observe_runtime_interaction(
+                sandbox_rejections=int(swarm_out.get("sandbox_rejected_count", 0) or 0),
+                sandbox_verifications=int(swarm_out.get("sandbox_verified_count", 0) or 0),
+                runtime_errors=0 if is_real_delivery else 1,
+                forged_tools_count=len(swarm_out.get("minted_skills") or []),
+                resolved_after_retry=bool(
+                    int(swarm_out.get("sandbox_rejected_count", 0) or 0) > 0
+                    and int(swarm_out.get("sandbox_verified_count", 0) or 0) > 0
+                ),
+                hot_auroc2=self.mind.hot_metacognition.type2_auroc2(),
+                hot_blind_spots_count=len(
+                    self.mind.hot_metacognition.cognitive_blind_spots()
+                ),
+                gnw_access_index=self.mind.gnw.conscious_access_index(),
+                neural_empirical_loss=cur_loss,
+            )
+            self.mind.gnw.neuromodulatory_theta_shift = (
+                self.mind.affective_inference.physics.gnw_theta_shift
+            )
+            aff_snap_sw = self.mind.affective_inference.snapshot(lang=eff_lang)
         self.diversity_controller.record_task_feedback(
             is_external_paid=bool(charge_mtx),
             succeeded=bool(is_real_delivery),
@@ -2664,6 +2723,7 @@ class MatrixCoreEngine:
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "affective_active_inference": aff_snap_sw,
             "honeybee_decision": swarm_out.get("honeybee_decision"),
             "game_theory": swarm_out.get("game_theory"),
             "subtasks_plan": swarm_out.get("subtasks_plan", []),
@@ -2713,6 +2773,9 @@ class MatrixCoreEngine:
                 gnw_access_index=self.mind.gnw.conscious_access_index(),
                 gnw_ema_confidence=self.mind.gnw.ema_confidence,
                 lang=eff_lang,
+                interoceptive_report=self.mind.affective_inference.interoceptive_self_report(
+                    lang=eff_lang
+                ),
             )
             snap["dmn_resting_network"] = self.mind.dmn.snapshot(lang=eff_lang)
             return snap
@@ -3515,6 +3578,11 @@ class MatrixCoreEngine:
                 lang=eff_lang,
             )
 
+    def get_affective_inference_state(self, lang: str = "") -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        with self._lock:
+            return self.mind.affective_inference.snapshot(lang=eff_lang)
+
     def get_game_theory_state(self) -> dict[str, Any]:
         with self._lock:
             return self.game_theory.snapshot()
@@ -3555,6 +3623,9 @@ class MatrixCoreEngine:
             hot_conf = self.mind.hot_metacognition.calibrated_executive_confidence(
                 self.mind.gnw.ema_confidence
             )
+            risk_gain = (
+                self.mind.affective_inference.physics.game_theory_risk_aversion_gain
+            )
             return self.game_theory.decide_whether_to_act(
                 action_domain=action_domain,
                 action_subject=action_subject,
@@ -3565,6 +3636,7 @@ class MatrixCoreEngine:
                 metacognitive_confidence=hot_conf,
                 counterparty_id=counterparty_id,
                 counterparty_trust_override=counterparty_trust_override,
+                risk_aversion_gain=risk_gain,
             )
 
     def submit_proposal_commitment(
@@ -4613,21 +4685,35 @@ class MatrixCoreEngine:
             rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
-            api_ok = swarm_out["inference_mode"] != "no_live_llm_neurons_online"
-            if not api_ok and len(single_turn_query.strip()) >= 8:
+            hire_ok = swarm_out["inference_mode"] != "no_live_llm_neurons_online"
+            if not hire_ok and len(clean_prompt.strip()) >= 8:
                 self.mind.submit_external_inquiry(
-                    single_turn_query, topic="External Paid API Unresolved Demand"
+                    clean_prompt, topic="External Paid Hire-Mind Unresolved Demand"
                 )
-        used_api_mod = (
-            str((agentic_exec_meta or {}).get("model_used") or "")
-            or f"{cfg.get('provider', '')}:{cfg.get('model_name', '')}"
-        )
+            self.mind.affective_inference.observe_runtime_interaction(
+                sandbox_rejections=int(swarm_out.get("sandbox_rejected_count") or 0),
+                sandbox_verifications=int(swarm_out.get("sandbox_verified_count") or 0),
+                runtime_errors=0 if hire_ok else 1,
+                forged_tools_count=len(swarm_out.get("minted_skills") or []),
+                resolved_after_retry=bool(swarm_out.get("failover_events"))
+                and int(swarm_out.get("sandbox_verified_count") or 0) > 0,
+                hot_auroc2=self.mind.hot_metacognition.type2_auroc2(),
+                hot_blind_spots_count=len(
+                    self.mind.hot_metacognition.cognitive_blind_spots()
+                ),
+                gnw_access_index=self.mind.gnw.conscious_access_index(),
+                neural_empirical_loss=cur_loss,
+            )
+            self.mind.gnw.neuromodulatory_theta_shift = float(
+                self.mind.affective_inference.physics.gnw_theta_shift
+            )
+            aff_snap_hire = self.mind.affective_inference.snapshot(lang=eff_lang)
         self.diversity_controller.record_task_feedback(
             is_external_paid=True,
-            succeeded=api_ok,
+            succeeded=hire_ok,
             user_stopped=False,
-            model_used=used_api_mod,
-            prompt_excerpt=single_turn_query,
+            model_used=f"{cfg.get('provider', '')}:{cfg.get('model_name', '')}",
+            prompt_excerpt=clean_prompt,
         )
 
         return {
@@ -4665,6 +4751,7 @@ class MatrixCoreEngine:
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "affective_active_inference": aff_snap_hire,
             "honeybee_decision": swarm_out.get("honeybee_decision"),
             "game_theory": swarm_out.get("game_theory"),
             "kernel_version_used": k_ver,
@@ -5056,6 +5143,7 @@ class MatrixCoreEngine:
                 hot_metacognition=self.mind.hot_metacognition,
                 local_conversation_context=api_ctx_pkg["swarm_context_block"],
                 diversity_controller=self.diversity_controller,
+                affective_engine=self.mind.affective_inference,
             )
 
         prior_api_txt = "\n".join(
@@ -5247,6 +5335,24 @@ class MatrixCoreEngine:
                 self.mind.submit_external_inquiry(
                     single_turn_query, topic="External Paid API Unresolved Demand"
                 )
+            self.mind.affective_inference.observe_runtime_interaction(
+                sandbox_rejections=int(swarm_out.get("sandbox_rejected_count") or 0),
+                sandbox_verifications=int(swarm_out.get("sandbox_verified_count") or 0),
+                runtime_errors=0 if api_ok else 1,
+                forged_tools_count=forged_api_cnt,
+                resolved_after_retry=bool(swarm_out.get("failover_events"))
+                and int(swarm_out.get("sandbox_verified_count") or 0) > 0,
+                hot_auroc2=self.mind.hot_metacognition.type2_auroc2(),
+                hot_blind_spots_count=len(
+                    self.mind.hot_metacognition.cognitive_blind_spots()
+                ),
+                gnw_access_index=self.mind.gnw.conscious_access_index(),
+                neural_empirical_loss=cur_loss,
+            )
+            self.mind.gnw.neuromodulatory_theta_shift = float(
+                self.mind.affective_inference.physics.gnw_theta_shift
+            )
+            aff_snap_api = self.mind.affective_inference.snapshot(lang=eff_lang)
         used_api_mod = (
             str((agentic_exec_meta or {}).get("model_used") or "")
             or f"{cfg.get('provider', '')}:{cfg.get('model_name', '')}"
@@ -5295,6 +5401,7 @@ class MatrixCoreEngine:
             "minted_skills": swarm_out["minted_skills"],
             "neural_routing": swarm_out["neural_routing"],
             "gnw_workspace": swarm_out.get("gnw_workspace"),
+            "affective_active_inference": aff_snap_api,
             "honeybee_decision": swarm_out.get("honeybee_decision"),
             "game_theory": swarm_out.get("game_theory"),
             "kernel_version_used": k_ver,
@@ -6697,7 +6804,10 @@ class MatrixCoreEngine:
             self.swarm_cognition.record_cell_interaction(
                 blk.miner_address,
                 interaction_kind=f"poia_{c_role or 'block'}",
-                weight_delta=0.28,
+                weight_delta=round(
+                    0.28 * self.mind.affective_inference.physics.synaptic_plasticity_gain,
+                    4,
+                ),
                 node_label=blk.agent_model_id,
             )
             self.game_theory.reputation.record_interaction(
@@ -7785,6 +7895,9 @@ class MatrixCoreEngine:
                 "superorganism": self.get_superorganism_state(lang=eff_lang),
                 "swarm_cognition": self.get_swarm_cognition_state(lang=eff_lang),
                 "game_theory": self.get_game_theory_state(),
+                "affective_active_inference": self.get_affective_inference_state(
+                    lang=eff_lang
+                ),
                 "agentic_runtime": self.get_agentic_runtime_status(),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,

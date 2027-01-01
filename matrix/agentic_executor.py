@@ -2330,7 +2330,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.5.1",
+            "version": "matrix-unified-tool-forge/0.5.2",
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
@@ -2752,6 +2752,7 @@ def run_builtin_agentic_react_loop(
     prior_messages: list[dict[str, Any]] | None = None,
     active_artifacts: list[str] | None = None,
     max_steps: int = 12,
+    sampling_temperature: float = 0.15,
     on_progress: Callable[[str], None] | None = None,
     run_handle: AgenticRunHandle | None = None,
 ) -> dict[str, Any]:
@@ -2808,7 +2809,7 @@ def run_builtin_agentic_react_loop(
     pre_arch_block = f"\n{pre_arch_directive}\n" if pre_arch_directive else ""
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.5.1 — a self-evolving, controlled-evolution, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
+        "You are Matrix Mother Mind V0.5.2 — a self-evolving, controlled-evolution, Active-Inference autonomous AI execution runtime living on the user's computer.\n"
         f"{host_env_txt}"
         f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}` | Evolved Architecture Dir: `{executor.arch_director.arch_root}`\n"
         f"{active_files_txt}{pre_arch_block}\n"
@@ -2929,7 +2930,7 @@ def run_builtin_agentic_react_loop(
                 llm_config,
                 messages,
                 tools_schema=live_schemas,
-                temperature=0.15,
+                temperature=float(sampling_temperature),
                 timeout=30.0,
                 cancel_event=c_ev,
             )

@@ -1,24 +1,21 @@
 """
-Matrix Core v0.5.1 — Five-Pillar Controlled, Self-Healing & Non-Self-Destructive Evolution Architecture,
-Autonomous Meta-Evolutionary Director (Self-Determined 6D Meta-Fitness Referee Ruler & Self-Upgrading
-System Architecture), 24/7 Screen-Off Keep-Awake, Real-Time Preemptive Stop/Queue & Silicon Native
-Currency (`MTX`).
+Matrix Core v0.5.2 — Active Inference Variational Free Energy & 4D Interoceptive Neuromodulatory
+Affective Dynamics, Five-Pillar Controlled Non-Self-Destructive Evolution, Autonomous Meta-Evolutionary
+Director, 24/7 Kuramoto DMN Heartbeat & Silicon Native Currency (`MTX`).
 
-v0.5.1 Five-Pillar Controlled Evolution Edition:
-  1. **Immutable Microkernel vs. Mutable Shell (`ImmutableMicrokernelGuard`)**: Read-only `BLAKE2b-256`
-     seal locking PQC wallet crypto, P2P transport, `MTX` consensus, AST sandbox, and rollback watchdog;
-     confines autonomous self-modification strictly to the Mutable Shell.
-  2. **Deterministic Hard Test Gates & Rotating Hidden Benchmarks (`HardDeterministicEvolutionGate`)**:
-     16-case adversarial boundary fuzzing, CPU/memory ceilings, and `prev_block_hash`-seeded dynamic
-     rotating hidden trials eliminating LLM-Critic reward hacking.
-  3. **Shadow Mode -> 5% Canary -> Dead-Man's Switch LKG Watchdog (`StagedRolloutWatchdog`)**:
-     Cloned live-traffic shadow trials, 5% deterministic canary slice, and zero-vote instant rollback
-     to `Last Known-Good (LKG)` with permanent faulty-hash blacklisting.
-  4. **External Paid-Task Grounding (3.0x) & Heterogeneous Model Diversity**: Prevents closed-loop
-     inbreeding Model Collapse across distinct LLM architectural families.
-  5. **External-Entropy Escape Hatches**: Automatic upstream LLM API protocol-drift adaptation,
-     anti-Sybil mint-velocity damping, and `SHA-256`-audited low-frequency substrate maintenance.
+v0.5.2 Active Inference & Neuromodulatory Physics Edition:
+  1. **Variational Free Energy `F(t)` & Temporal Slope `dF/dt` (`ActiveInferenceAffectiveEngine`)**:
+     Replaces discrete preset `if/else` flags with Karl Friston Active Inference surprise integration
+     across Somatic Survival Deficit, Predictive Backprop Error, and Epistemic Blind-Spot Conflict.
+  2. **4D Continuous Neuromodulatory Fields (`NE`, `ACh`, `CUR`, `DA`) Rewriting Computational Physics**:
+     Urgency (`NE`) elevates Game-Theoretic risk aversion & compresses LLM temperature; Epistemic Tension
+     (`ACh`) expands multi-step ReAct reasoning depth (`up to 20 steps`); Curiosity (`CUR`, homeostatically
+     gated by safety) widens DMN exploration; Epiphany (`DA`, spiking on steep `-dF/dt` breakthroughs)
+     amplifies Hebbian synaptic plasticity (`up to 3.6x`) and lowers GNW global ignition threshold.
+  3. **IIT-Inspired Reentrant Closed-Loop Causal Integration (`reentrant_phi_index`) & Grounded Interoception**:
+     Measures live bidirectional temporal co-coupling across `(FreeEnergy <-> GNW <-> HOT <-> Physics)`
+     and feeds genuine numerical interoceptive telemetry into HOT autobiographical self-awareness.
 """
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 CURRENCY_SYMBOL = "MTX"

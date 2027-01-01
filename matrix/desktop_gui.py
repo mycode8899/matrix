@@ -1,7 +1,7 @@
 """
-Matrix Core v0.5.1 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
-with Host Browser/OS Actuators, Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`),
-Proprioceptive Self-Control Bus, Dynamic Complexity `MTX` Metering & 1-Click Auto-Updater.
+Matrix Core v0.5.2 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+with Active Inference Variational Free Energy & 4D Neuromodulatory Physics, Host Browser/OS Actuators,
+Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`), Dynamic `MTX` Metering & Auto-Updater.
 
 Key Architecture Guarantees:
   1. **Zero Off-Thread Tkinter Calls (`ui_queue` Pattern)**:
@@ -1643,6 +1643,7 @@ def run_bitcoin_core_style_client(
 
         def on_inspect_gnw() -> None:
             g = eng.get_gnw_workspace(lang=lang_state["lang"])
+            aff = eng.get_affective_inference_state(lang=lang_state["lang"])
             hot = eng.get_hot_metacognition_state(lang=lang_state["lang"])
             sc = eng.get_swarm_cognition_state(lang=lang_state["lang"])
             gt = eng.get_game_theory_state()
@@ -1662,8 +1663,9 @@ def run_bitcoin_core_style_client(
                 else "(Awaiting connected AI API pacemaker heartbeat)"
             )
             lines = [
-                f"=== 🔥 GNW + HOT Metacognition + Zero-CPU Kuramoto AI-API DMN Heartbeat (v{__version__}) ===",
-                f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
+                f"=== ⚡ Active Inference Free Energy + 🔥 GNW + HOT Metacognition + Kuramoto DMN (v{__version__}) ===",
+                f"⚡ {aff.get('interoceptive_self_report', '')}",
+                f"Workspace Digest: {g['workspace_digest']} | Base θ: {g['ignition_threshold']} (Effective θ: {g.get('neuromodulated_effective_theta', g['ignition_threshold'])}) | Emergent Ant Colony θ: {ant['emergent_gnw_theta']} ({ant['regime']})",
                 f"Global Ignitions: {g['ignition_count']} | Subliminal Filtered: {g['subliminal_filtered_count']} | Cortical Synchrony: {g['cross_module_synchrony']} | Access Index: {g['conscious_access_index']}/100",
                 f"HOT Second-Order Reality Monitor (Hakwan Lau PRM · {prm['parameter_count']} params · {prm['train_steps']} backprop steps): p_real={prm['last_reality_authenticity_prob']} | Foils Blocked={prm['hallucination_foils_intercepted']}",
                 f"HOT Type-2 Metacognition (Fleming AUROC2 / meta-d'): AUROC2={t2['auroc2_sensitivity']} | meta-d'={t2['meta_d_prime']} | ECE={t2['expected_calibration_error']} | Reflective Self-Awareness={sm['reflective_self_awareness_index']}/100",

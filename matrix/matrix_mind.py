@@ -20,6 +20,7 @@ import math
 import re
 from typing import Any
 
+from matrix.affective_active_inference import ActiveInferenceAffectiveEngine
 from matrix.global_workspace import GlobalNeuronalWorkspace
 from matrix.higher_order_metacognition import (
     DefaultModeNetworkEngine,
@@ -249,6 +250,7 @@ class MatrixMind:
         self.gnw = GlobalNeuronalWorkspace()
         self.hot_metacognition = HigherOrderMetacognitionLayer()
         self.dmn = DefaultModeNetworkEngine()
+        self.affective_inference = ActiveInferenceAffectiveEngine()
         self.reset()
 
     def reset(self) -> None:
@@ -292,6 +294,7 @@ class MatrixMind:
         self.gnw = GlobalNeuronalWorkspace()
         self.hot_metacognition = HigherOrderMetacognitionLayer()
         self.dmn = DefaultModeNetworkEngine()
+        self.affective_inference = ActiveInferenceAffectiveEngine()
         self.dao_boosted_organ: str = ""
 
     def recommended_scarce_role(self) -> str:
@@ -1041,6 +1044,25 @@ class MatrixMind:
             )
             self.goal_queue = self.goal_queue[:24]
 
+        # V0.5.2 Active Inference Variational Free Energy & 4D Neuromodulatory Field Coupling
+        aff_snap = self.affective_inference.observe_onchain_state(
+            organ_counts=self.role_counts,
+            storage_redundancy_pct=self.storage_redundancy_pct(),
+            survival_vitality_pct=self.survival_vitality_pct(),
+            neural_empirical_loss=self.model_training_loss(),
+            hot_auroc2=float(hot_out.get("type2_auroc2", 0.72)),
+            hot_blind_spots_count=len(self.hot_metacognition.cognitive_blind_spots()),
+            gnw_access_index=self.gnw.conscious_access_index(),
+            gnw_surprise=float(gnw_event["prediction_error_surprise"]),
+            evolved_or_forged_skill=(
+                c.role == "evolve" or bool(c.synthesized_skill_code.strip())
+            ),
+        )
+        self.gnw.neuromodulatory_theta_shift = (
+            self.affective_inference.physics.gnw_theta_shift
+        )
+        gnw_event["affective_active_inference"] = aff_snap
+
         self.memory_root_hash = hashlib.blake2b(
             f"{self.memory_root_hash}|{height}|{c.role}|{c.content_digest}".encode(
                 "utf-8"
@@ -1188,7 +1210,11 @@ class MatrixMind:
                 gnw_access_index=self.gnw.conscious_access_index(),
                 gnw_ema_confidence=self.gnw.ema_confidence,
                 lang="en",
+                interoceptive_report=self.affective_inference.interoceptive_self_report(
+                    lang="en"
+                ),
             ),
+            "affective_active_inference": self.affective_inference.snapshot(lang="en"),
             "skill_library_count": len(self.skill_library.skills),
             "skill_library_root_hash": self.skill_library.skill_root_hash,
             "skills": self.skill_library.list_skills(),
@@ -1249,7 +1275,11 @@ class MatrixMind:
                 gnw_access_index=self.gnw.conscious_access_index(),
                 gnw_ema_confidence=self.gnw.ema_confidence,
                 lang=lang,
+                interoceptive_report=self.affective_inference.interoceptive_self_report(
+                    lang=lang
+                ),
             ),
+            "affective_active_inference": self.affective_inference.snapshot(lang=lang),
             "dmn_resting_network": self.dmn.snapshot(lang=lang),
             "skill_count": len(self.skill_library.skills),
             "skill_root_hash": self.skill_library.skill_root_hash,

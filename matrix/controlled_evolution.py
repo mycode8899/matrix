@@ -55,6 +55,7 @@ IMMUTABLE_MICROKERNEL_MODULES: tuple[str, ...] = (
     "bridge_pipeline.py",
     "self_evolution.py",
     "controlled_evolution.py",
+    "affective_active_inference.py",
     "core_engine.py",
     "core_ui.py",
     "desktop_gui.py",
@@ -74,12 +75,14 @@ MUTABLE_SHELL_DOMAINS: tuple[str, ...] = (
 MICROKERNEL_FORBIDDEN_CODE_TARGETS: tuple[str, ...] = (
     "crypto_pqc.py",
     "controlled_evolution.py",
+    "affective_active_inference.py",
     "self_evolution.py",
     "m2m_api_gateway.py",
     "validate_and_append_block",
     "block_subsidy_mtx",
     "immutablemicrokernelguard",
     "stagedrolloutwatchdog",
+    "activeinferenceaffectiveengine",
 )
 
 

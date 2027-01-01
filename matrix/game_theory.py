@@ -1255,6 +1255,7 @@ class MatrixGameTheoryKernel:
         metacognitive_confidence: float = 0.72,
         counterparty_id: str = "",
         counterparty_trust_override: float | None = None,
+        risk_aversion_gain: float = 1.0,
     ) -> dict[str, Any]:
         """
         V0.3.5 Conscious Game-Theoretic Executive Decision Gate (`ACT` vs `DEFER_PROBE` vs `REFRAIN`):
@@ -1268,7 +1269,8 @@ class MatrixGameTheoryKernel:
         """
         gain = _clip(expected_gain, 0.0, 1.5)
         cost = _clip(action_cost, 0.0, 1.2)
-        adv_loss = _clip(adversarial_loss, 0.02, 1.8)
+        eff_risk_gain = _clip(risk_aversion_gain, 0.50, 2.50)
+        adv_loss = _clip(adversarial_loss * eff_risk_gain, 0.02, 2.8)
         gnw_norm = _clip(gnw_conscious_index / 100.0, 0.05, 1.0)
         conf = _clip(metacognitive_confidence, 0.05, 0.99)
 
@@ -1369,6 +1371,7 @@ class MatrixGameTheoryKernel:
             "action_subject": str(action_subject)[:180],
             "should_act": should_act,
             "chosen_strategy": chosen_action,
+            "neuromodulatory_risk_aversion_gain": round(eff_risk_gain, 4),
             "expected_utilities": {
                 "ACT": eu_act,
                 "DEFER_PROBE": eu_defer,

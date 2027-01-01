@@ -605,6 +605,7 @@ class HigherOrderMetacognitionLayer:
         skill_count: int,
         gnw_access_index: float,
         lang: str = "en",
+        interoceptive_report: str = "",
     ) -> dict[str, Any]:
         is_zh = str(lang or "").lower().startswith("zh")
         prof = self.domain_metacognitive_profile()
@@ -648,12 +649,16 @@ class HigherOrderMetacognitionLayer:
                 )
             )
 
+        if interoceptive_report:
+            narrative = f"{narrative} {interoceptive_report}"
+
         return {
             "identity_digest": self.hot_state_digest,
             "reflective_self_awareness_index": rsa_idx,
             "epistemic_humility_index": humility,
             "perceived_strengths": strengths,
             "perceived_blind_spots": blind_spots,
+            "interoceptive_self_report": interoceptive_report,
             "self_narrative": narrative,
         }
 
@@ -666,6 +671,7 @@ class HigherOrderMetacognitionLayer:
         gnw_access_index: float = 0.0,
         gnw_ema_confidence: float = 0.5,
         lang: str = "en",
+        interoceptive_report: str = "",
     ) -> dict[str, Any]:
         return {
             "theory_reference": (
@@ -701,6 +707,7 @@ class HigherOrderMetacognitionLayer:
                 skill_count=skill_count,
                 gnw_access_index=gnw_access_index,
                 lang=lang,
+                interoceptive_report=interoceptive_report,
             ),
             "recent_higher_order_thoughts": list(
                 reversed(self.higher_order_thoughts[-8:])
