@@ -491,8 +491,20 @@ def _evaluate_frontier_suites_ratio(
 def evaluate_kernel_fitness(
     code_str: str,
     meta_rubric: Any = None,
+    *,
+    rotating_seed_hash: str = "",
+    enforce_hard_fuzz_gate: bool = True,
 ) -> dict[str, Any]:
+    from matrix.controlled_evolution import HardDeterministicEvolutionGate
+
     fn, ast_hash = verify_and_compile_kernel(code_str)
+
+    hard_gate_report: dict[str, Any] = {}
+    if enforce_hard_fuzz_gate:
+        hard_gate_report = HardDeterministicEvolutionGate.run_fuzz_and_rotating_hidden_gates(
+            fn,
+            seed_material=rotating_seed_hash or "MATRIX-GENESIS-ROTATING-SEED-V051",
+        )
 
     empty_res = fn(
         _unit_vec({0: 1.0}),
@@ -669,6 +681,7 @@ def evaluate_kernel_fitness(
             "fitness_score": total,
             "ast_hash": ast_hash,
             "rubric_version": 1,
+            "hard_deterministic_gate": hard_gate_report,
             "breakdown": {
                 "entropy_immunity": s1,
                 "lexical_grounding": s2,
@@ -700,6 +713,7 @@ def evaluate_kernel_fitness(
         "fitness_score": total_dyn,
         "ast_hash": ast_hash,
         "rubric_version": int(getattr(meta_rubric, "version", 2)),
+        "hard_deterministic_gate": hard_gate_report,
         "frontier_detail": frontier_detail,
         "breakdown": {
             "entropy_immunity": ws1,
@@ -866,10 +880,16 @@ def synthesize_next_kernel_upgrade(
     generation_hint: int = 1,
     seen_hashes: set[str] | None = None,
     meta_rubric: Any = None,
+    *,
+    rotating_seed_hash: str = "",
 ) -> tuple[str, str, float]:
     seen = seen_hashes or set()
     for summary, cand_code in _RECURSIVE_MUTATION_LADDER:
-        bench = evaluate_kernel_fitness(cand_code, meta_rubric=meta_rubric)
+        bench = evaluate_kernel_fitness(
+            cand_code,
+            meta_rubric=meta_rubric,
+            rotating_seed_hash=rotating_seed_hash,
+        )
         if bench["ast_hash"] not in seen and bench["fitness_score"] > current_fitness:
             return summary, cand_code, bench["fitness_score"]
 
@@ -880,7 +900,11 @@ def synthesize_next_kernel_upgrade(
         mutated = _RECURSIVE_MUTATION_LADDER[-1][1].replace(
             "0.14 * c_sim", f"{fine_weight} * c_sim"
         ).replace("5.6,", f"{ent_cap},")
-        bench = evaluate_kernel_fitness(mutated, meta_rubric=meta_rubric)
+        bench = evaluate_kernel_fitness(
+            mutated,
+            meta_rubric=meta_rubric,
+            rotating_seed_hash=rotating_seed_hash,
+        )
         if bench["ast_hash"] not in seen:
             return (
                 f"Generation-{step_tag + 1} recursive meta-fitness optimization: tuned prototype centroid resonance coupling to {fine_weight} (entropy cap {ent_cap}).",

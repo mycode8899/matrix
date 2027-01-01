@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.5.0 (`MTX`).
+Command-Line Entrypoint for Matrix Core v0.5.1 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.5.0 — Autonomous Meta-Evolutionary Director (Self-Determined Meta-Fitness Ruler & Self-Upgrading System Architecture)"
+        description="Matrix Core v0.5.1 — Five-Pillar Controlled Non-Self-Destructive Evolution & Autonomous Meta-Evolutionary Director"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"

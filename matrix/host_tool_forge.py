@@ -60,6 +60,8 @@ if sys.platform.startswith("win"):
         pass
 
 
+from matrix.controlled_evolution import MICROKERNEL_FORBIDDEN_CODE_TARGETS
+
 _VAULT_SECRET_TOKENS: tuple[str, ...] = (
     "keystore_pqc",
     "wallets_vault",
@@ -101,6 +103,11 @@ def audit_host_tool_redlines(source_code: str) -> None:
         if re.search(pat, low, flags=re.IGNORECASE):
             raise PermissionError(
                 "Security Red Line: custom tool contains a destructive disk-wipe pattern"
+            )
+    for mk_tok in MICROKERNEL_FORBIDDEN_CODE_TARGETS:
+        if mk_tok in low:
+            raise PermissionError(
+                f"Immutable Microkernel Violation: autonomous code cannot tamper with frozen kernel target `{mk_tok}`"
             )
 
 

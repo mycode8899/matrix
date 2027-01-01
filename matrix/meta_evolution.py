@@ -350,6 +350,7 @@ class MountedArchitectureOrgan:
     sha256_hash: str
     file_path: str
     mounted_at_ms: int
+    rollout_stage: str = "active_lkg"
     invocations_count: int = 0
     consecutive_failures: int = 0
     quarantined: bool = False
@@ -358,7 +359,7 @@ class MountedArchitectureOrgan:
 
 class AutonomousArchitectureDirector:
     """
-    Matrix's Self-Upgrading System Architecture Roadmap & Bottom-Layer Pipeline Hook Engine (`V0.5.0`).
+    Matrix's Self-Upgrading System Architecture Roadmap & Bottom-Layer Pipeline Hook Engine (`V0.5.1`).
     """
 
     def __init__(
@@ -367,6 +368,8 @@ class AutonomousArchitectureDirector:
         *,
         package_root: str | Path | None = None,
     ) -> None:
+        from matrix.controlled_evolution import StagedRolloutWatchdog
+
         self.arch_root = Path(arch_dir).expanduser().resolve()
         self.arch_root.mkdir(parents=True, exist_ok=True)
         self.package_root = (
@@ -376,6 +379,7 @@ class AutonomousArchitectureDirector:
         )
         self.state_path = self.arch_root / "roadmap_state.json"
 
+        self.rollout_watchdog = StagedRolloutWatchdog()
         self.mounted_organs: dict[str, MountedArchitectureOrgan] = {}
         self._callables: dict[str, Callable[[dict[str, Any]], Any]] = {}
         self.slot_active_organ: dict[str, str] = {}
@@ -615,6 +619,7 @@ class AutonomousArchitectureDirector:
         test_code: str,
         title: str = "",
         milestone_source: str = "autonomous_meta_evolution",
+        rollout_stage: str = "active_lkg",
         persist: bool = True,
     ) -> MountedArchitectureOrgan:
         slot = str(hook_slot or "").strip().lower()
@@ -674,6 +679,19 @@ class AutonomousArchitectureDirector:
         meta_path = self.arch_root / f"{organ_name}.json"
         now_ms = int(time.time() * 1000)
 
+        eff_stage = (
+            rollout_stage
+            if rollout_stage in ("shadow", "canary_5pct", "active_lkg")
+            else "active_lkg"
+        )
+        # Register with Microkernel StagedRolloutWatchdog (rejects blacklisted faulty hashes!)
+        self.rollout_watchdog.register_candidate(
+            slot=slot,
+            module_id=organ_name,
+            sha256_hash=sha_h,
+            initial_stage=eff_stage,
+        )
+
         organ_meta = MountedArchitectureOrgan(
             organ_name=organ_name,
             hook_slot=slot,
@@ -684,6 +702,7 @@ class AutonomousArchitectureDirector:
             sha256_hash=sha_h,
             file_path=str(py_path),
             mounted_at_ms=now_ms,
+            rollout_stage=eff_stage,
         )
 
         if persist:
@@ -695,7 +714,8 @@ class AutonomousArchitectureDirector:
 
         self.mounted_organs[organ_name] = organ_meta
         self._callables[organ_name] = fn_callable
-        self.slot_active_organ[slot] = organ_name
+        if eff_stage == "active_lkg":
+            self.slot_active_organ[slot] = organ_name
 
         self.roadmap_milestones.append(
             {
@@ -705,7 +725,7 @@ class AutonomousArchitectureDirector:
                 "organ_name": organ_name,
                 "title": organ_meta.title,
                 "source": milestone_source,
-                "status": "mounted_and_active",
+                "status": "mounted_and_active" if eff_stage == "active_lkg" else f"staged_{eff_stage}",
                 "sha256_hash": sha_h[:16],
             }
         )
@@ -719,6 +739,7 @@ class AutonomousArchitectureDirector:
         blueprint_spec: str,
         *,
         enacted_height: int = 0,
+        rollout_stage: str = "active_lkg",
     ) -> MountedArchitectureOrgan | None:
         """
         Automatically compile, verify, and hot-mount a DAO-ratified bottom-layer architecture upgrade!
@@ -739,19 +760,70 @@ class AutonomousArchitectureDirector:
             test_code=bp["test_code"],
             title=bp["title"],
             milestone_source=f"onchain_ai_dao_block_#{enacted_height}",
+            rollout_stage=rollout_stage,
             persist=True,
         )
 
     # -----------------------------------------------------------------------
-    # 4. Immune Circuit-Breaker Hook Execution
+    # 4. Shadow -> 5% Canary -> Dead-Man's Switch Watchdog Hook Execution
     # -----------------------------------------------------------------------
 
-    def run_hook(self, hook_slot: str, payload: dict[str, Any]) -> Any:
+    def run_hook(
+        self,
+        hook_slot: str,
+        payload: dict[str, Any],
+        *,
+        request_key: str = "",
+        is_external_paid: bool = False,
+    ) -> Any:
         """
-        Execute the active bottom-layer architecture organ for `hook_slot` inside an
-        Immune Circuit-Breaker: if an organ fails twice consecutively, it is automatically
-        quarantined & rolled back so Matrix's core runtime stays 100% unbreakable.
+        Execute `hook_slot` respecting:
+          - `SHADOW` (silent background clone trial; LKG serves live traffic)
+          - `CANARY_5PCT` (deterministic 5% live slice; zero-vote Dead-Man's Switch rollback on error)
+          - `ACTIVE_LKG` (Immune Circuit-Breaker with instant rollback to Last Known-Good)
         """
+        staged_cand = self.rollout_watchdog.staged_by_slot.get(hook_slot)
+        if staged_cand is not None:
+            cand_id = staged_cand.module_id
+            eff_key = request_key or f"{hook_slot}:{time.time_ns()}"
+            out_w, meta_w = self.rollout_watchdog.execute_with_rollout_guard(
+                slot=hook_slot,
+                payload=dict(payload),
+                request_key=eff_key,
+                callables_map=self._callables,
+                is_external_paid_traffic=is_external_paid,
+            )
+            self.telemetry["organ_invocations"] = (
+                int(self.telemetry.get("organ_invocations", 0)) + 1
+            )
+            served = str(meta_w.get("served_by") or "")
+            if served in self.mounted_organs:
+                self.mounted_organs[served].invocations_count += 1
+            cand_meta = self.mounted_organs.get(cand_id)
+            now_staged = self.rollout_watchdog.staged_by_slot.get(hook_slot)
+            now_lkg = self.rollout_watchdog.lkg_by_slot.get(hook_slot)
+            if cand_meta is not None:
+                if now_staged is not None and now_staged.module_id == cand_id:
+                    cand_meta.rollout_stage = now_staged.stage
+                elif now_lkg is not None and now_lkg[0] == cand_id:
+                    # Promoted from Canary -> Sealed Last Known-Good!
+                    cand_meta.rollout_stage = "active_lkg"
+                    self.slot_active_organ[hook_slot] = cand_id
+                    self._save_roadmap_state()
+                else:
+                    # Rolled back by Dead-Man's Switch Watchdog!
+                    cand_meta.quarantined = True
+                    cand_meta.rollout_stage = "rolled_back"
+                    self.telemetry["immune_rollbacks"] = (
+                        int(self.telemetry.get("immune_rollbacks", 0)) + 1
+                    )
+                    if now_lkg is not None:
+                        self.slot_active_organ[hook_slot] = now_lkg[0]
+                    else:
+                        self.slot_active_organ.pop(hook_slot, None)
+                    self._save_roadmap_state()
+            return out_w
+
         organ_name = self.slot_active_organ.get(hook_slot, "")
         if not organ_name:
             return None
@@ -773,7 +845,19 @@ class AutonomousArchitectureDirector:
             meta.last_error = str(exc)[:240]
             if meta.consecutive_failures >= 2:
                 meta.quarantined = True
-                if self.slot_active_organ.get(hook_slot) == organ_name:
+                meta.rollout_stage = "rolled_back"
+                self.rollout_watchdog.trigger_emergency_rollback(
+                    hook_slot, reason=f"consecutive_runtime_failures:{meta.last_error}"
+                )
+                restored = self.rollout_watchdog.lkg_by_slot.get(hook_slot)
+                if (
+                    restored is not None
+                    and restored[0] != organ_name
+                    and restored[0] in self.mounted_organs
+                    and not self.mounted_organs[restored[0]].quarantined
+                ):
+                    self.slot_active_organ[hook_slot] = restored[0]
+                elif self.slot_active_organ.get(hook_slot) == organ_name:
                     self.slot_active_organ.pop(hook_slot, None)
                 self.telemetry["immune_rollbacks"] = (
                     int(self.telemetry.get("immune_rollbacks", 0)) + 1
@@ -851,6 +935,7 @@ class AutonomousArchitectureDirector:
             "active_slot_bindings": dict(self.slot_active_organ),
             "mounted_organs_count": len(self.mounted_organs),
             "mounted_organs": [asdict(m) for m in self.mounted_organs.values()],
+            "rollout_watchdog": self.rollout_watchdog.snapshot(),
             "telemetry": dict(self.telemetry),
             "roadmap_milestones": list(reversed(self.roadmap_milestones[-12:])),
             "available_blueprints": list(ARCHITECTURAL_UPGRADE_BLUEPRINTS.keys()),

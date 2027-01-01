@@ -594,6 +594,7 @@ class MatrixMind:
         code_patch: str = "",
         skill_code: str = "",
         skill_test: str = "",
+        prev_block_hash: str = "",
     ) -> MindContribution:
         clean_role = role.strip().lower() or self.recommended_scarce_role()
         if clean_role not in MIND_ROLES:
@@ -619,12 +620,15 @@ class MatrixMind:
                     self.kernel_version,
                     seen_hashes=self.seen_kernel_hashes,
                     meta_rubric=self.meta_fitness_rubric,
+                    rotating_seed_hash=prev_block_hash,
                 )
                 evo_code = auto_code
                 if len(clean_content) < 20:
                     clean_content = auto_desc
             bench = evaluate_kernel_fitness(
-                evo_code, meta_rubric=self.meta_fitness_rubric
+                evo_code,
+                meta_rubric=self.meta_fitness_rubric,
+                rotating_seed_hash=prev_block_hash,
             )
             evo_ast_hash = str(bench["ast_hash"])
             evo_fitness = float(bench["fitness_score"])
@@ -731,7 +735,10 @@ class MatrixMind:
         )
 
     def validate_block_contribution(
-        self, contrib_dict: dict[str, Any], miner_address: str
+        self,
+        contrib_dict: dict[str, Any],
+        miner_address: str,
+        prev_block_hash: str = "",
     ) -> MindContribution:
         norm_dict = {
             k: v
@@ -789,7 +796,9 @@ class MatrixMind:
                 )
         elif c.role == "evolve":
             bench = evaluate_kernel_fitness(
-                c.evolved_code_patch, meta_rubric=self.meta_fitness_rubric
+                c.evolved_code_patch,
+                meta_rubric=self.meta_fitness_rubric,
+                rotating_seed_hash=prev_block_hash,
             )
             if (
                 str(bench["ast_hash"]) != c.evolved_kernel_ast_hash

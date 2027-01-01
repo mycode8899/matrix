@@ -18,6 +18,7 @@ import json
 import re
 import time
 from typing import Any, Callable
+import urllib.error
 import urllib.request
 
 from matrix.bridge_pipeline import (
@@ -26,12 +27,18 @@ from matrix.bridge_pipeline import (
     build_capability_gap_report,
     decompose_into_subtasks,
 )
+from matrix.controlled_evolution import (
+    UpstreamLLMProtocolAdapter,
+    classify_llm_architectural_family,
+)
 from matrix.global_workspace import CandidateCoalition, GlobalNeuronalWorkspace
 from matrix.network_http import urlopen_smart
 from matrix.neural_router import OnChainNeuralRouter
 from matrix.skill_forge import OnChainSkillLibrary
 from matrix.swarm_cognition import run_honeybee_cross_inhibition_decision
 from matrix.game_theory import MatrixGameTheoryKernel
+
+GLOBAL_UPSTREAM_PROTOCOL_ADAPTER = UpstreamLLMProtocolAdapter()
 
 
 def is_llm_potentially_configured(llm_config: dict[str, str]) -> bool:
@@ -99,14 +106,53 @@ def call_live_llm_chat(
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers=headers,
-        method="POST",
+    payload = GLOBAL_UPSTREAM_PROTOCOL_ADAPTER.adapt_payload(
+        provider=prov,
+        base_url=base,
+        model=model,
+        payload=payload,
     )
-    with urlopen_smart(req, timeout=timeout) as resp:
-        resp_data = json.loads(resp.read().decode("utf-8"))
+    try:
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urlopen_smart(req, timeout=timeout) as resp:
+            resp_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as he:
+        err_body = ""
+        try:
+            err_body = he.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        finally:
+            he.close()
+        adapt_res = GLOBAL_UPSTREAM_PROTOCOL_ADAPTER.record_protocol_rejection(
+            provider=prov,
+            base_url=base,
+            model=model,
+            http_code=int(he.code),
+            error_body=err_body,
+        )
+        if adapt_res.get("adapted"):
+            retried_payload = GLOBAL_UPSTREAM_PROTOCOL_ADAPTER.adapt_payload(
+                provider=prov,
+                base_url=base,
+                model=model,
+                payload=payload,
+            )
+            req_retry = urllib.request.Request(
+                endpoint,
+                data=json.dumps(retried_payload, ensure_ascii=False).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urlopen_smart(req_retry, timeout=timeout) as resp_retry:
+                resp_data = json.loads(resp_retry.read().decode("utf-8"))
+        else:
+            raise
 
     if prov == "ollama":
         raw_content = str((resp_data.get("message") or {}).get("content", ""))
@@ -543,6 +589,7 @@ def run_swarm_evolutionary_inference(
     game_theory_kernel: MatrixGameTheoryKernel | None = None,
     hot_metacognition: Any = None,
     local_conversation_context: str = "",
+    diversity_controller: Any = None,
 ) -> dict[str, Any]:
     is_en = str(lang or "").lower().startswith("en")
     t_start = time.perf_counter()
@@ -662,6 +709,7 @@ def run_swarm_evolutionary_inference(
                 "kind": "local",
                 "tag": "local-primary",
                 "peer_url": "",
+                "model_family_id": f"{local_llm_config.get('provider', '')}:{local_llm_config.get('model_name', '')}",
                 "primary_specialty": str(local_prof.get("primary_specialty", "domain_synthesis")),
                 "capabilities": local_caps or ["domain_synthesis"],
                 "proficiency_scores": dict(local_prof.get("proficiency_scores") or {}),
@@ -677,6 +725,7 @@ def run_swarm_evolutionary_inference(
                 "kind": "peer",
                 "tag": p_u,
                 "peer_url": p_u,
+                "model_family_id": str(pm.get("model_name") or p_u),
                 "primary_specialty": str(pm.get("primary_specialty", "domain_synthesis")),
                 "capabilities": list(pm.get("capabilities") or ["domain_synthesis"]),
                 "proficiency_scores": dict(pm.get("proficiency_scores") or {}),
@@ -703,6 +752,7 @@ def run_swarm_evolutionary_inference(
                 "tag": ext_tag,
                 "peer_url": ext_tag,
                 "llm_config": ext_cfg,
+                "model_family_id": f"{ext_cfg['provider']}:{ext_cfg['model_name']}",
                 "miner_address": str(ext.get("miner_address", "")),
                 "agent_id": str(ext.get("agent_id") or f"ext-{idx}"),
                 "primary_specialty": str(
@@ -793,7 +843,14 @@ def run_swarm_evolutionary_inference(
     stage1_subtasks = [st for st in subtasks_plan if int(st.get("stage", 1)) == 1]
     stage2_subtasks = [st for st in subtasks_plan if int(st.get("stage", 1)) >= 2]
 
-    # 100% Autonomous AI Sub-Task Assignment by empirical + architectural proficiency_scores
+    online_families_count = len(
+        {
+            classify_llm_architectural_family(str(n.get("model_family_id") or ""))
+            for n in available_neurons
+        }
+        - {"unknown"}
+    )
+    # 100% Autonomous AI Sub-Task Assignment by empirical + architectural proficiency + anti-monoculture diversity
     stage1_assignments: list[tuple[dict[str, Any], dict[str, Any], str]] = []
     used_tags: set[str] = set()
     for idx, st in enumerate(stage1_subtasks):
@@ -811,6 +868,14 @@ def run_swarm_evolutionary_inference(
                         str(n.get("miner_address") or n["tag"])
                     )
                     if game_theory_kernel is not None
+                    else 1.0
+                )
+                * (
+                    diversity_controller.diversity_routing_multiplier(
+                        str(n.get("model_family_id") or ""),
+                        available_families_count=online_families_count,
+                    )
+                    if diversity_controller is not None
                     else 1.0
                 ),
                 n["primary_specialty"] == req_cap,

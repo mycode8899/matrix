@@ -1,5 +1,5 @@
 """
-Matrix Core v0.5.0 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
+Matrix Core v0.5.1 — Bitcoin-Core-Style (`bitcoin-qt` Inspired) All-in-One Native Desktop Client
 with Host Browser/OS Actuators, Autonomous Research & `SKILL.md` Acquisition (`~/.matrix/skills/`),
 Proprioceptive Self-Control Bus, Dynamic Complexity `MTX` Metering & 1-Click Auto-Updater.
 
@@ -1717,6 +1717,10 @@ def run_bitcoin_core_style_client(
             d = eng.get_mind_genome()
             nr = d.get("neural_router") or {}
             me = d.get("meta_evolution") or {}
+            ce = d.get("controlled_evolution") or me.get("controlled_evolution") or {}
+            mk = ce.get("pillar_1_immutable_microkernel") or {}
+            wd = ce.get("pillar_3_staged_rollout_watchdog") or {}
+            div = ce.get("pillar_4_external_feedback_and_diversity") or {}
             rubric = me.get("supreme_meta_fitness_rubric") or d.get("meta_fitness_rubric") or {}
             arch_d = me.get("architecture_director") or {}
             diag = me.get("live_bottleneck_diagnosis") or {}
@@ -1724,6 +1728,9 @@ def run_bitcoin_core_style_client(
             bindings = arch_d.get("active_slot_bindings") or {}
             txt = (
                 f"=== 🧬 Self-Modifying Python Kernel (v{d['kernel_version']} · Fitness {d['active_kernel_fitness']}/100) ===\n"
+                f"🔒 Immutable Microkernel Seal: {'INTACT' if mk.get('intact') else 'ALERT'} ({mk.get('sealed_files_count', 0)} locked files · seal={str(mk.get('seal_root_hash', ''))[:18]}..)\n"
+                f"🛡️ Staged Rollout Watchdog (Shadow -> 5% Canary -> LKG): LKG={wd.get('last_known_good_by_slot', {})} | Dead-Man Rollbacks={len(wd.get('recent_deadman_rollbacks') or [])}\n"
+                f"🌍 External Paid Grounding (3.0x) & Model Diversity: families={div.get('distinct_model_families_count', 0)} | Shannon={div.get('shannon_model_diversity_index', 0.0)}\n"
                 f"OnChainNeuralRouter: {nr.get('parameter_count')} params | Loss {nr.get('genesis_initial_loss')} -> {nr.get('empirical_loss')} ({nr.get('train_steps')} backprop steps)\n"
                 f"⚖️ Supreme Meta-Fitness Referee Ruler (v{rubric.get('version', 1)}): weights={rubric.get('weights')} | frontier_suites={rubric.get('frontier_suites', [])}\n"
                 f"🏗️ Evolved System Architecture Hooks ({arch_d.get('mounted_organs_count', 0)} organs): bindings={bindings or '(awaiting next autonomous upgrade)'}\n"

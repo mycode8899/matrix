@@ -43,8 +43,14 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
+from matrix.controlled_evolution import (
+    ImmutableKernelViolationError,
+    ImmutableMicrokernelGuard,
+    UpstreamLLMProtocolAdapter,
+)
 from matrix.host_tool_forge import (
     HostToolForgeEngine,
+    audit_host_tool_redlines,
     discover_installed_host_application,
     install_python_package_to_target,
     probe_host_environment_summary,
@@ -60,6 +66,8 @@ from matrix.skill_forge import (
     VerifiedSkillTool,
 )
 from matrix.skill_researcher import AutonomousSkillResearcher
+
+MODULE_PROTOCOL_ADAPTER = UpstreamLLMProtocolAdapter()
 
 WEEKDAY_EN = (
     "Monday",
@@ -985,6 +993,7 @@ class MatrixAgenticExecutor:
             eff_custom_tools_dir, py_packages_dir=eff_py_pkgs_dir
         )
         self.arch_director = AutonomousArchitectureDirector(eff_arch_dir)
+        self.microkernel_guard = ImmutableMicrokernelGuard()
         self.dry_run_host_open = bool(dry_run_host_open)
         self._chain_status_fn = chain_status_fn
         self._self_control_fn = self_control_fn
@@ -1506,6 +1515,10 @@ class MatrixAgenticExecutor:
         content = str(args.get("content") if args.get("content") is not None else "")
         append = bool(args.get("append", False))
         fp = self._resolve_workspace_path(rel)
+        try:
+            self.microkernel_guard.assert_path_writable(fp)
+        except ImmutableKernelViolationError as mk_exc:
+            return {"ok": False, "security_boundary": True, "error": str(mk_exc)}
         fp.parent.mkdir(parents=True, exist_ok=True)
         if append and fp.exists():
             with open(fp, "a", encoding="utf-8") as f:
@@ -1531,6 +1544,10 @@ class MatrixAgenticExecutor:
         if not rel or not target:
             return {"ok": False, "error": "Both `path` and non-empty `target` are required"}
         fp = self._resolve_workspace_path(rel)
+        try:
+            self.microkernel_guard.assert_path_writable(fp)
+        except ImmutableKernelViolationError as mk_exc:
+            return {"ok": False, "security_boundary": True, "error": str(mk_exc)}
         if not fp.exists() or not fp.is_file():
             return {"ok": False, "error": f"File `{rel}` does not exist in workspace"}
         existing = fp.read_text(encoding="utf-8", errors="replace")
@@ -1827,6 +1844,16 @@ class MatrixAgenticExecutor:
                 "error": "Host commands inspecting Matrix Post-Quantum wallet keystore or API secrets are strictly forbidden.",
             }
 
+        # 1.5. Immutable Microkernel Write-Protection Guard
+        try:
+            self.microkernel_guard.assert_command_safe_for_microkernel(cmd_str)
+        except ImmutableKernelViolationError as mk_exc:
+            return {
+                "ok": False,
+                "security_boundary": True,
+                "error": str(mk_exc),
+            }
+
         # 2. Catastrophic OS / Disk Destruction Guard
         destructive_patterns = (
             r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f?[a-zA-Z]*\s+(/|\*|~|\$home|%userprofile%)\s*$",
@@ -1961,6 +1988,7 @@ class MatrixAgenticExecutor:
 
     def tool_evolve_matrix_architecture(self, args: dict[str, Any]) -> dict[str, Any]:
         act = str(args.get("action") or "inspect_roadmap_and_codebase").strip().lower()
+        req_stage = str(args.get("rollout_stage") or "active_lkg").strip().lower()
         if act == "mount_architecture_organ":
             slot = str(args.get("hook_slot") or "").strip().lower()
             src = str(args.get("code") or "").strip()
@@ -1973,6 +2001,7 @@ class MatrixAgenticExecutor:
                     test_code=tst,
                     title=ttl,
                     milestone_source="agentic_self_architecture_upgrade",
+                    rollout_stage=req_stage,
                 )
             except PermissionError as sec_exc:
                 return {
@@ -1987,15 +2016,19 @@ class MatrixAgenticExecutor:
                 "status": "architecture_organ_mounted_live",
                 "organ_name": mounted.organ_name,
                 "hook_slot": mounted.hook_slot,
+                "rollout_stage": mounted.rollout_stage,
                 "file_path": mounted.file_path,
                 "active_slot_bindings": dict(self.arch_director.slot_active_organ),
             }
 
         if act == "enact_blueprint":
             bp_id = str(args.get("blueprint_id") or "").strip()
-            mounted_bp = self.arch_director.enact_ratified_blueprint(
-                bp_id, enacted_height=0
-            )
+            try:
+                mounted_bp = self.arch_director.enact_ratified_blueprint(
+                    bp_id, enacted_height=0, rollout_stage=req_stage
+                )
+            except PermissionError as sec_exc:
+                return {"ok": False, "security_boundary": True, "error": str(sec_exc)}
             if mounted_bp is None:
                 return {
                     "ok": False,
@@ -2007,6 +2040,7 @@ class MatrixAgenticExecutor:
                 "status": "architecture_blueprint_mounted_live",
                 "organ_name": mounted_bp.organ_name,
                 "hook_slot": mounted_bp.hook_slot,
+                "rollout_stage": mounted_bp.rollout_stage,
                 "active_slot_bindings": dict(self.arch_director.slot_active_organ),
             }
 
@@ -2042,6 +2076,16 @@ class MatrixAgenticExecutor:
             return {
                 "ok": False,
                 "error": "Both `code` (`def tool_xxx(...):` or `def skill_xxx(...):`) and `test_code` (`assert ...`) are required",
+            }
+
+        try:
+            audit_host_tool_redlines(code_str)
+            audit_host_tool_redlines(test_str)
+        except PermissionError as sec_exc:
+            return {
+                "ok": False,
+                "security_boundary": True,
+                "error": str(sec_exc),
             }
 
         lib = self.skill_library
@@ -2286,7 +2330,8 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.5.0",
+            "version": "matrix-unified-tool-forge/0.5.1",
+            "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
             "custom_tools_root": str(self.host_tool_forge.tools_root),
@@ -2528,22 +2573,51 @@ def _call_llm_messages_with_optional_tools(
         return p
 
     def _do_http_roundtrip() -> dict[str, Any]:
+        init_payload = MODULE_PROTOCOL_ADAPTER.adapt_payload(
+            provider=prov,
+            base_url=base,
+            model=model,
+            payload=_build_payload(bool(tools_schema)),
+        )
+        if "tools" not in init_payload and tools_schema:
+            init_payload = init_payload | {
+                "messages": _flatten_tool_messages_for_legacy_proxy(messages)
+            }
         try:
             req = urllib.request.Request(
                 endpoint,
-                data=json.dumps(_build_payload(bool(tools_schema)), ensure_ascii=False).encode("utf-8"),
+                data=json.dumps(init_payload, ensure_ascii=False).encode("utf-8"),
                 headers=headers,
                 method="POST",
             )
             with urlopen_smart(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as he:
-            he.close()
-            if tools_schema and he.code in (400, 404, 422, 501):
+            err_body = ""
+            try:
+                err_body = he.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            finally:
+                he.close()
+            adapt_info = MODULE_PROTOCOL_ADAPTER.record_protocol_rejection(
+                provider=prov,
+                base_url=base,
+                model=model,
+                http_code=int(he.code),
+                error_body=err_body,
+            )
+            if he.code in (400, 404, 422, 501) and (tools_schema or adapt_info.get("adapted")):
                 plain_msgs = _flatten_tool_messages_for_legacy_proxy(messages)
+                fallback_payload = MODULE_PROTOCOL_ADAPTER.adapt_payload(
+                    provider=prov,
+                    base_url=base,
+                    model=model,
+                    payload=_build_payload(False) | {"messages": plain_msgs},
+                )
                 req2 = urllib.request.Request(
                     endpoint,
-                    data=json.dumps(_build_payload(False) | {"messages": plain_msgs}, ensure_ascii=False).encode("utf-8"),
+                    data=json.dumps(fallback_payload, ensure_ascii=False).encode("utf-8"),
                     headers=headers,
                     method="POST",
                 )
@@ -2734,7 +2808,7 @@ def run_builtin_agentic_react_loop(
     pre_arch_block = f"\n{pre_arch_directive}\n" if pre_arch_directive else ""
 
     sys_prompt = (
-        "You are Matrix Mother Mind V0.5.0 — a self-evolving, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
+        "You are Matrix Mother Mind V0.5.1 — a self-evolving, controlled-evolution, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
         f"{host_env_txt}"
         f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}` | Evolved Architecture Dir: `{executor.arch_director.arch_root}`\n"
         f"{active_files_txt}{pre_arch_block}\n"

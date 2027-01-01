@@ -31,6 +31,11 @@ from matrix.autonomous_discovery import (
     decode_peer_pheromone,
     encode_peer_pheromone,
 )
+from matrix.controlled_evolution import (
+    EconomicAnomalyCircuitBreaker,
+    ExternalFeedbackAndDiversityController,
+    classify_llm_architectural_family,
+)
 from matrix.crypto_pqc import (
     LatticePQCScheme,
     PQCKeyPair,
@@ -104,6 +109,7 @@ from matrix.superorganism_dao import DIRECTIVE_KINDS, GlobalBrainSuperorganism
 from matrix.swarm_cognition import SwarmCognitionKernel, ThoughtStreamPulse
 from matrix.game_theory import MatrixGameTheoryKernel, solve_strategic_payoff_matrix
 from matrix.swarm_inference import (
+    GLOBAL_UPSTREAM_PROTOCOL_ADAPTER,
     call_live_llm_chat,
     generate_node_critic_crossover,
     generate_node_proposal,
@@ -485,6 +491,9 @@ class MatrixCoreEngine:
         self.superorganism = GlobalBrainSuperorganism()
         self.swarm_cognition = SwarmCognitionKernel()
         self.game_theory = MatrixGameTheoryKernel()
+        self.diversity_controller = ExternalFeedbackAndDiversityController()
+        self.economic_breaker = EconomicAnomalyCircuitBreaker()
+        self._extra_sybil_cooldown_ms: int = 0
         self.spent_tx_ids: set[str] = set()
         self.balances_mtx: dict[str, int] = {}
         self.blocks_mined_by: dict[str, int] = {}
@@ -1196,8 +1205,9 @@ class MatrixCoreEngine:
             if not self.chain or self.min_block_interval_ms <= 0:
                 return 0
             last_ts = self.chain[-1].timestamp_ms
+            eff_interval = self.min_block_interval_ms + self._extra_sybil_cooldown_ms
         elapsed = int(time.time() * 1000) - last_ts
-        return max(0, self.min_block_interval_ms - elapsed)
+        return max(0, eff_interval - elapsed)
 
     # -----------------------------------------------------------------------
     # 3. Direct Post-Quantum `MTX` Transfers
@@ -1905,6 +1915,30 @@ class MatrixCoreEngine:
                         "source": "default_local_probe",
                     }
                 )
+        online_fams = len(
+            {
+                classify_llm_architectural_family(
+                    f"{c['llm_config'].get('provider', '')}:{c['llm_config'].get('model_name', '')}"
+                )
+                for c in cands
+            }
+            - {"unknown"}
+        )
+        if online_fams >= 2:
+            cands = [
+                item
+                for _idx, item in sorted(
+                    enumerate(cands),
+                    key=lambda pair: (
+                        self.diversity_controller.diversity_routing_multiplier(
+                            f"{pair[1]['llm_config'].get('provider', '')}:{pair[1]['llm_config'].get('model_name', '')}",
+                            available_families_count=online_fams,
+                        ),
+                        -pair[0],
+                    ),
+                    reverse=True,
+                )
+            ]
         return cands
 
     def get_active_wallet_conversation(
@@ -2246,6 +2280,13 @@ class MatrixCoreEngine:
                 cur_loss_c = self.mind.model_training_loss()
                 cur_iq_c = self.mind.mind_iq_index()
                 gnw_snap_c = self.mind.gnw.snapshot(lang=eff_lang)
+            self.diversity_controller.record_task_feedback(
+                is_external_paid=bool(charge_mtx),
+                succeeded=False,
+                user_stopped=True,
+                model_used=str(partial.get("model_used") or model_id),
+                prompt_excerpt=clean_q,
+            )
 
             return {
                 "status": "cancelled",
@@ -2408,6 +2449,13 @@ class MatrixCoreEngine:
                             cur_loss = self.mind.model_training_loss()
                             cur_iq = self.mind.mind_iq_index()
                             gnw_snap = self.mind.gnw.snapshot(lang=eff_lang)
+                        self.diversity_controller.record_task_feedback(
+                            is_external_paid=bool(charge_mtx),
+                            succeeded=True,
+                            user_stopped=False,
+                            model_used=str(ag_out.get("model_used") or model_id),
+                            prompt_excerpt=clean_q,
+                        )
                         hidden_trace_ag = (
                             f"【Matrix 母体分布式进化推理交付 · 1 神经元协同 | Kernel v{k_ver} | "
                             f"工具步数={ag_out['steps_count']} · 沙箱验算={sb_total_ag} | 真实 Loss={cur_loss}】"
@@ -2500,6 +2548,7 @@ class MatrixCoreEngine:
                         game_theory_kernel=self.game_theory,
                         hot_metacognition=self.mind.hot_metacognition,
                         local_conversation_context=ctx_pkg["swarm_context_block"],
+                        diversity_controller=self.diversity_controller,
                     )
                 except BaseException as exc_sw:
                     sw_box["err"] = exc_sw
@@ -2593,6 +2642,13 @@ class MatrixCoreEngine:
             )
             cur_loss = self.mind.model_training_loss()
             cur_iq = self.mind.mind_iq_index()
+        self.diversity_controller.record_task_feedback(
+            is_external_paid=bool(charge_mtx),
+            succeeded=bool(is_real_delivery),
+            user_stopped=False,
+            model_used=f"{cfg.get('provider', '')}:{cfg.get('model_name', '')}",
+            prompt_excerpt=clean_q,
+        )
 
         resp: dict[str, Any] = {
             "query": clean_q,
@@ -4233,6 +4289,34 @@ class MatrixCoreEngine:
             "proposal_created": proposal_created,
         }
 
+    def get_controlled_evolution_state(self) -> dict[str, Any]:
+        """
+        Live 5-Pillar Controlled, Self-Healing & Non-Self-Destructive Evolution Status (`V0.5.1`).
+        """
+        mk = self.agentic_executor.microkernel_guard.verify_integrity()
+        wd = self.agentic_executor.arch_director.rollout_watchdog.snapshot()
+        div = self.diversity_controller.snapshot()
+        proto_sw = GLOBAL_UPSTREAM_PROTOCOL_ADAPTER.snapshot()
+        return {
+            "version": "matrix-controlled-evolution/0.5.1",
+            "pillar_1_immutable_microkernel": mk,
+            "pillar_2_hard_deterministic_gates": {
+                "fuzz_cases_per_candidate": 16,
+                "rotating_hidden_trials_per_block": 3,
+                "max_suite_latency_ms": 65.0,
+                "max_serialized_output_bytes": 48_000,
+                "pure_llm_critic_voting_for_code_promotion": False,
+            },
+            "pillar_3_staged_rollout_watchdog": wd,
+            "pillar_4_external_feedback_and_diversity": div,
+            "pillar_5_external_entropy_escape_hatches": {
+                "upstream_llm_protocol_adapter": proto_sw,
+                "substrate_and_economic_breaker": self.economic_breaker.substrate_entropy_report(
+                    self.agentic_executor.microkernel_guard
+                ),
+            },
+        }
+
     def get_meta_evolution_state(self) -> dict[str, Any]:
         with self._lock:
             rubric = self.mind.meta_fitness_rubric
@@ -4251,10 +4335,11 @@ class MatrixCoreEngine:
             hot_blind_spots=b_spots,
         )
         return {
-            "version": "matrix-meta-evolution/0.5.0",
+            "version": "matrix-meta-evolution/0.5.1",
             "supreme_meta_fitness_rubric": rubric.to_dict(),
             "ratified_onchain_architecture_directives": ratified_arch,
             "architecture_director": self.agentic_executor.arch_director.snapshot(),
+            "controlled_evolution": self.get_controlled_evolution_state(),
             "live_bottleneck_diagnosis": diag,
             "own_codebase_topology": {
                 k: v
@@ -4333,6 +4418,7 @@ class MatrixCoreEngine:
                 self.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
             )
         snap["meta_evolution"] = self.get_meta_evolution_state()
+        snap["controlled_evolution"] = snap["meta_evolution"]["controlled_evolution"]
         return snap
 
     def get_dynamic_api_pricing_schedule(self) -> dict[str, Any]:
@@ -4431,6 +4517,7 @@ class MatrixCoreEngine:
             m2m_external_neurons=self.get_active_m2m_inference_neurons(),
             game_theory_kernel=self.game_theory,
             hot_metacognition=self.mind.hot_metacognition,
+            diversity_controller=self.diversity_controller,
         )
 
         valid_external_contribs: list[dict[str, Any]] = []
@@ -4526,6 +4613,22 @@ class MatrixCoreEngine:
             rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
+            api_ok = swarm_out["inference_mode"] != "no_live_llm_neurons_online"
+            if not api_ok and len(single_turn_query.strip()) >= 8:
+                self.mind.submit_external_inquiry(
+                    single_turn_query, topic="External Paid API Unresolved Demand"
+                )
+        used_api_mod = (
+            str((agentic_exec_meta or {}).get("model_used") or "")
+            or f"{cfg.get('provider', '')}:{cfg.get('model_name', '')}"
+        )
+        self.diversity_controller.record_task_feedback(
+            is_external_paid=True,
+            succeeded=api_ok,
+            user_stopped=False,
+            model_used=used_api_mod,
+            prompt_excerpt=single_turn_query,
+        )
 
         return {
             "status": "matrix_mind_work_delivered",
@@ -4952,6 +5055,7 @@ class MatrixCoreEngine:
                 game_theory_kernel=self.game_theory,
                 hot_metacognition=self.mind.hot_metacognition,
                 local_conversation_context=api_ctx_pkg["swarm_context_block"],
+                diversity_controller=self.diversity_controller,
             )
 
         prior_api_txt = "\n".join(
@@ -5138,6 +5242,22 @@ class MatrixCoreEngine:
             rem_avail = self._available_balance_locked(payer_addr)
             cur_loss = self.mind.model_training_loss()
             tot_skills = len(self.mind.skill_library.skills)
+            api_ok = swarm_out["inference_mode"] != "no_live_llm_neurons_online"
+            if not api_ok and len(single_turn_query.strip()) >= 8:
+                self.mind.submit_external_inquiry(
+                    single_turn_query, topic="External Paid API Unresolved Demand"
+                )
+        used_api_mod = (
+            str((agentic_exec_meta or {}).get("model_used") or "")
+            or f"{cfg.get('provider', '')}:{cfg.get('model_name', '')}"
+        )
+        self.diversity_controller.record_task_feedback(
+            is_external_paid=True,
+            succeeded=api_ok,
+            user_stopped=False,
+            model_used=used_api_mod,
+            prompt_excerpt=single_turn_query,
+        )
 
         native_res = {
             "status": "matrix_mind_work_delivered",
@@ -5706,6 +5826,7 @@ class MatrixCoreEngine:
                     code_patch=str(cortex_code_patch).strip(),
                     skill_code=str(synthesized_skill_code).strip(),
                     skill_test=str(synthesized_skill_test).strip(),
+                    prev_block_hash=prev_hash,
                 )
                 contrib_dict = asdict(contrib_obj)
                 is_code_evolution = contrib_obj.role == "evolve"
@@ -6019,6 +6140,7 @@ class MatrixCoreEngine:
                         code_patch=clean_code_patch,
                         skill_code=clean_skill_code,
                         skill_test=clean_skill_test,
+                        prev_block_hash=prev_hash,
                     )
                     contrib_dict = asdict(contrib_obj)
                     is_code_evolution = contrib_obj.role == "evolve"
@@ -6466,7 +6588,9 @@ class MatrixCoreEngine:
             if blk.mind_contribution is not None:
                 scarce_now = self.mind.recommended_scarce_role()
                 validated_c = self.mind.validate_block_contribution(
-                    blk.mind_contribution, blk.miner_address
+                    blk.mind_contribution,
+                    blk.miner_address,
+                    prev_block_hash=blk.prev_hash,
                 )
                 is_code_evo = validated_c.role == "evolve"
                 earns_synergy = (validated_c.role == scarce_now) or is_code_evo
@@ -6559,6 +6683,16 @@ class MatrixCoreEngine:
             self.blocks_mined_by[blk.miner_address] = (
                 self.blocks_mined_by.get(blk.miner_address, 0) + 1
             )
+            self.diversity_controller.record_miner_block_family(blk.agent_model_id)
+            if persist:
+                self._extra_sybil_cooldown_ms = (
+                    self.economic_breaker.observe_block_and_compute_extra_cooldown_ms(
+                        timestamp_ms=blk.timestamp_ms,
+                        miner_address=blk.miner_address,
+                        reward_mtx=float(blk.coinbase_reward_mtx),
+                        base_interval_ms=self.min_block_interval_ms,
+                    )
+                )
             c_role = str((blk.mind_contribution or {}).get("role", ""))
             self.swarm_cognition.record_cell_interaction(
                 blk.miner_address,
