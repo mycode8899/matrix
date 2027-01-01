@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.5.1"
-description = "Matrix Core v0.5.1: Five-Pillar Controlled Non-Self-Destructive Evolution Architecture & Autonomous Meta-Evolutionary Director"
+version = "0.5.2"
+description = "Matrix Core v0.5.2: Active Inference Variational Free Energy, 4D Interoceptive Neuromodulatory Physics & Five-Pillar Controlled Evolution"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
