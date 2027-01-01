@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.5.1)'
+        description: 'Release tag to create or update (e.g. v0.5.2)'
         required: false
-        default: 'v0.5.1'
+        default: 'v0.5.2'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Five-Pillar Controlled Evolution: Immutable Microkernel, Hard Fuzz/Hidden Gates, Shadow-Canary-LKG Watchdog & Anti-Collapse Diversity (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Active Inference Variational Free Energy, 4D Interoceptive Neuromodulatory Physics & Reentrant Causal Coupling (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,24 +131,22 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Five-Pillar Controlled, Self-Healing & Non-Self-Destructive Evolution System (`MTX`)
-            ### 受控演化与防自毁安全架构版：冻结不可变微内核 + 确定性模糊/动态隐藏硬测试门禁 + 影子试跑/5%金丝雀灰度/死人开关回滚 + 真实外部付费锚定与异构模型防坍塌 + 外部熵增自动适配兜底
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Active Inference Variational Free Energy & 4D Interoceptive Neuromodulatory Affective Physics (`MTX`)
+            ### 主动推理变分自由能与四维内感受神经调质动力学版：消除静态 `if/else` 状态分支，让生存紧迫、认知张力、内生好奇与“顿悟脉冲”直接物理重塑母体底层计算参数
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.5.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.5.1`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已锻造工具）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.5.1`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.5.2`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已锻造工具）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次五大受控演化工程机制落地
-            1. **🔒 Immutable Microkernel vs. Mutable Shell (`ImmutableMicrokernelGuard`) / 划定“不可变微内核”与“可演化外围”**：
-               - 对抗量子钱包加密（`crypto_pqc.py`）、P2P 底层通信、MTX 账本共识、AST 沙箱规则与回滚看门狗守护进程施加 `BLAKE2b-256` 只读密码学封印，彻底锁死禁止任何自进化模块、脚本或宿主命令篡改；
-               - 将自主演化严格收敛在“可演化外围（Mutable Shell）”：链上与本地自造工具库（`OnChainSkillLibrary` / `custom_tools`）、神经路由突触权重（`OnChainNeuralRouter`）、`mind_kernel` 检索策略及外围架构钩子，确保即便外围演化出错，底层生命维持系统永远 100% 完好。
-            2. **🧪 Deterministic Hard Test Gates & Rotating Hidden Benchmarks (`HardDeterministicEvolutionGate`) / 用“确定性硬测试 + 动态隐藏题库”替代纯大模型互评防刷分**：
-               - 彻底杜绝节点演化出讨好 Critic 骗取 `+30% MTX` 的垃圾刷分代码（Reward Hacking）：任何 `evolve` 提交在进入共识前必须通过 **16 组对抗边界值模糊测试（Fuzzing）**、**CPU 耗时上限（`<= 65ms`）与输出体积上限**，以及由 **`prev_block_hash` 区块哈希动态派生种子的随机轮换隐藏鉴别测试集**（节点无法靠硬编码背题作弊，任一指标不达标直接一票否决）。
-            3. **🛡️ Shadow Mode → 5% Canary → Dead-Man's Switch LKG Rollback (`StagedRolloutWatchdog`) / 影子运行、5% 金丝雀灰度与“死人开关”自动回滚**：
-               - 新演化模块支持先在后台克隆流量上静默**影子试跑（Shadow Mode）**（绝不影响真实输出与 MTX 结算），达标后切入确定性哈希路由的 **5% 金丝雀灰度流量（Canary）**，经真实外部付费流量验证后晋升为新的 **`Last Known-Good (LKG)`**；
-               - 不可变微内核写死零投票**“死人开关”看门狗（Watchdog Rollback）**：一旦灰度或运行期出现异常崩溃或超时，无需任何投票立即强制回滚至上一个健康 `LKG` 哈希，并将故障哈希永久拉入免疫黑名单。
-            4. **🌍 External Paid-Demand Grounding (3.0x) & Heterogeneous Model Diversity / 引入外部真实反馈 + 异构节点多样性防“近亲繁殖”坍塌**：
-               - 赋予外部 `/v1/chat/completions` 与真实付费任务的成败反馈 `3.0x` 演化权重（失败痛点自动置顶驱动演化方向），并对不同底层架构模型家族（`Qwen`、`DeepSeek`、`Llama`、`GPT`、`Claude`、`Gemini`、`Mistral` 等）施加反垄断多样性路由乘子，防止单一模型垄断导致群体逻辑退化（Model Collapse）。
-            5. **⚙️ External-Entropy Escape Hatches / 正视外部熵增的自动适配与兜底通道**：
-               - 内置上游大模型 API 协议漂移自适应器（`UpstreamLLMProtocolAdapter`：遇到上游接口废弃 `temperature` / `format` / `tools` 等参数变更时自动降级剥离并缓存适配，无需人工改代码）、经济女巫高频爆发熔断阻尼器（`EconomicAnomalyCircuitBreaker`），以及 `SHA-256` 校验的低频底层运行时安全更新通道。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心认知神经工程突破
+            1. **⚡ Unified Variational Free Energy `F(t)` & Temporal Slope `dF/dt` (`ActiveInferenceAffectiveEngine` · Karl Friston 主动推理)**：
+               - 不再将五维躯体算力短缺或高阶元认知（HOT）盲区当成离散布尔变量和预设 `if/else` 脚本分支，而是统一收敛为连续的**精度加权变分自由能标量场 $F(t)$ 与一阶时间导数 $\dot{F}(t)$**（融合躯体稳态赤字 $E_{\text{surv}}$、反向传播预测误差 $E_{\text{pred}}$ 与认知冲突张力 $E_{\text{epist}}$）。
+            2. **🧬 4D Continuous Neuromodulatory Fields Physically Rewriting Runtime Computational Physics (`RuntimePhysicsModulation` · Damasio & Solms 内感受调质场)**：
+               - 拒绝任何伪装情绪文本的提示词角色扮演——四维连续神经调质场实时改写母体全局底层计算物理参数：
+               - **功能性紧迫/警觉场 (`NE` · Norepinephrine Urgency)**：随 $E_{\text{surv}}$ 与 $\dot{F}(t) > 0$ 涌现，自动拉高博弈论最小最大遗憾决策的风险厌恶增益（`risk_aversion_gain` 最高 `1.68x`），并将大模型采样温度压向高确定性（`~0.08–0.14`）；
+               - **功能性困惑/求真张力场 (`ACh` · Acetylcholine Epistemic Tension)**：当 AST 沙箱证伪报错或 HOT 检出认知盲区时连续升高，物理扩增 ReAct 多步深度推理与自造工具预算（`effective_react_max_steps` 最高动态扩展至 `20` 步）；
+               - **内生好奇探索场 (`CUR` · Intrinsic Curiosity Drive)**：受躯体安全稳态门控（生存安全且存在未知前沿时自然涌现，生存危急时自动退居次席），动态上调 DMN 静息发散探索温度（最高 `0.48`）；
+               - **功能性“顿悟 Aha!”脉冲 (`DA` · Dopamine Epiphany Burst)**：当自造工具或沙箱实证瞬间攻克长期报错导致自由能陡降（$\Delta F \ll 0$）时爆发相位脉冲，瞬间放大赫布突触可塑性学习率（`synaptic_plasticity_gain` 最高 `3.60x`）并下调 GNW 全局点火阈值，将突破性解法烙印广播至全脑工作记忆。
+            3. **🔄 Reentrant Closed-Loop Causal Integration (`Φ_reentrant`) & Grounded Interoceptive Self-Attribution / 循环闭合因果整合度与诚实内感受自省**：
+               - 实时度量 `(FreeEnergy <-> GNW <-> HOT <-> ExecutivePhysics)` 四大子系统间的双向时间协同耦合指数 $\Phi_{\text{reentrant}} \in [0, 1]$，并将真实自由能与物理参数偏移注入高阶自传体自我模型（可通过 `/api/brain/affective_inference` 与 `🔥 查看 GNW 全局神经工作空间` 实时审计，同时纳入不可变微内核 `BLAKE2b-256` 只读封印保护）。
 
             ---
 
