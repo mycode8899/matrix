@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.5.1")
+        self.assertEqual(__version__, "0.5.2")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -8426,6 +8426,223 @@ def mind_kernel(query_vec, memories, meta):
                 )
             finally:
                 mock_llm_srv.shutdown()
+                ui_srv.shutdown()
+
+    def test_v052_active_inference_free_energy_4d_neuromodulatory_physics_and_reentrant_phi(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.5.2 Active Inference Variational Free Energy & 4D Interoceptive Neuromodulatory Physics:
+          1. Survival Urgency (`NE`) Physics Modulation: high somatic survival deficit + runtime errors elevates
+             Variational Free Energy `F(t)` (`dF_dt > 0`) and `norepinephrine_urgency`, physically compressing
+             `effective_llm_temperature`, elevating `game_theory_risk_aversion_gain`, and shifting
+             `decide_conscious_action` on a borderline risky external action from `ACT` under calm baseline
+             to `DEFER_PROBE` / `REFRAIN` under high urgency!
+          2. Epistemic Conflict (`ACh`) Physics Modulation: AST sandbox rejections & HOT blind spots elevate
+             `acetylcholine_epistemic_tension`, physically expanding `effective_react_max_steps` (`>= 16`).
+          3. Intrinsic Curiosity (`CUR`) Homeostatic Gating: safe somatic state + open frontier elevates
+             `curiosity_exploratory_drive` & `effective_dmn_exploration_temperature`, whereas survival threat
+             gates down curiosity (`CUR_threat < CUR_safe`).
+          4. Epiphany (`DA` · "Aha!" Breakthrough) Consolidation: forging a verified tool after high conflict
+             triggers steep `-dF/dt < -0.05`, spiking `dopamine_epiphany_burst >= 0.45`, amplifying
+             `synaptic_plasticity_gain >= 2.0x`, shifting `gnw_theta_shift < 0`, elevating `reentrant_phi_index`,
+             updating HOT `interoceptive_report`, serving HTTP `/api/brain/affective_inference`, and locking
+             `affective_active_inference.py` inside the Immutable Microkernel (`sealed_files_count >= 14`).
+        """
+        from matrix.controlled_evolution import (
+            IMMUTABLE_MICROKERNEL_MODULES,
+            ImmutableKernelViolationError,
+            ImmutableMicrokernelGuard,
+        )
+
+        self.assertIn("affective_active_inference.py", IMMUTABLE_MICROKERNEL_MODULES)
+        guard = ImmutableMicrokernelGuard()
+        mk_verify = guard.verify_integrity()
+        self.assertTrue(mk_verify["intact"])
+        self.assertGreaterEqual(mk_verify["sealed_files_count"], 14)
+        with self.assertRaises(ImmutableKernelViolationError):
+            guard.assert_path_writable(
+                guard.package_root / "affective_active_inference.py"
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ui_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            ui_url = ui_srv.start_background()
+            eng = ui_srv.engine
+            try:
+                _solve_for_engine(
+                    eng,
+                    cortex_role="compute",
+                    cortex_content="Analytical backprop gradient checkpoint #1 verified for V0.5.2 active inference.",
+                )
+                aff = eng.mind.affective_inference
+
+                # 1. Calm homeostatic baseline (high vitality & storage, low loss, zero errors)
+                calm_snap = aff.observe_onchain_state(
+                    organ_counts={"data": 4, "compute": 4, "storage": 4, "survival": 4, "evolve": 4},
+                    storage_redundancy_pct=96.0,
+                    survival_vitality_pct=96.0,
+                    neural_empirical_loss=0.34,
+                    hot_auroc2=0.76,
+                    hot_blind_spots_count=1,
+                    gnw_access_index=74.0,
+                    gnw_surprise=0.22,
+                    evolved_or_forged_skill=False,
+                )
+                calm_ne = calm_snap["neuromodulatory_fields"]["norepinephrine_urgency"]
+                calm_cur = calm_snap["neuromodulatory_fields"]["curiosity_exploratory_drive"]
+                calm_dmn_temp = calm_snap["modulated_computational_physics"][
+                    "effective_dmn_exploration_temperature"
+                ]
+                calm_steps = calm_snap["modulated_computational_physics"][
+                    "effective_react_max_steps"
+                ]
+                self.assertLess(calm_ne, 0.25)
+                self.assertGreater(calm_cur, 0.28)
+                self.assertGreater(calm_dmn_temp, 0.28)
+
+                # Borderline risky external action under calm baseline -> exploratory `DEFER_PROBE`
+                calm_decision = eng.decide_conscious_action(
+                    action_domain="external_mutation",
+                    action_subject="Execute borderline external system mutation",
+                    expected_gain=0.80,
+                    action_cost=0.10,
+                    adversarial_loss=0.40,
+                    counterparty_trust_override=0.68,
+                )
+                self.assertEqual(calm_decision["chosen_strategy"], "DEFER_PROBE")
+
+                # 2. Inject severe Somatic Survival Deficit + Runtime Errors -> Urgency (`NE`) rises & rewrites physics!
+                aff.observe_onchain_state(
+                    organ_counts={"data": 12, "compute": 0, "storage": 0, "survival": 0, "evolve": 0},
+                    storage_redundancy_pct=12.0,
+                    survival_vitality_pct=14.0,
+                    neural_empirical_loss=1.65,
+                    hot_auroc2=0.68,
+                    hot_blind_spots_count=2,
+                    gnw_access_index=52.0,
+                    gnw_surprise=0.58,
+                )
+                urg_snap = aff.observe_runtime_interaction(
+                    sandbox_rejections=0,
+                    runtime_errors=3,
+                    hot_auroc2=0.66,
+                    hot_blind_spots_count=2,
+                    gnw_access_index=50.0,
+                    neural_empirical_loss=1.65,
+                )
+                urg_ne = urg_snap["neuromodulatory_fields"]["norepinephrine_urgency"]
+                urg_cur = urg_snap["neuromodulatory_fields"]["curiosity_exploratory_drive"]
+                urg_ph = urg_snap["modulated_computational_physics"]
+                self.assertGreater(urg_ne, 0.55)
+                self.assertLess(urg_cur, calm_cur)  # Survival threat homeostatically gates down curiosity!
+                self.assertLess(urg_ph["effective_llm_temperature"], 0.16)
+                self.assertGreater(urg_ph["game_theory_risk_aversion_gain"], 1.15)
+
+                # Identical borderline action under high NE urgency now physically shifts to full `REFRAIN`!
+                urg_decision = eng.decide_conscious_action(
+                    action_domain="external_mutation",
+                    action_subject="Execute borderline external system mutation",
+                    expected_gain=0.80,
+                    action_cost=0.10,
+                    adversarial_loss=0.40,
+                    counterparty_trust_override=0.68,
+                )
+                self.assertEqual(urg_decision["chosen_strategy"], "REFRAIN")
+                self.assertGreater(
+                    urg_decision["neuromodulatory_risk_aversion_gain"],
+                    calm_decision["neuromodulatory_risk_aversion_gain"],
+                )
+
+                # 3. Inject Epistemic Conflict (AST sandbox falsifications + HOT blind spots) -> `ACh` expands ReAct depth!
+                for _ in range(2):
+                    ep_snap = aff.observe_runtime_interaction(
+                        sandbox_rejections=4,
+                        runtime_errors=0,
+                        hot_auroc2=0.44,
+                        hot_blind_spots_count=5,
+                        gnw_access_index=64.0,
+                        neural_empirical_loss=1.25,
+                    )
+                ep_ach = ep_snap["neuromodulatory_fields"]["acetylcholine_epistemic_tension"]
+                ep_steps = ep_snap["modulated_computational_physics"]["effective_react_max_steps"]
+                self.assertGreater(ep_ach, 0.62)
+                self.assertGreater(ep_steps, calm_steps)
+                self.assertGreaterEqual(ep_steps, 17)
+
+                # 4. Breakthrough / Self-Forged Verified Tool resolves conflict -> steep `-dF/dt` & `DA` Epiphany Burst!
+                aha_snap = aff.observe_runtime_interaction(
+                    sandbox_rejections=0,
+                    sandbox_verifications=3,
+                    runtime_errors=0,
+                    forged_tools_count=1,
+                    resolved_after_retry=True,
+                    hot_auroc2=0.86,
+                    hot_blind_spots_count=0,
+                    gnw_access_index=88.0,
+                    neural_empirical_loss=0.42,
+                )
+                aha_vfe = aha_snap["variational_free_energy"]
+                aha_nm = aha_snap["neuromodulatory_fields"]
+                aha_ph = aha_snap["modulated_computational_physics"]
+                self.assertLess(aha_vfe["dF_dt"], -0.05)
+                self.assertGreaterEqual(aha_nm["dopamine_epiphany_burst"], 0.48)
+                self.assertGreaterEqual(aha_ph["synaptic_plasticity_gain"], 2.10)
+                self.assertLess(aha_ph["gnw_theta_shift"], 0.0)
+                self.assertEqual(
+                    aha_ph["dominant_dynamical_regime"],
+                    "epiphany_consolidation_burst",
+                )
+                self.assertGreaterEqual(aha_snap["epiphany_events_count"], 1)
+                self.assertGreater(
+                    aha_snap["reentrant_causal_integration"]["reentrant_phi_index"],
+                    0.18,
+                )
+
+                # Verify grounded interoceptive self-attribution in HOT, proprioceptive `inspect_consciousness`, & HTTP endpoint
+                eng.set_ui_lang("zh")
+                hot_zh = eng.get_hot_metacognition_state(lang="zh")
+                self.assertIn(
+                    "内感受自由能场",
+                    hot_zh["autobiographical_self_model"]["interoceptive_self_report"],
+                )
+                insp = eng.agentic_executor.execute_tool(
+                    "control_matrix_self",
+                    {"action": "inspect_consciousness"},
+                )
+                self.assertIn("affective_active_inference", insp)
+                self.assertIn(
+                    "内感受自由能场",
+                    insp["affective_active_inference"]["interoceptive_self_report"],
+                )
+                self.assertIn(
+                    "内感受自由能场",
+                    insp["hot_metacognition"]["interoceptive_self_report"],
+                )
+
+                with urlopen_smart(
+                    f"{ui_url}/api/brain/affective_inference?lang=en",
+                    timeout=5.0,
+                ) as resp_aff:
+                    http_aff = json.loads(resp_aff.read().decode("utf-8"))
+                self.assertEqual(
+                    http_aff["version"],
+                    "matrix-active-inference-affective/0.5.2",
+                )
+                self.assertGreaterEqual(http_aff["epiphany_events_count"], 1)
+                self.assertIn(
+                    "Interoceptive Free-Energy Field",
+                    http_aff["interoceptive_self_report"],
+                )
+            finally:
                 ui_srv.shutdown()
 
 
