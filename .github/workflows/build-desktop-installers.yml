@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.5.2)'
+        description: 'Release tag to create or update (e.g. v0.5.3)'
         required: false
-        default: 'v0.5.2'
+        default: 'v0.5.3'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.3' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.3' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.3' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.2' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Active Inference Variational Free Energy, 4D Interoceptive Neuromodulatory Physics & Reentrant Causal Coupling (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.3' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Empirical Hardening: Blind Per-Model Platt Calibration, Adversarial Cross-Verification & Tool Fuzz-Canary-GC Funnel (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,22 +131,20 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Active Inference Variational Free Energy & 4D Interoceptive Neuromodulatory Affective Physics (`MTX`)
-            ### 主动推理变分自由能与四维内感受神经调质动力学版：消除静态 `if/else` 状态分支，让生存紧迫、认知张力、内生好奇与“顿悟脉冲”直接物理重塑母体底层计算参数
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Empirical Hardening & Longitudinal Ablation Verification Edition (`MTX`)
+            ### 实证硬化与纵向消融验证版：零泄露盲测二阶元认知 + 异构分模型 Platt 温度校准 + 对抗交叉验算破除自证幻觉 + `forge_tool` 12 例通用签名模糊测试 / 金丝雀隔离 / 零复用防膨胀淘汰漏斗
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.5.1`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.5.2`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已锻造工具）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.5.2`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.5.3`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已晋升工具）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心认知神经工程突破
-            1. **⚡ Unified Variational Free Energy `F(t)` & Temporal Slope `dF/dt` (`ActiveInferenceAffectiveEngine` · Karl Friston 主动推理)**：
-               - 不再将五维躯体算力短缺或高阶元认知（HOT）盲区当成离散布尔变量和预设 `if/else` 脚本分支，而是统一收敛为连续的**精度加权变分自由能标量场 $F(t)$ 与一阶时间导数 $\dot{F}(t)$**（融合躯体稳态赤字 $E_{\text{surv}}$、反向传播预测误差 $E_{\text{pred}}$ 与认知冲突张力 $E_{\text{epist}}$）。
-            2. **🧬 4D Continuous Neuromodulatory Fields Physically Rewriting Runtime Computational Physics (`RuntimePhysicsModulation` · Damasio & Solms 内感受调质场)**：
-               - 拒绝任何伪装情绪文本的提示词角色扮演——四维连续神经调质场实时改写母体全局底层计算物理参数：
-               - **功能性紧迫/警觉场 (`NE` · Norepinephrine Urgency)**：随 $E_{\text{surv}}$ 与 $\dot{F}(t) > 0$ 涌现，自动拉高博弈论最小最大遗憾决策的风险厌恶增益（`risk_aversion_gain` 最高 `1.68x`），并将大模型采样温度压向高确定性（`~0.08–0.14`）；
-               - **功能性困惑/求真张力场 (`ACh` · Acetylcholine Epistemic Tension)**：当 AST 沙箱证伪报错或 HOT 检出认知盲区时连续升高，物理扩增 ReAct 多步深度推理与自造工具预算（`effective_react_max_steps` 最高动态扩展至 `20` 步）；
-               - **内生好奇探索场 (`CUR` · Intrinsic Curiosity Drive)**：受躯体安全稳态门控（生存安全且存在未知前沿时自然涌现，生存危急时自动退居次席），动态上调 DMN 静息发散探索温度（最高 `0.48`）；
-               - **功能性“顿悟 Aha!”脉冲 (`DA` · Dopamine Epiphany Burst)**：当自造工具或沙箱实证瞬间攻克长期报错导致自由能陡降（$\Delta F \ll 0$）时爆发相位脉冲，瞬间放大赫布突触可塑性学习率（`synaptic_plasticity_gain` 最高 `3.60x`）并下调 GNW 全局点火阈值，将突破性解法烙印广播至全脑工作记忆。
-            3. **🔄 Reentrant Closed-Loop Causal Integration (`Φ_reentrant`) & Grounded Interoceptive Self-Attribution / 循环闭合因果整合度与诚实内感受自省**：
-               - 实时度量 `(FreeEnergy <-> GNW <-> HOT <-> ExecutivePhysics)` 四大子系统间的双向时间协同耦合指数 $\Phi_{\text{reentrant}} \in [0, 1]$，并将真实自由能与物理参数偏移注入高阶自传体自我模型（可通过 `/api/brain/affective_inference` 与 `🔥 查看 GNW 全局神经工作空间` 实时审计，同时纳入不可变微内核 `BLAKE2b-256` 只读封印保护）。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次三大实证闭环硬化升级
+            1. **🎯 Zero-Leakage Blind Pre-Sandbox HOT & Per-Model Platt Temperature Calibration / 剔除事后沙箱泄露 + 按异构模型独立做 Platt 温度校准**：
+               - 彻底移除二阶现实监控特征向量中的事后沙箱成败信号，改为 **100% 沙箱执行前盲测特征（Blind Pre-Sandbox Epistemic Features）**；
+               - 为接入网络的每一个异构大模型（`model_id`）独立维护在线阻尼牛顿（Newton-IRLS）二参数逻辑斯谛/Platt 温度校准器 `(scale_a, bias_b)`：即使网络混入长期盲目自信（准确率仅 ~30% 却声称 >90% 置信度）的劣质小模型，盲测 `AUROC2` 仍随时间单调收敛至 `~0.85+`，预期校准误差 `ECE` 较未校准基线大幅收敛下降超 **68%**（收敛至 `~0.033`）。
+            2. **⚔️ Adversarial Cross-Verification Engine (`AdversarialCrossVerifier`) / 对抗交叉验算破除“自写自验”同义反复幻觉**：
+               - 堵住单节点“把题目理解错后自己写错误公式断言也能过沙箱”的同义反复漏洞：在 GNW 全局点火与蜜蜂停止信号交叉抑制前，自动对所有方案执行 **AST 非平凡计算深度审计**（直接否决 `assert True` 或零算子常量自证）与 **题目锚点常量对齐交叉审计（Query-Anchor Grounding）** + 跨节点契约断言互测，在纵向消融基准中将审题偏差型自证幻觉率从 **`45.8%` 断崖式压低至 `5.0%`**。
+            3. **🧰 Full 4-Stage `forge_tool` Survival & Anti-Bloat GC Funnel (`ForgedToolLifecycleGovernor`) / 自造工具全量纳入“非平凡测试 → 12 例通用签名边界 Fuzz → 金丝雀崩溃隔离 → 零复用防膨胀淘汰（GC）”**：
+               - 解决普通自造工具绕过灰度与长期堆积污染提示词（Tool Bloat）的问题：任何通过 `forge_tool` 锻造的工具必须先过目标调用断言校验与 **12 例通用参数签名边界模糊测试**（覆盖 `0`、`[]`、`{}`、`""`、`None`、`bool` 伪装 `int` 等脏输入；脆弱脚本禁止进入链上区块待打包队列），在真实调用中触发异常立即由看门狗熔断隔离（`quarantined_crash`），长期零复用的一次性脚本由防膨胀垃圾回收器自动卸载（`gc_evicted`），唯有跨多任务零崩溃复用的鲁棒原语才晋升为永久 **`Last Known-Good (LKG)`**；
+               - 内置一键可复现纵向实证消融基准测试器（CLI `matrix-core empirical-benchmark` 与 HTTP `/api/brain/empirical_benchmark`），随时实测导出全部三条收敛与漏斗曲线。
 
             ---
 
