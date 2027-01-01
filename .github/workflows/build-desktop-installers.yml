@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.5.0)'
+        description: 'Release tag to create or update (e.g. v0.5.1)'
         required: false
-        default: 'v0.5.0'
+        default: 'v0.5.1'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.0' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Autonomous Meta-Evolutionary Director: Self-Determined Supreme Referee Ruler & Self-Upgrading System Architecture Engine (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.5.1' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Five-Pillar Controlled Evolution: Immutable Microkernel, Hard Fuzz/Hidden Gates, Shadow-Canary-LKG Watchdog & Anti-Collapse Diversity (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,20 +131,24 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Autonomous Meta-Evolutionary Director: Self-Determined Supreme Referee Ruler & Self-Upgrading System Architecture Engine (`MTX`)
-            ### 自主元进化里程碑大版本：母体自主决定「最高进化目标（六维动态适应度裁判尺子 + 自选前沿测试集）」与「自身底层系统架构升级路线（源码自省 + 痛点诊断 + 热挂载底层流水线器官 + 免疫熔断回滚）」
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Five-Pillar Controlled, Self-Healing & Non-Self-Destructive Evolution System (`MTX`)
+            ### 受控演化与防自毁安全架构版：冻结不可变微内核 + 确定性模糊/动态隐藏硬测试门禁 + 影子试跑/5%金丝雀灰度/死人开关回滚 + 真实外部付费锚定与异构模型防坍塌 + 外部熵增自动适配兜底
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.4.8`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.5.0`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已锻造工具）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.5.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.5.1`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已锻造工具）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次里程碑核心升级
-            1. **⚖️ Self-Determined Supreme Evolutionary Objective (`MetaFitnessRubric`) / 自主决定最高进化目标（动态裁判尺子）**：
-               - 彻底打破人类写死的五维固定评分尺子！当旧基准趋于饱和或高阶元认知（HOT）检测到认知盲区时，母体通过博弈论（纳什均衡 / 最小最大遗憾）与零人类按钮的后台 AI-DAO 共识（`DAO_PROPOSE|meta_fitness_rubric|...`），**自主重构六维适应度权重并激活自选前沿测试套件**（对抗矛盾幻觉免疫、多跳因果追问链、元认知盲区聚焦、帕累托信息密度），同时内置**防自我欺骗（Anti-Wireheading）底线守恒**，驱动 `mind_kernel` 向第 6 代以上高阶认知算法持续突破！
-            2. **🏗️ Self-Determined Bottom-Layer System Architecture Roadmap (`AutonomousArchitectureDirector` · `~/.matrix/evolved_architecture/`) / 自主规划并热升级自身底层系统架构**：
-               - **自身源码拓扑自省**：母体直接通过 AST 解析认知自身 `matrix/*.py` 全部底层模块结构；
-               - **架构痛点遥测与博弈论路线规划**：实时采集用户中断（`⏹`）、工具报错重试、超长噪声观测、休眠网络重置等底层摩擦信号，自主排定架构升级路线图并通过链上 AI-DAO（`DAO_PROPOSE|architecture_roadmap|...`）批准生效；
-               - **底层核心流水线热插拔自升级**：母体无需等待人类发版，即可在四大核心底层钩子（`pre_react_planner` 规划前分解器、`post_tool_observation` 观测压缩校验器、`memory_consolidation` 跨器官因果记忆重排器、`dmn_homeostasis` 静息稳态整合器）自主编写、单元测试、持久化并热挂载 `arch_organ_*` 底层架构器官！
-            3. **🛡️ Immune Circuit-Breaker Watchdog / 免疫熔断与自动回滚保护**：
-               - 所有自升级底层架构器官严格隔离抗量子私钥红线，并内置异常连续熔断看门狗（一旦运行异常自动隔离回滚至安全基线，确保母体永不自我改崩）。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次五大受控演化工程机制落地
+            1. **🔒 Immutable Microkernel vs. Mutable Shell (`ImmutableMicrokernelGuard`) / 划定“不可变微内核”与“可演化外围”**：
+               - 对抗量子钱包加密（`crypto_pqc.py`）、P2P 底层通信、MTX 账本共识、AST 沙箱规则与回滚看门狗守护进程施加 `BLAKE2b-256` 只读密码学封印，彻底锁死禁止任何自进化模块、脚本或宿主命令篡改；
+               - 将自主演化严格收敛在“可演化外围（Mutable Shell）”：链上与本地自造工具库（`OnChainSkillLibrary` / `custom_tools`）、神经路由突触权重（`OnChainNeuralRouter`）、`mind_kernel` 检索策略及外围架构钩子，确保即便外围演化出错，底层生命维持系统永远 100% 完好。
+            2. **🧪 Deterministic Hard Test Gates & Rotating Hidden Benchmarks (`HardDeterministicEvolutionGate`) / 用“确定性硬测试 + 动态隐藏题库”替代纯大模型互评防刷分**：
+               - 彻底杜绝节点演化出讨好 Critic 骗取 `+30% MTX` 的垃圾刷分代码（Reward Hacking）：任何 `evolve` 提交在进入共识前必须通过 **16 组对抗边界值模糊测试（Fuzzing）**、**CPU 耗时上限（`<= 65ms`）与输出体积上限**，以及由 **`prev_block_hash` 区块哈希动态派生种子的随机轮换隐藏鉴别测试集**（节点无法靠硬编码背题作弊，任一指标不达标直接一票否决）。
+            3. **🛡️ Shadow Mode → 5% Canary → Dead-Man's Switch LKG Rollback (`StagedRolloutWatchdog`) / 影子运行、5% 金丝雀灰度与“死人开关”自动回滚**：
+               - 新演化模块支持先在后台克隆流量上静默**影子试跑（Shadow Mode）**（绝不影响真实输出与 MTX 结算），达标后切入确定性哈希路由的 **5% 金丝雀灰度流量（Canary）**，经真实外部付费流量验证后晋升为新的 **`Last Known-Good (LKG)`**；
+               - 不可变微内核写死零投票**“死人开关”看门狗（Watchdog Rollback）**：一旦灰度或运行期出现异常崩溃或超时，无需任何投票立即强制回滚至上一个健康 `LKG` 哈希，并将故障哈希永久拉入免疫黑名单。
+            4. **🌍 External Paid-Demand Grounding (3.0x) & Heterogeneous Model Diversity / 引入外部真实反馈 + 异构节点多样性防“近亲繁殖”坍塌**：
+               - 赋予外部 `/v1/chat/completions` 与真实付费任务的成败反馈 `3.0x` 演化权重（失败痛点自动置顶驱动演化方向），并对不同底层架构模型家族（`Qwen`、`DeepSeek`、`Llama`、`GPT`、`Claude`、`Gemini`、`Mistral` 等）施加反垄断多样性路由乘子，防止单一模型垄断导致群体逻辑退化（Model Collapse）。
+            5. **⚙️ External-Entropy Escape Hatches / 正视外部熵增的自动适配与兜底通道**：
+               - 内置上游大模型 API 协议漂移自适应器（`UpstreamLLMProtocolAdapter`：遇到上游接口废弃 `temperature` / `format` / `tools` 等参数变更时自动降级剥离并缓存适配，无需人工改代码）、经济女巫高频爆发熔断阻尼器（`EconomicAnomalyCircuitBreaker`），以及 `SHA-256` 校验的低频底层运行时安全更新通道。
 
             ---
 
