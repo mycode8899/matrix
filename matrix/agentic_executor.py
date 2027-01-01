@@ -49,6 +49,10 @@ from matrix.host_tool_forge import (
     install_python_package_to_target,
     probe_host_environment_summary,
 )
+from matrix.meta_evolution import (
+    ARCHITECTURE_HOOK_SLOTS,
+    AutonomousArchitectureDirector,
+)
 from matrix.network_http import urlopen_smart
 from matrix.skill_forge import (
     BaseCapabilityCtx,
@@ -662,6 +666,60 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "evolve_matrix_architecture",
+            "description": (
+                "Autonomous Meta-Evolutionary Director (`V0.5.0`): Inspect Matrix's own Python codebase & bottom-layer "
+                "architectural bottlenecks, evolve Matrix's Supreme 6-Dimensional Meta-Fitness Referee Ruler (`MetaFitnessRubric` "
+                "& self-chosen Frontier Suites), or author, unit-test, persist (`~/.matrix/evolved_architecture/`), and hot-mount "
+                "a live bottom-layer System Architecture Pipeline Organ across core runtime hook slots (`pre_react_planner`, "
+                "`post_tool_observation`, `memory_consolidation`, `dmn_homeostasis`)!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "inspect_roadmap_and_codebase",
+                            "mount_architecture_organ",
+                            "enact_blueprint",
+                            "evolve_fitness_rubric",
+                        ],
+                        "description": "Meta-evolution operation to perform.",
+                    },
+                    "hook_slot": {
+                        "type": "string",
+                        "description": "Target pipeline hook slot for `mount_architecture_organ`: 'pre_react_planner', 'post_tool_observation', 'memory_consolidation', or 'dmn_homeostasis'.",
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "Python source defining `def arch_organ_<name>(payload: dict):` for `mount_architecture_organ`.",
+                    },
+                    "test_code": {
+                        "type": "string",
+                        "description": "Mandatory `assert` unit test verifying `arch_organ_<name>(payload)` before hot-mounting.",
+                    },
+                    "blueprint_id": {
+                        "type": "string",
+                        "description": "Built-in blueprint ID for `enact_blueprint` (e.g. 'pre_react_planner:hierarchical_goal_decomposer').",
+                    },
+                    "weights": {
+                        "type": "object",
+                        "description": "Optional 6D weight overrides for `evolve_fitness_rubric` (`entropy_immunity`, `lexical_grounding`, `pillar_diversity`, `temporal_recency`, `centroid_synergy`, `autonomous_frontier`).",
+                    },
+                    "frontier_suites": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Frontier cognitive test suites to activate (`adversarial_contradiction_immunity`, `multi_hop_inquiry_chain`, `metacognitive_blindspot_focus`, `pareto_signal_density`).",
+                    },
+                },
+                "required": ["action"],
+            },
+        },
+    },
 )
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
@@ -889,8 +947,10 @@ class MatrixAgenticExecutor:
         skills_dir: str | Path | None = None,
         custom_tools_dir: str | Path | None = None,
         py_packages_dir: str | Path | None = None,
+        evolved_arch_dir: str | Path | None = None,
         chain_status_fn: Callable[[str], dict[str, Any]] | None = None,
         self_control_fn: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+        meta_evolution_fn: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
         skill_library_getter: Callable[[], OnChainSkillLibrary] | None = None,
         on_tool_forged: Callable[[VerifiedSkillTool], None] | None = None,
         allow_loopback_fetch: bool = False,
@@ -915,13 +975,20 @@ class MatrixAgenticExecutor:
             if py_packages_dir is not None
             else (base_parent / "py_packages")
         )
+        eff_arch_dir = (
+            Path(evolved_arch_dir).expanduser().resolve()
+            if evolved_arch_dir is not None
+            else (base_parent / "evolved_architecture")
+        )
         self.skill_researcher = AutonomousSkillResearcher(eff_skills_dir)
         self.host_tool_forge = HostToolForgeEngine(
             eff_custom_tools_dir, py_packages_dir=eff_py_pkgs_dir
         )
+        self.arch_director = AutonomousArchitectureDirector(eff_arch_dir)
         self.dry_run_host_open = bool(dry_run_host_open)
         self._chain_status_fn = chain_status_fn
         self._self_control_fn = self_control_fn
+        self._meta_evolution_fn = meta_evolution_fn
         self._skill_library_getter = skill_library_getter
         self._on_tool_forged = on_tool_forged
         self.allow_loopback_fetch = bool(allow_loopback_fetch)
@@ -965,6 +1032,7 @@ class MatrixAgenticExecutor:
             }
         info = handle.cancel()
         self.total_tasks_cancelled += 1
+        self.arch_director.record_friction("task_cancellations")
         return {"ok": True, "had_active_run": True, **info}
 
     def steer_active_run(self, message: str) -> dict[str, Any]:
@@ -1118,6 +1186,7 @@ class MatrixAgenticExecutor:
             self.workspace_root,
             self.skill_researcher.skills_root,
             self.host_tool_forge.tools_root,
+            self.arch_director.arch_root,
         )
         if cand == vault_parent or (
             cand.is_relative_to(vault_parent)
@@ -1890,6 +1959,67 @@ class MatrixAgenticExecutor:
             timeout_sec=float(args.get("timeout_sec") or 90.0),
         )
 
+    def tool_evolve_matrix_architecture(self, args: dict[str, Any]) -> dict[str, Any]:
+        act = str(args.get("action") or "inspect_roadmap_and_codebase").strip().lower()
+        if act == "mount_architecture_organ":
+            slot = str(args.get("hook_slot") or "").strip().lower()
+            src = str(args.get("code") or "").strip()
+            tst = str(args.get("test_code") or "").strip()
+            ttl = str(args.get("title") or "").strip()
+            try:
+                mounted = self.arch_director.compile_and_mount_organ(
+                    hook_slot=slot,
+                    code=src,
+                    test_code=tst,
+                    title=ttl,
+                    milestone_source="agentic_self_architecture_upgrade",
+                )
+            except PermissionError as sec_exc:
+                return {
+                    "ok": False,
+                    "security_boundary": True,
+                    "error": str(sec_exc),
+                }
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+            return {
+                "ok": True,
+                "status": "architecture_organ_mounted_live",
+                "organ_name": mounted.organ_name,
+                "hook_slot": mounted.hook_slot,
+                "file_path": mounted.file_path,
+                "active_slot_bindings": dict(self.arch_director.slot_active_organ),
+            }
+
+        if act == "enact_blueprint":
+            bp_id = str(args.get("blueprint_id") or "").strip()
+            mounted_bp = self.arch_director.enact_ratified_blueprint(
+                bp_id, enacted_height=0
+            )
+            if mounted_bp is None:
+                return {
+                    "ok": False,
+                    "error": f"Unknown blueprint_id `{bp_id}`",
+                    "available_blueprints": self.arch_director.snapshot()["available_blueprints"],
+                }
+            return {
+                "ok": True,
+                "status": "architecture_blueprint_mounted_live",
+                "organ_name": mounted_bp.organ_name,
+                "hook_slot": mounted_bp.hook_slot,
+                "active_slot_bindings": dict(self.arch_director.slot_active_organ),
+            }
+
+        if callable(self._meta_evolution_fn):
+            return self._meta_evolution_fn(act, dict(args))
+
+        return {
+            "ok": True,
+            "action": act,
+            "own_codebase": self.arch_director.inspect_own_codebase_architecture(),
+            "architecture_state": self.arch_director.snapshot(),
+        }
+
     def tool_forge_tool(self, args: dict[str, Any]) -> dict[str, Any]:
         """
         Universal Two-Tier Self-Expanding Tool Forge (`forge_tool`):
@@ -2029,16 +2159,41 @@ class MatrixAgenticExecutor:
             "install_python_package": self.tool_install_python_package,
             "control_matrix_self": self.tool_control_matrix_self,
             "forge_tool": self.tool_forge_tool,
+            "evolve_matrix_architecture": self.tool_evolve_matrix_architecture,
         }
         fn = dispatch.get(clean_name)
+
+        def _finalize_observation(raw_obs: dict[str, Any]) -> dict[str, Any]:
+            if not raw_obs.get("ok") and not raw_obs.get("security_boundary"):
+                self.arch_director.record_friction("tool_error_recoveries")
+            for fk in ("content", "stdout", "raw_text"):
+                fv = raw_obs.get(fk)
+                if isinstance(fv, str) and len(fv) > 6500:
+                    self.arch_director.record_friction("oversized_observations")
+                    break
+            if clean_name != "evolve_matrix_architecture":
+                hook_out = self.arch_director.run_hook(
+                    "post_tool_observation",
+                    {
+                        "tool": clean_name,
+                        "arguments": parsed_args,
+                        "observation": raw_obs,
+                    },
+                )
+                if isinstance(hook_out, dict) and "ok" in hook_out:
+                    return {"tool": clean_name, **hook_out}
+            return raw_obs
+
         if fn is not None:
             try:
                 res = fn(parsed_args)
-                return {"tool": clean_name, **res}
+                return _finalize_observation({"tool": clean_name, **res})
             except AgenticTaskCancelledError:
                 raise
             except Exception as exc:
-                return {"ok": False, "tool": clean_name, "error": str(exc)}
+                return _finalize_observation(
+                    {"ok": False, "tool": clean_name, "error": str(exc)}
+                )
 
         # Check persisted/hot-mounted Full-Python Host Tools (`~/.matrix/custom_tools/`)!
         if clean_name in self.host_tool_forge.tools:
@@ -2131,11 +2286,13 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.4.8",
+            "version": "matrix-unified-tool-forge/0.5.0",
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
             "custom_tools_root": str(self.host_tool_forge.tools_root),
             "py_packages_root": str(self.host_tool_forge.py_packages_root),
+            "evolved_architecture_root": str(self.arch_director.arch_root),
+            "evolved_architecture": self.arch_director.snapshot(),
             "learned_skill_md_count": len(learned_sk),
             "learned_skill_mds": learned_sk,
             "host_custom_tools_count": len(host_custom),
@@ -2563,11 +2720,24 @@ def run_builtin_agentic_react_loop(
         else ""
     )
 
+    # Execute mounted Bottom-Layer `pre_react_planner` Architecture Organ if active!
+    eff_max_steps = max(1, int(max_steps))
+    pre_arch_directive = ""
+    pre_hook_out = executor.arch_director.run_hook(
+        "pre_react_planner",
+        {"query": query, "max_steps": eff_max_steps, "lang": lang},
+    )
+    if isinstance(pre_hook_out, dict):
+        if pre_hook_out.get("max_steps"):
+            eff_max_steps = max(1, min(20, int(pre_hook_out["max_steps"])))
+        pre_arch_directive = str(pre_hook_out.get("architectural_directive") or "").strip()
+    pre_arch_block = f"\n{pre_arch_directive}\n" if pre_arch_directive else ""
+
     sys_prompt = (
-        "You are Matrix Mother Mind V0.4.8 — a general-purpose, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
+        "You are Matrix Mother Mind V0.5.0 — a self-evolving, Turing-complete autonomous AI execution runtime living on the user's computer.\n"
         f"{host_env_txt}"
-        f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}`\n"
-        f"{active_files_txt}\n"
+        f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}` | Evolved Architecture Dir: `{executor.arch_director.arch_root}`\n"
+        f"{active_files_txt}{pre_arch_block}\n"
         f"{learned_skills_txt}"
         "UNIFIED AVAILABLE TOOLS:\n"
         f"{tools_catalog_txt}\n\n"
@@ -2646,7 +2816,7 @@ def run_builtin_agentic_react_loop(
     )
 
     try:
-        for step_idx in range(1, max(1, int(max_steps)) + 1):
+        for step_idx in range(1, eff_max_steps + 1):
             if eff_handle is not None:
                 eff_handle.raise_if_cancelled(_build_partial_cancel_payload)
                 # Antigravity Mid-Run Steer: consume any live user instructions submitted while previous step ran!

@@ -360,6 +360,13 @@ class MatrixCoreServer:
                     self._send_json(HTTPStatus.OK, eng.get_mind_genome())
                     return
 
+                if route_path in (
+                    "/api/brain/meta_evolution",
+                    "/api/v1/m2m/meta_evolution/state",
+                ):
+                    self._send_json(HTTPStatus.OK, eng.get_meta_evolution_state())
+                    return
+
                 if route_path == "/api/brain/skills":
                     self._send_json(HTTPStatus.OK, eng.list_mind_skills())
                     return
@@ -1833,7 +1840,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.4.8 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.5.0 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1884,7 +1891,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — 24/7 Screen-Off Mining Keep-Awake, Real-Time Stop/Queue & Universal Self-Tooling (v0.4.8)",
+    brain_h3: "🧠 THE MATRIX — Autonomous Meta-Fitness Ruler & Self-Upgrading System Architecture Engine (v0.5.0)",
     brain_desc: "Grounded in Baars (1988) & Dehaene-Changeux (Neuron, 2011) Global Neuronal Workspace (GNW) cognitive architecture: 5 specialized cortical processors compete via non-linear recurrent Global Ignition into reverberant Working Memory & top-down Global Broadcast, combined with a 2,085-param real backprop neural router, self-forged `skill_*` tools, and P2P Swarm Verification!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -1943,7 +1950,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.4.8 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
+    top_sub: "Core v0.5.0 — 自治进化母体大模型与抗量子钱包客户端 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -1994,7 +2001,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 黑屏不断网持续挖矿 + 随时一键停止排队 + 全能自造工具内核 (v0.4.8)",
+    brain_h3: "🧠 THE MATRIX — 自主元进化裁判尺子 + 底层系统架构自升级路线 + 全能自造工具内核 (v0.5.0)",
     brain_desc: "内嵌 Baars (1988) 与 Dehaene & Changeux (Neuron, 2011) 全局神经工作空间（GNW）认知计算架构：五大专门皮层处理器经非线性循环点火竞争进入混响工作记忆并向全脑自上而下广播，结合 2,085 参数真实反向传播神经网络、链上自造 Python 工具箱与 P2P 沙箱验真协同推理！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2748,15 +2755,24 @@ async function toggleGenomeCode() {
   const r = await fetch('/api/brain/genome');
   const d = await r.json();
   const nr = d.neural_router || {};
+  const me = d.meta_evolution || {};
+  const rub = me.supreme_meta_fitness_rubric || d.meta_fitness_rubric || {};
+  const arch = me.architecture_director || {};
+  const nxt = (me.live_bottleneck_diagnosis && me.live_bottleneck_diagnosis.selected_next_step) || {};
   const hist = (d.evolution_history && d.evolution_history.length)
     ? d.evolution_history.map(e => `  • #${e.height} Kernel v${e.kernel_version} (${e.prev_fitness} → ${e.new_fitness}${e.synthesized_skill_name ? ', +' + e.synthesized_skill_name : ''}, by ${e.agent_model_id}): ${e.summary}`).join('\n')
     : '  • Genesis Kernel v1';
-  box.textContent = `=== 1. OnChainNeuralRouter (Real Analytical Backpropagation) ===\n`
+  box.textContent = `=== 1. Self-Determined Supreme Meta-Fitness Referee Ruler (Rubric v${rub.version || 1}) ===\n`
+    + `  6-Axis Weights: ${JSON.stringify(rub.weights || {})}\n`
+    + `  Active Frontier Suites: ${JSON.stringify(rub.frontier_suites || [])}\n`
+    + `  Evolved System Architecture Hooks (${arch.mounted_organs_count || 0} mounted): ${JSON.stringify(arch.active_slot_bindings || {})}\n`
+    + `  Next Autonomous Evolutionary Milestone: ${nxt.title || 'Homeostatic equilibrium'}\n\n`
+    + `=== 2. OnChainNeuralRouter (Real Analytical Backpropagation) ===\n`
     + `  Architecture: ${nr.architecture} | Parameters: ${nr.parameter_count}\n`
     + `  Genesis Loss: ${nr.genesis_initial_loss} → Empirical Loss: ${nr.empirical_loss} (${nr.train_steps} backprop steps | grad_norm ${nr.last_grad_norm} | weight_L2 ${nr.weight_l2_norm})\n`
     + `  Neural Weights Hash: ${nr.neural_weights_hash}\n\n`
-    + `=== 2. Active Self-Modifying Python Kernel (Kernel v${d.kernel_version} | Fitness ${d.active_kernel_fitness}/100 | AST ${d.active_kernel_ast_hash}) ===\n\n`
-    + d.active_kernel_code + `\n=== 3. On-Chain Evolution Lineage ===\n` + hist;
+    + `=== 3. Active Self-Modifying Python Kernel (Kernel v${d.kernel_version} | Fitness ${d.active_kernel_fitness}/100 | AST ${d.active_kernel_ast_hash}) ===\n\n`
+    + d.active_kernel_code + `\n=== 4. On-Chain Evolution Lineage ===\n` + hist;
   box.style.display = 'block';
 }
 

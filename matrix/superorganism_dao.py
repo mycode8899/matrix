@@ -35,11 +35,19 @@ import json
 import math
 from typing import Any
 
+from matrix.meta_evolution import (
+    ARCHITECTURAL_UPGRADE_BLUEPRINTS,
+    ARCHITECTURE_HOOK_SLOTS,
+    MetaFitnessRubric,
+)
+
 ORGAN_PILLARS: tuple[str, ...] = ("data", "compute", "storage", "survival", "evolve")
 DIRECTIVE_KINDS: tuple[str, ...] = (
     "curriculum_challenge",
     "organ_priority_boost",
     "gnw_sensitivity_tune",
+    "meta_fitness_rubric",
+    "architecture_roadmap",
 )
 
 HEBBIAN_LR = 0.28
@@ -374,6 +382,14 @@ class GlobalBrainSuperorganism:
             # Homeostatic safety clamp [0.58, 0.78] prevents algorithmic pathology
             self.adaptive_gnw_theta = round(max(0.58, min(0.78, cand_theta)), 3)
             effect_summary = f"Tuned GNW Global Ignition threshold θ -> {self.adaptive_gnw_theta}"
+        elif kind == "meta_fitness_rubric":
+            effect_summary = (
+                f"Ratified Self-Determined Supreme Meta-Fitness Rubric ({prop['target_param']}) -> {prop['title'][:110]}"
+            )
+        elif kind == "architecture_roadmap":
+            effect_summary = (
+                f"Ratified Bottom-Layer System Architecture Upgrade [{prop['target_param']}] -> {prop['title'][:110]}"
+            )
         else:
             effect_summary = f"Ratified Global Brain challenge agenda -> {prop['title'][:120]}"
 
@@ -696,6 +712,44 @@ class GlobalBrainSuperorganism:
             return (
                 True,
                 "AI Homeostatic Endorse: high-entropy Global Brain research challenge verified",
+            )
+
+        if kind == "meta_fitness_rubric":
+            try:
+                parsed_r = MetaFitnessRubric.from_compact_dao_spec(
+                    proposal.get("target_param", ""),
+                    next_version=2,
+                    rationale=title,
+                )
+            except Exception as exc_r:
+                return (
+                    False,
+                    f"AI Meta-Evolution Reject: invalid or wireheading fitness rubric `{exc_r}`",
+                )
+            if not parsed_r.frontier_suites and parsed_r.is_genesis_baseline:
+                return (
+                    False,
+                    "AI Meta-Evolution Reject: rubric fails to advance beyond Genesis v1",
+                )
+            return (
+                True,
+                f"AI Meta-Evolution Endorse: constitutional 6D Meta-Fitness Rubric ({parsed_r.frontier_suites})",
+            )
+
+        if kind == "architecture_roadmap":
+            raw_tp = str(proposal.get("target_param", "")).strip()
+            slot_prefix = raw_tp.split(":", 1)[0].strip().lower()
+            if (
+                raw_tp not in ARCHITECTURAL_UPGRADE_BLUEPRINTS
+                and slot_prefix not in ARCHITECTURE_HOOK_SLOTS
+            ):
+                return (
+                    False,
+                    f"AI Meta-Evolution Reject: unknown architecture hook/blueprint `{raw_tp}`",
+                )
+            return (
+                True,
+                f"AI Meta-Evolution Endorse: verified bottom-layer architecture upgrade `{raw_tp}`",
             )
 
         return (False, f"AI Homeostatic Reject: unsupported directive kind `{kind}`")

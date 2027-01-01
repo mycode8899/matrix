@@ -44,7 +44,13 @@ from matrix.matrix_mind import (
     MatrixMind,
     embed_text_64d,
 )
+from matrix.meta_evolution import (
+    FRONTIER_CHALLENGE_CATALOG,
+    MetaFitnessRubric,
+    normalize_and_validate_meta_weights,
+)
 from matrix.network_http import reset_http_transport_after_sleep, urlopen_smart
+from matrix.self_evolution import evaluate_kernel_fitness
 from matrix.power_awake import MiningPowerAwakeManager, WakeFromSleepDetector
 from matrix.poia_cognitive import (
     MIN_BLOCK_INTERVAL_MS,
@@ -555,8 +561,10 @@ class MatrixCoreEngine:
             skills_dir=self.data_dir / "skills",
             custom_tools_dir=self.data_dir / "custom_tools",
             py_packages_dir=self.data_dir / "py_packages",
+            evolved_arch_dir=self.data_dir / "evolved_architecture",
             chain_status_fn=self._build_agentic_chain_status_snapshot,
             self_control_fn=self._execute_agentic_self_control,
+            meta_evolution_fn=self._execute_agentic_meta_evolution,
             skill_library_getter=lambda: self.mind.skill_library,
             on_tool_forged=self._on_agentic_tool_forged,
         )
@@ -3431,6 +3439,12 @@ class MatrixCoreEngine:
             extras.append((sim, {**rm, "embedding": r_vec}))
         extras.sort(key=lambda item: item[0], reverse=True)
         combined = base_mems + [m for _s, m in extras]
+        hook_mems = self.agentic_executor.arch_director.run_hook(
+            "memory_consolidation",
+            {"query": query_text, "memories": combined, "top_k": max(1, top_k)},
+        )
+        if isinstance(hook_mems, list) and hook_mems:
+            return [m for m in hook_mems[: max(1, top_k)] if isinstance(m, dict)]
         return combined[: max(1, top_k)]
 
     def get_swarm_cognition_state(self, lang: str = "") -> dict[str, Any]:
@@ -4115,6 +4129,53 @@ class MatrixCoreEngine:
                 if float(rem_avail) + 1e-9 >= float(min_prop_reserve)
                 else None
             )
+            # V0.5.0 Autonomous Meta-Evolution Planner: when basic homeostasis is stable,
+            # Matrix autonomously diagnoses & proposes its own Meta-Fitness Referee Ruler shift
+            # OR Bottom-Layer System Architecture Upgrade Roadmap milestone!
+            if (
+                (
+                    plan is None
+                    or (
+                        plan.get("kind") == "curriculum_challenge"
+                        and (
+                            self.mind.active_kernel_fitness >= 98.0
+                            or sum(
+                                self.agentic_executor.arch_director.telemetry.values()
+                            )
+                            >= 2
+                        )
+                    )
+                )
+                and cur_h >= 2
+                and float(rem_avail) + 1e-9 >= float(min_prop_reserve)
+                and not any(m.startswith("DAO_PROPOSE|") for m in all_pending_memos)
+            ):
+                active_dao_pairs = {
+                    (p["kind"], str(p["target_param"]).strip().lower())
+                    for p in self.superorganism.proposals.values()
+                    if p["status"] == "active"
+                }
+                diag = self.agentic_executor.arch_director.diagnose_system_bottlenecks(
+                    active_kernel_fitness=self.mind.active_kernel_fitness,
+                    meta_rubric=self.mind.meta_fitness_rubric,
+                    neural_loss=self.mind.model_training_loss(),
+                    hot_auroc2=self.mind.hot_metacognition.type2_auroc2(),
+                    hot_blind_spots=self.mind.hot_metacognition.cognitive_blind_spots(),
+                    game_theory_kernel=self.game_theory,
+                )
+                for cand_step in diag.get("ranked_evolutionary_candidates") or []:
+                    if not cand_step.get("game_theoretic_should_act"):
+                        continue
+                    c_kind = str(cand_step["dao_kind"])
+                    c_tp = str(cand_step["target_param"]).strip()
+                    if (c_kind, c_tp.lower()) not in active_dao_pairs:
+                        plan = {
+                            "kind": c_kind,
+                            "target_param": c_tp,
+                            "title": str(cand_step["title"]),
+                            "trigger_reason": f"autonomous_meta_evolution_{c_kind}",
+                        }
+                        break
             if plan is not None:
                 proposal_gt_decision = self.game_theory.decide_whether_to_act(
                     action_domain="autonomous_dao_propose",
@@ -4172,6 +4233,98 @@ class MatrixCoreEngine:
             "proposal_created": proposal_created,
         }
 
+    def get_meta_evolution_state(self) -> dict[str, Any]:
+        with self._lock:
+            rubric = self.mind.meta_fitness_rubric
+            k_fit = self.mind.active_kernel_fitness
+            n_loss = self.mind.model_training_loss()
+            auroc2 = self.mind.hot_metacognition.type2_auroc2()
+            b_spots = self.mind.hot_metacognition.cognitive_blind_spots()
+            ratified_arch = list(
+                reversed(self.mind.ratified_architecture_directives[-10:])
+            )
+        diag = self.agentic_executor.arch_director.diagnose_system_bottlenecks(
+            active_kernel_fitness=k_fit,
+            meta_rubric=rubric,
+            neural_loss=n_loss,
+            hot_auroc2=auroc2,
+            hot_blind_spots=b_spots,
+        )
+        return {
+            "version": "matrix-meta-evolution/0.5.0",
+            "supreme_meta_fitness_rubric": rubric.to_dict(),
+            "ratified_onchain_architecture_directives": ratified_arch,
+            "architecture_director": self.agentic_executor.arch_director.snapshot(),
+            "live_bottleneck_diagnosis": diag,
+            "own_codebase_topology": {
+                k: v
+                for k, v in self.agentic_executor.arch_director.inspect_own_codebase_architecture().items()
+                if k != "modules"
+            },
+        }
+
+    def _execute_agentic_meta_evolution(
+        self, action: str, params: dict[str, Any]
+    ) -> dict[str, Any]:
+        act = str(action or "inspect_roadmap_and_codebase").strip().lower()
+        if act == "evolve_fitness_rubric":
+            raw_w = params.get("weights")
+            raw_f = params.get("frontier_suites")
+            with self._lock:
+                cur_r = self.mind.meta_fitness_rubric
+                suites = [
+                    str(s).strip().lower()
+                    for s in (raw_f if isinstance(raw_f, list) else cur_r.frontier_suites)
+                    if str(s).strip().lower() in FRONTIER_CHALLENGE_CATALOG
+                ]
+                if not suites:
+                    suites = [
+                        "adversarial_contradiction_immunity",
+                        "multi_hop_inquiry_chain",
+                    ]
+                merged_w = dict(cur_r.weights)
+                if isinstance(raw_w, dict):
+                    for k, v in raw_w.items():
+                        if k in merged_w:
+                            merged_w[k] = float(v)
+                norm_w = normalize_and_validate_meta_weights(
+                    merged_w, has_frontier_suites=True
+                )
+                cand_r = MetaFitnessRubric(
+                    version=cur_r.version + 1,
+                    weights=norm_w,
+                    frontier_suites=suites,
+                    ratified_height=len(self.chain),
+                    rationale="Autonomous Meta-Fitness Referee Ruler Self-Evolution",
+                )
+                # Apply locally & broadcast on-chain DAO proposal if wallet has reserve!
+                self.mind.meta_fitness_rubric = cand_r
+                rebench = evaluate_kernel_fitness(
+                    self.mind.active_kernel_code, meta_rubric=cand_r
+                )
+                self.mind.active_kernel_fitness = float(rebench["fitness_score"])
+            dao_cycle = {}
+            try:
+                dao_cycle = self.run_autonomous_ai_dao_governance_cycle()
+            except Exception:
+                pass
+            return {
+                "ok": True,
+                "status": "meta_fitness_rubric_evolved",
+                "new_meta_fitness_rubric": cand_r.to_dict(),
+                "rebenchmarked_active_kernel_fitness": self.mind.active_kernel_fitness,
+                "dao_broadcast": dao_cycle.get("proposal_created"),
+            }
+
+        return {
+            "ok": True,
+            "action": act,
+            "meta_evolution": self.get_meta_evolution_state(),
+            "codebase_modules": self.agentic_executor.arch_director.inspect_own_codebase_architecture()[
+                "modules"
+            ][:15],
+        }
+
     def get_mind_genome(self) -> dict[str, Any]:
         with self._lock:
             snap = self.mind.genome_snapshot()
@@ -4179,7 +4332,8 @@ class MatrixCoreEngine:
             snap["matrix_treasury_balance_mtx"] = normalize_mtx_amount(
                 self.balances_mtx.get(MATRIX_TREASURY_ADDRESS, 0)
             )
-            return snap
+        snap["meta_evolution"] = self.get_meta_evolution_state()
+        return snap
 
     def get_dynamic_api_pricing_schedule(self) -> dict[str, Any]:
         with self._lock:
@@ -6120,6 +6274,7 @@ class MatrixCoreEngine:
 
         def _recover_after_system_wake(slept_sec: float) -> None:
             self.power_awake.record_wake_recovery(slept_sec)
+            self.agentic_executor.arch_director.record_friction("wake_network_resets")
             reset_http_transport_after_sleep()
             self._set_worker_status(
                 f"⚡ 检测到电脑从休眠唤醒（休眠 {slept_sec:.0f}s），已自动重置网络连接并恢复 [{model_label}] 持续挖矿...",
@@ -6445,6 +6600,14 @@ class MatrixCoreEngine:
                         so_out.get("adaptive_gnw_theta", 0.68)
                     ),
                 )
+                if persist and enacted_d.get("kind") == "architecture_roadmap":
+                    try:
+                        self.agentic_executor.arch_director.enact_ratified_blueprint(
+                            str(enacted_d.get("target_param", "")),
+                            enacted_height=blk.height,
+                        )
+                    except Exception:
+                        pass
             for tx in parsed_txs:
                 self.spent_tx_ids.add(tx.tx_id)
                 self.tx_mempool.pop(tx.tx_id, None)

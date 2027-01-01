@@ -246,7 +246,7 @@ def compute_dynamic_workload_mtx_fee(
     tool_exec_mtx = 0.0
     forge_invocations = 0
     for t_nm in t_list:
-        if t_nm == "forge_tool":
+        if t_nm in ("forge_tool", "evolve_matrix_architecture"):
             forge_invocations += 1
         elif t_nm in ("run_python_script", "run_host_command", "install_python_package"):
             tool_exec_mtx += GENESIS_SCRIPT_EXEC_STEP_MTX

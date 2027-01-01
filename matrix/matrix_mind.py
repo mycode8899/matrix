@@ -25,6 +25,7 @@ from matrix.higher_order_metacognition import (
     DefaultModeNetworkEngine,
     HigherOrderMetacognitionLayer,
 )
+from matrix.meta_evolution import MetaFitnessRubric
 from matrix.neural_router import OnChainNeuralRouter, _fold_target_16d
 from matrix.self_evolution import (
     GENESIS_KERNEL_V1_CODE,
@@ -278,8 +279,10 @@ class MatrixMind:
         fn, ast_h = verify_and_compile_kernel(GENESIS_KERNEL_V1_CODE)
         self._active_kernel_fn = fn
         self.active_kernel_ast_hash: str = ast_h
+        self.meta_fitness_rubric: MetaFitnessRubric = MetaFitnessRubric()
+        self.ratified_architecture_directives: list[dict[str, Any]] = []
         self.active_kernel_fitness: float = evaluate_kernel_fitness(
-            GENESIS_KERNEL_V1_CODE
+            GENESIS_KERNEL_V1_CODE, meta_rubric=self.meta_fitness_rubric
         )["fitness_score"]
         self.kernel_version: int = 1
         self.seen_kernel_hashes: set[str] = {ast_h}
@@ -315,6 +318,33 @@ class MatrixMind:
         elif kind == "gnw_sensitivity_tune":
             self.gnw.theta_ignition = round(
                 max(0.58, min(0.78, float(adaptive_gnw_theta))), 3
+            )
+        elif kind == "meta_fitness_rubric":
+            try:
+                new_rubric = MetaFitnessRubric.from_compact_dao_spec(
+                    str(directive.get("target_param", "")),
+                    next_version=self.meta_fitness_rubric.version + 1,
+                    ratified_height=enacted_h,
+                    rationale=title,
+                )
+                self.meta_fitness_rubric = new_rubric
+                rebench = evaluate_kernel_fitness(
+                    self.active_kernel_code, meta_rubric=self.meta_fitness_rubric
+                )
+                self.active_kernel_fitness = float(rebench["fitness_score"])
+            except Exception:
+                pass
+        elif kind == "architecture_roadmap":
+            self.ratified_architecture_directives.append(
+                {
+                    "proposal_id": pid,
+                    "enacted_height": enacted_h,
+                    "target_param": str(directive.get("target_param", "")),
+                    "title": title,
+                }
+            )
+            self.ratified_architecture_directives = (
+                self.ratified_architecture_directives[-20:]
             )
         elif title:
             self.goal_queue.insert(
@@ -588,11 +618,14 @@ class MatrixMind:
                     self.active_kernel_fitness,
                     self.kernel_version,
                     seen_hashes=self.seen_kernel_hashes,
+                    meta_rubric=self.meta_fitness_rubric,
                 )
                 evo_code = auto_code
                 if len(clean_content) < 20:
                     clean_content = auto_desc
-            bench = evaluate_kernel_fitness(evo_code)
+            bench = evaluate_kernel_fitness(
+                evo_code, meta_rubric=self.meta_fitness_rubric
+            )
             evo_ast_hash = str(bench["ast_hash"])
             evo_fitness = float(bench["fitness_score"])
             if evo_ast_hash in self.seen_kernel_hashes:
@@ -755,7 +788,9 @@ class MatrixMind:
                     "Invalid 64-hop sequential Proof-of-Survival heartbeat witness!"
                 )
         elif c.role == "evolve":
-            bench = evaluate_kernel_fitness(c.evolved_code_patch)
+            bench = evaluate_kernel_fitness(
+                c.evolved_code_patch, meta_rubric=self.meta_fitness_rubric
+            )
             if (
                 str(bench["ast_hash"]) != c.evolved_kernel_ast_hash
                 or round(float(bench["fitness_score"]), 2)
@@ -1036,6 +1071,7 @@ class MatrixMind:
             "top_k": max(1, top_k),
             "max_height": max_h,
             "centroid": list(self.concept_centroid),
+            "blind_spots": self.hot_metacognition.cognitive_blind_spots(),
         }
         try:
             selected = self._active_kernel_fn(q_vec, all_memories, meta)
@@ -1123,12 +1159,17 @@ class MatrixMind:
             self.active_kernel_fitness,
             self.kernel_version,
             seen_hashes=self.seen_kernel_hashes,
+            meta_rubric=self.meta_fitness_rubric,
         )
         return {
             "kernel_version": self.kernel_version,
             "active_kernel_ast_hash": self.active_kernel_ast_hash,
             "active_kernel_fitness": self.active_kernel_fitness,
             "active_kernel_code": self.active_kernel_code,
+            "meta_fitness_rubric": self.meta_fitness_rubric.to_dict(),
+            "ratified_architecture_directives": list(
+                reversed(self.ratified_architecture_directives[-10:])
+            ),
             "neural_router": self.neural_router.snapshot(),
             "gnw": self.gnw.snapshot(lang="en"),
             "hot_metacognition": self.hot_metacognition.snapshot(
@@ -1179,6 +1220,10 @@ class MatrixMind:
             "active_kernel_fitness": self.active_kernel_fitness,
             "active_kernel_ast_hash": self.active_kernel_ast_hash,
             "active_kernel_code": self.active_kernel_code,
+            "meta_fitness_rubric": self.meta_fitness_rubric.to_dict(),
+            "ratified_architecture_directives": list(
+                reversed(self.ratified_architecture_directives[-6:])
+            ),
             "matrix_treasury_address": MATRIX_TREASURY_ADDRESS,
             "matrix_treasury_balance_mtx": norm_tr,
             "total_treasury_earned_mtx": self.total_treasury_earned_mtx,

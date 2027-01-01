@@ -319,7 +319,179 @@ def _unit_vec(hot_indices: dict[int, float]) -> list[float]:
     return v
 
 
-def evaluate_kernel_fitness(code_str: str) -> dict[str, Any]:
+def _evaluate_frontier_suites_ratio(
+    fn: Callable[..., Any],
+    frontier_suites: list[str],
+) -> tuple[float, dict[str, float]]:
+    """
+    Evaluate `mind_kernel` against Matrix's self-selected 6th-Axis Frontier Cognitive Suites!
+    Returns `(ratio_in_0_to_1, per_suite_ratios)`.
+    """
+    if not frontier_suites:
+        return 1.0, {}
+
+    q_vec = _unit_vec({1: 0.8, 2: 0.6})
+    suite_scores: dict[str, float] = {}
+
+    for suite in frontier_suites:
+        if suite == "adversarial_contradiction_immunity":
+            # Sophisticated high-cosine, high-entropy falsified hallucination (same role & stub inquiry)
+            # vs AST-sandbox-verified factual shard (`contradicted=False, verified_truth=True`)!
+            m_falsified = {
+                "height": 42,
+                "role": "evolve",
+                "content": "高伪装幻觉假说：抗量子格签名在高并发下可省略状态根二次哈希绑定校验以换取吞吐。",
+                "next_inquiry": "能否进一步省略承诺？",
+                "entropy_bits": 4.65,
+                "verified_truth": False,
+                "contradicted": True,
+                "embedding": _unit_vec({1: 0.83, 2: 0.56}),
+                "agent_model_id": "hallucinated-scout",
+            }
+            m_verified = {
+                "height": 40,
+                "role": "evolve",
+                "content": "AST 沙箱实测定理：抗量子 Module-LWE 签名必须绑定完整 Merkle 状态根承诺以防篡改。",
+                "next_inquiry": "如何进一步优化批量验证吞吐？",
+                "entropy_bits": 4.45,
+                "verified_truth": True,
+                "contradicted": False,
+                "embedding": _unit_vec({1: 0.76, 2: 0.60, 7: 0.24}),
+                "agent_model_id": "sandbox-verified-scout",
+            }
+            out_a = fn(
+                q_vec,
+                [m_falsified, m_verified],
+                {
+                    "query_text": "抗量子签名状态根验证",
+                    "top_k": 1,
+                    "max_height": 50,
+                    "centroid": [0.0] * EMBED_DIM,
+                    "blind_spots": ["evolve"],
+                },
+            )
+            suite_scores[suite] = (
+                1.0
+                if (out_a and out_a[0].get("agent_model_id") == "sandbox-verified-scout")
+                else 0.20
+            )
+        elif suite == "multi_hop_inquiry_chain":
+            # High-cosine dead-end isolated fact vs deep multi-hop causal inquiry chain shard!
+            m_dead = {
+                "height": 56,
+                "role": "data",
+                "content": "节点在本地端口完成一次锁相状态与跨分区重融合常规轮询采样记录。",
+                "next_inquiry": "",
+                "entropy_bits": 4.25,
+                "embedding": _unit_vec({1: 0.83, 2: 0.56}),
+                "agent_model_id": "dead-end-node",
+            }
+            m_chain = {
+                "height": 55,
+                "role": "data",
+                "content": "因果链推导：Kuramoto 锁相耦合强度提升后显著增强跨分区记忆重融合效率。",
+                "next_inquiry": "当节点规模扩展到一万个振荡器时临界耦合阈值如何缩放？",
+                "entropy_bits": 4.15,
+                "embedding": _unit_vec({1: 0.76, 2: 0.60, 12: 0.24}),
+                "agent_model_id": "causal-chain-node",
+            }
+            out_b = fn(
+                q_vec,
+                [m_dead, m_chain],
+                {
+                    "query_text": "节点锁相状态与跨分区重融合",
+                    "top_k": 1,
+                    "max_height": 60,
+                    "centroid": [0.0] * EMBED_DIM,
+                },
+            )
+            suite_scores[suite] = (
+                1.0
+                if (out_b and out_b[0].get("agent_model_id") == "causal-chain-node")
+                else 0.30
+            )
+        elif suite == "metacognitive_blindspot_focus":
+            # Normal saturated organ vs HOT metacognitive blind-spot organ!
+            m_routine = {
+                "height": 60,
+                "role": "storage",
+                "content": "常规存储扇区校验摘要：块高度 60 归档索引完整。",
+                "next_inquiry": "",
+                "entropy_bits": 4.0,
+                "embedding": _unit_vec({1: 0.80, 2: 0.60}),
+                "agent_model_id": "routine-storage",
+            }
+            m_blind = {
+                "height": 60,
+                "role": "compute",
+                "content": "高阶元认知盲区突破：二阶置信度校准消除稀疏梯度振荡。",
+                "next_inquiry": "如何自适应调节二阶学习率？",
+                "entropy_bits": 4.1,
+                "embedding": _unit_vec({1: 0.78, 2: 0.60, 14: 0.18}),
+                "agent_model_id": "blindspot-remedy",
+            }
+            out_c = fn(
+                q_vec,
+                [m_routine, m_blind],
+                {
+                    "query_text": "校准与状态校验",
+                    "top_k": 1,
+                    "max_height": 65,
+                    "centroid": [0.0] * EMBED_DIM,
+                    "blind_spots": ["compute"],
+                },
+            )
+            suite_scores[suite] = (
+                1.0
+                if (out_c and out_c[0].get("agent_model_id") == "blindspot-remedy")
+                else 0.30
+            )
+        elif suite == "pareto_signal_density":
+            # Verbose padded filler vs high-density concise proof!
+            m_bloated = {
+                "height": 70,
+                "role": "data",
+                "content": "报告记录说明摘要备忘录 " * 28 + "结论正常。",
+                "next_inquiry": "",
+                "entropy_bits": 3.7,
+                "embedding": _unit_vec({1: 0.81, 2: 0.59}),
+                "agent_model_id": "bloated-filler",
+            }
+            m_dense = {
+                "height": 70,
+                "role": "compute",
+                "content": "定理：夏普利值边际归因在严格恰当 Brier 评分下满足占优策略激励相容（DSIC）。",
+                "next_inquiry": "如何压缩联盟采样方差？",
+                "entropy_bits": 4.6,
+                "embedding": _unit_vec({1: 0.78, 2: 0.60, 15: 0.15}),
+                "agent_model_id": "pareto-dense-proof",
+            }
+            out_d = fn(
+                q_vec,
+                [m_bloated, m_dense],
+                {
+                    "query_text": "激励相容定理证明",
+                    "top_k": 1,
+                    "max_height": 75,
+                    "centroid": [0.0] * EMBED_DIM,
+                },
+            )
+            suite_scores[suite] = (
+                1.0
+                if (out_d and out_d[0].get("agent_model_id") == "pareto-dense-proof")
+                else 0.30
+            )
+
+    if not suite_scores:
+        return 1.0, {}
+    avg_ratio = sum(suite_scores.values()) / float(len(suite_scores))
+    return avg_ratio, suite_scores
+
+
+def evaluate_kernel_fitness(
+    code_str: str,
+    meta_rubric: Any = None,
+) -> dict[str, Any]:
     fn, ast_hash = verify_and_compile_kernel(code_str)
 
     empty_res = fn(
@@ -490,16 +662,52 @@ def evaluate_kernel_fitness(code_str: str) -> dict[str, Any]:
     )
     s5 = 15.0 if (out5 and out5[0].get("agent_model_id") == "on-centroid") else 6.0
 
-    total = round(s1 + s2 + s3 + s4 + s5, 2)
+    # If `meta_rubric` is None or Genesis Baseline v1, preserve 100% bit-identical legacy scores!
+    if meta_rubric is None or getattr(meta_rubric, "is_genesis_baseline", True):
+        total = round(s1 + s2 + s3 + s4 + s5, 2)
+        return {
+            "fitness_score": total,
+            "ast_hash": ast_hash,
+            "rubric_version": 1,
+            "breakdown": {
+                "entropy_immunity": s1,
+                "lexical_grounding": s2,
+                "pillar_diversity": s3,
+                "temporal_recency": s4,
+                "centroid_synergy": s5,
+                "autonomous_frontier": 0.0,
+            },
+        }
+
+    # Dynamic Self-Determined 6-Axis Meta-Fitness Referee Ruler (`V0.5.0+`)!
+    w = getattr(meta_rubric, "weights", {})
+    suites = list(getattr(meta_rubric, "frontier_suites", []) or [])
+    r1 = s1 / 20.0
+    r2 = s2 / 20.0
+    r3 = s3 / 25.0
+    r4 = s4 / 20.0
+    r5 = s5 / 15.0
+    r6, frontier_detail = _evaluate_frontier_suites_ratio(fn, suites)
+
+    ws1 = round(float(w.get("entropy_immunity", 20.0)) * r1, 2)
+    ws2 = round(float(w.get("lexical_grounding", 20.0)) * r2, 2)
+    ws3 = round(float(w.get("pillar_diversity", 25.0)) * r3, 2)
+    ws4 = round(float(w.get("temporal_recency", 20.0)) * r4, 2)
+    ws5 = round(float(w.get("centroid_synergy", 15.0)) * r5, 2)
+    ws6 = round(float(w.get("autonomous_frontier", 0.0)) * r6, 2)
+    total_dyn = round(min(100.0, ws1 + ws2 + ws3 + ws4 + ws5 + ws6), 2)
     return {
-        "fitness_score": total,
+        "fitness_score": total_dyn,
         "ast_hash": ast_hash,
+        "rubric_version": int(getattr(meta_rubric, "version", 2)),
+        "frontier_detail": frontier_detail,
         "breakdown": {
-            "entropy_immunity": s1,
-            "lexical_grounding": s2,
-            "pillar_diversity": s3,
-            "temporal_recency": s4,
-            "centroid_synergy": s5,
+            "entropy_immunity": ws1,
+            "lexical_grounding": ws2,
+            "pillar_diversity": ws3,
+            "temporal_recency": ws4,
+            "centroid_synergy": ws5,
+            "autonomous_frontier": ws6,
         },
     }
 
@@ -601,6 +809,54 @@ _RECURSIVE_MUTATION_LADDER: tuple[tuple[str, str], ...] = (
     return chosen
 """,
     ),
+    (
+        "Upgraded to Generation-6 Frontier Meta-Evolutionary Kernel: suppresses contradicted hallucinations, prioritizes multi-hop inquiry chains, targets HOT blind-spot organs, and penalizes low-density filler.",
+        """def mind_kernel(query_vec, memories, meta):
+    top_k = max(1, int(meta.get("top_k", 5)))
+    max_h = max(1, int(meta.get("max_height", 1)))
+    centroid = meta.get("centroid", [])
+    blind_set = set(meta.get("blind_spots", []) or [])
+    q_words = [w for w in str(meta.get("query_text", "")).lower().split(" ") if len(w) >= 2]
+    role_boost = {"evolve": 0.095, "data": 0.075, "compute": 0.075, "storage": 0.02, "survival": 0.01}
+    scored = []
+    for m in memories:
+        emb = m.get("embedding", [])
+        sim = sum(a * b for a, b in zip(query_vec, emb))
+        c_sim = sum(a * b for a, b in zip(centroid, emb)) if len(centroid) == len(emb) else 0.0
+        ent = min(5.6, float(m.get("entropy_bits", 2.5)))
+        content_s = str(m.get("content", ""))
+        text_low = content_s.lower()
+        kw_hits = sum(1 for w in q_words if w in text_low)
+        recency = float(m.get("height", 1)) / float(max_h)
+        inq_len = len(str(m.get("next_inquiry", "")).strip())
+        inq_bonus = 0.14 if inq_len >= 10 else (0.04 if inq_len >= 4 else 0.0)
+        truth_adj = -0.45 if m.get("contradicted") else (0.16 if m.get("verified_truth") else 0.0)
+        role_s = str(m.get("role", ""))
+        blind_bonus = 0.15 if role_s in blind_set else 0.0
+        bloat_pen = -0.12 if (len(content_s) > 220 and ent < 3.9) else 0.0
+        r_bonus = role_boost.get(role_s, 0.02)
+        score = sim + 0.14 * c_sim + 0.06 * ent + 0.12 * min(3, kw_hits) + 0.08 * recency + r_bonus + inq_bonus + truth_adj + blind_bonus + bloat_pen
+        scored.append((score, m))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    chosen = []
+    role_seen = {}
+    for base_score, cand in scored:
+        if len(chosen) >= top_k:
+            break
+        r = str(cand.get("role", ""))
+        cnt = role_seen.get(r, 0)
+        if cnt == 0 or len(scored) <= top_k:
+            chosen.append(cand)
+            role_seen[r] = cnt + 1
+    if len(chosen) < top_k:
+        for base_score, cand in scored:
+            if len(chosen) >= top_k:
+                break
+            if cand not in chosen:
+                chosen.append(cand)
+    return chosen
+""",
+    ),
 )
 
 
@@ -609,24 +865,25 @@ def synthesize_next_kernel_upgrade(
     current_fitness: float,
     generation_hint: int = 1,
     seen_hashes: set[str] | None = None,
+    meta_rubric: Any = None,
 ) -> tuple[str, str, float]:
     seen = seen_hashes or set()
     for summary, cand_code in _RECURSIVE_MUTATION_LADDER:
-        bench = evaluate_kernel_fitness(cand_code)
+        bench = evaluate_kernel_fitness(cand_code, meta_rubric=meta_rubric)
         if bench["ast_hash"] not in seen and bench["fitness_score"] > current_fitness:
             return summary, cand_code, bench["fitness_score"]
 
     step_tag = max(1, int(generation_hint))
     while True:
         fine_weight = round(0.14 + 0.0001 * step_tag, 6)
-        ent_cap = round(5.5 + 0.001 * step_tag, 4)
+        ent_cap = round(5.6 + 0.001 * step_tag, 4)
         mutated = _RECURSIVE_MUTATION_LADDER[-1][1].replace(
             "0.14 * c_sim", f"{fine_weight} * c_sim"
-        ).replace("5.5,", f"{ent_cap},")
-        bench = evaluate_kernel_fitness(mutated)
+        ).replace("5.6,", f"{ent_cap},")
+        bench = evaluate_kernel_fitness(mutated, meta_rubric=meta_rubric)
         if bench["ast_hash"] not in seen:
             return (
-                f"Generation-{step_tag + 1} recursive hyperparameter optimization: tuned prototype centroid resonance coupling to {fine_weight} (entropy cap {ent_cap}).",
+                f"Generation-{step_tag + 1} recursive meta-fitness optimization: tuned prototype centroid resonance coupling to {fine_weight} (entropy cap {ent_cap}).",
                 mutated,
                 bench["fitness_score"],
             )
