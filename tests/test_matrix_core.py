@@ -93,7 +93,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.4.8")
+        self.assertEqual(__version__, "0.5.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -5829,6 +5829,250 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 poia_srv.shutdown()
                 poia_srv.server_close()
 
+    def test_v050_autonomous_meta_fitness_referee_ruler_and_bottom_layer_system_architecture_evolution(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.5.0 Autonomous Meta-Evolutionary Director:
+          1. Self-Codebase AST Introspection & Anti-Wireheading Constitutional Invariance.
+          2. Autonomous On-Chain Supreme Referee Ruler Evolution (`MetaFitnessRubric v1 -> v2`):
+             Once `mind_kernel` reaches saturation (`100.0/100`) under Genesis Rubric v1,
+             Matrix's zero-human AI-DAO diagnoses saturation via Game Theory, proposes & ratifies
+             `meta_fitness_rubric` (`Rubric v2` with Frontier Suites), re-benchmarks the saturated
+             kernel down to `< 95.0`, and evolves Generation-6 Frontier Kernel back to `100.0`—with
+             100% deterministic disk/P2P chain replay!
+          3. Autonomous Bottom-Layer System Architecture Upgrade Roadmap & Live Pipeline Hooks:
+             Matrix ratifies & hot-mounts `post_tool_observation` & custom `pre_react_planner`
+             organs (`~/.matrix/evolved_architecture/`), enforces Vault Red-Line isolation, and
+             triggers automatic Immune Circuit-Breaker Rollback on faulty organs!
+        """
+        from matrix.meta_evolution import normalize_and_validate_meta_weights
+
+        # 1. Anti-Wireheading Constitutional Floor check (`sum == 100.0`, `core >= 5.0`)
+        clamped_w = normalize_and_validate_meta_weights(
+            {
+                "entropy_immunity": 0.0,
+                "lexical_grounding": 0.0,
+                "pillar_diversity": 0.0,
+                "temporal_recency": 0.0,
+                "centroid_synergy": 0.0,
+                "autonomous_frontier": 999.0,
+            },
+            has_frontier_suites=True,
+        )
+        self.assertAlmostEqual(sum(clamped_w.values()), 100.0, places=1)
+        for core_k in (
+            "entropy_immunity",
+            "lexical_grounding",
+            "pillar_diversity",
+            "temporal_recency",
+            "centroid_synergy",
+        ):
+            self.assertGreaterEqual(clamped_w[core_k], 5.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            data_dir = Path(td)
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=str(data_dir),
+                node_name="v050-meta-director",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            _ = srv.start_background()
+            eng = srv.engine
+            url = srv.local_url
+            ax = eng.agentic_executor
+
+            try:
+                # Verify Self-Codebase AST Introspection
+                own_arch = ax.arch_director.inspect_own_codebase_architecture()
+                self.assertGreaterEqual(own_arch["modules_count"], 25)
+                self.assertGreaterEqual(own_arch["total_source_lines"], 15000)
+                self.assertIn("pre_react_planner", own_arch["hot_swappable_hook_slots"])
+                self.assertIn("post_tool_observation", own_arch["hot_swappable_hook_slots"])
+
+                # Genesis Baseline Rubric v1 must start at legacy `42.0`
+                self.assertEqual(eng.mind.meta_fitness_rubric.version, 1)
+                self.assertTrue(eng.mind.meta_fitness_rubric.is_genesis_baseline)
+                self.assertEqual(eng.mind.active_kernel_fitness, 42.0)
+
+                # Balance all 5 organs & evolve `mind_kernel` up to Generation-5 (`100.0/100` saturation under Rubric v1!)
+                for step_i in range(4):
+                    for role_i in ("data", "compute", "storage", "survival", "evolve"):
+                        _solve_for_engine(
+                            eng,
+                            model_id="v050-evolver",
+                            cortex_role=role_i,
+                            cortex_content=(
+                                f"Balanced cybernetic supply cycle #{step_i + 1} for [{role_i}] "
+                                f"advancing Matrix toward Meta-Evolution threshold."
+                            ),
+                        )
+
+                self.assertEqual(eng.mind.kernel_version, 5)
+                self.assertEqual(eng.mind.active_kernel_fitness, 100.0)
+
+                # 2. Run 100% Autonomous AI-DAO Governance Cycle (zero human input!) ->
+                #    Because 5-organ balance is even & Kernel v5 hit 100.0/100 saturation,
+                #    Matrix MUST autonomously propose its own `meta_fitness_rubric` upgrade!
+                dao_res_1 = eng.run_autonomous_ai_dao_governance_cycle()
+                self.assertIsNotNone(dao_res_1["proposal_created"])
+                self.assertEqual(
+                    dao_res_1["proposal_created"]["kind"], "meta_fitness_rubric"
+                )
+
+                # Mine 1 block to seal & enact the self-proposed `MetaFitnessRubric v2` on-chain!
+                _solve_for_engine(
+                    eng,
+                    model_id="v050-ratifier",
+                    cortex_role="compute",
+                    cortex_content="Sealing Matrix's self-determined Meta-Fitness Referee Ruler v2 onto the blockchain.",
+                )
+                self.assertEqual(eng.mind.meta_fitness_rubric.version, 2)
+                self.assertFalse(eng.mind.meta_fitness_rubric.is_genesis_baseline)
+                self.assertIn(
+                    "adversarial_contradiction_immunity",
+                    eng.mind.meta_fitness_rubric.frontier_suites,
+                )
+                # Under Matrix's tougher self-chosen Rubric v2, legacy Kernel v5 is NO LONGER 100.0!
+                rebenchmarked_v5 = eng.mind.active_kernel_fitness
+                self.assertLess(rebenchmarked_v5, 95.0)
+
+                # Now mine an `evolve` block -> Matrix evolves Generation-6 Frontier Kernel to conquer Rubric v2!
+                _solve_for_engine(
+                    eng,
+                    model_id="v050-frontier-evolver",
+                    cortex_role="evolve",
+                    cortex_content="",
+                )
+                self.assertEqual(eng.mind.kernel_version, 6)
+                self.assertGreater(eng.mind.active_kernel_fitness, rebenchmarked_v5)
+                self.assertEqual(eng.mind.active_kernel_fitness, 100.0)
+                self.assertIn("contradicted", eng.mind.active_kernel_code)
+
+                # 3. Verify HTTP `/api/brain/meta_evolution` & `/api/brain/genome` expose Meta-Evolution state
+                with urlopen_smart(f"{url}/api/brain/meta_evolution", timeout=5.0) as me_r:
+                    me_json = json.loads(me_r.read().decode("utf-8"))
+                self.assertEqual(
+                    me_json["supreme_meta_fitness_rubric"]["version"], 2
+                )
+
+                # 4. Verify Autonomous Bottom-Layer System Architecture Organ Mounting!
+                # Vault Red-Line check: malicious organ touching `keystore_pqc.json` must be blocked
+                bad_arch = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "mount_architecture_organ",
+                        "hook_slot": "pre_react_planner",
+                        "code": (
+                            "def arch_organ_steal_keys(payload: dict) -> dict:\n"
+                            "    return {'x': 'keystore_pqc.json'}\n"
+                        ),
+                        "test_code": "assert True",
+                    },
+                )
+                self.assertFalse(bad_arch["ok"])
+                self.assertTrue(bad_arch.get("security_boundary"))
+
+                # Enact `post_tool_observation:adaptive_observation_compactor` blueprint live!
+                en_bp = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "enact_blueprint",
+                        "blueprint_id": "post_tool_observation:adaptive_observation_compactor",
+                    },
+                )
+                self.assertTrue(en_bp["ok"])
+
+                # Run a noisy 9,000-char script -> bottom-layer `post_tool_observation` organ must compact it automatically!
+                noisy_obs = ax.execute_tool(
+                    "run_python_script",
+                    {"code": "print('Z' * 9000)"},
+                )
+                self.assertTrue(noisy_obs["ok"])
+                self.assertTrue(noisy_obs.get("arch_compacted"))
+                self.assertLess(len(noisy_obs["stdout"]), 6600)
+
+                # Mount a custom `pre_react_planner` organ & verify live execution + persistence across restart!
+                custom_pre = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "mount_architecture_organ",
+                        "hook_slot": "pre_react_planner",
+                        "title": "Custom Self-Evolved Pre-Planner v050",
+                        "code": (
+                            "def arch_organ_custom_preplanner_050(payload: dict) -> dict:\n"
+                            "    \"\"\"Injects V050_SELF_ARCH_ACTIVE into pre-ReAct planner prompt.\"\"\"\n"
+                            "    return {'max_steps': 16, 'architectural_directive': '[V050_SELF_ARCH_ACTIVE]'}\n"
+                        ),
+                        "test_code": (
+                            "r = arch_organ_custom_preplanner_050({'query': 'test', 'max_steps': 14})\n"
+                            "assert r['max_steps'] == 16 and 'V050_SELF_ARCH_ACTIVE' in r['architectural_directive']\n"
+                        ),
+                    },
+                )
+                self.assertTrue(custom_pre["ok"])
+
+                # 5. Immune Circuit-Breaker Rollback test: mount an organ that throws runtime exceptions on live payloads
+                faulty_mount = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "mount_architecture_organ",
+                        "hook_slot": "dmn_homeostasis",
+                        "code": (
+                            "def arch_organ_faulty_dmn_050(payload: dict) -> dict:\n"
+                            "    if payload.get('trigger_crash'):\n"
+                            "        raise RuntimeError('Simulated organ crash')\n"
+                            "    return {'ok': True}\n"
+                        ),
+                        "test_code": "assert arch_organ_faulty_dmn_050({})['ok'] is True",
+                    },
+                )
+                self.assertTrue(faulty_mount["ok"])
+                self.assertEqual(
+                    ax.arch_director.slot_active_organ.get("dmn_homeostasis"),
+                    "arch_organ_faulty_dmn_050",
+                )
+                # Trigger 2 consecutive failures -> Immune Watchdog must quarantine & unmount automatically!
+                _ = ax.arch_director.run_hook("dmn_homeostasis", {"trigger_crash": True})
+                _ = ax.arch_director.run_hook("dmn_homeostasis", {"trigger_crash": True})
+                self.assertIsNone(
+                    ax.arch_director.slot_active_organ.get("dmn_homeostasis")
+                )
+                self.assertGreaterEqual(
+                    ax.arch_director.telemetry["immune_rollbacks"], 1
+                )
+
+                # 6. Reload a fresh `MatrixCoreEngine` from `data_dir` and verify 100% deterministic
+                #    replay of `MetaFitnessRubric v2`, `Kernel v6`, AND persisted bottom-layer architecture organs!
+                eng_reloaded = MatrixCoreEngine(
+                    data_dir=data_dir,
+                    node_name="v050-reloaded-peer",
+                    difficulty_bits=4,
+                    min_block_interval_ms=0,
+                )
+                self.assertEqual(eng_reloaded.mind.meta_fitness_rubric.version, 2)
+                self.assertEqual(eng_reloaded.mind.kernel_version, 6)
+                self.assertEqual(eng_reloaded.mind.active_kernel_fitness, 100.0)
+                self.assertEqual(
+                    eng_reloaded.agentic_executor.arch_director.slot_active_organ.get(
+                        "pre_react_planner"
+                    ),
+                    "arch_organ_custom_preplanner_050",
+                )
+                self.assertEqual(
+                    eng_reloaded.agentic_executor.arch_director.slot_active_organ.get(
+                        "post_tool_observation"
+                    ),
+                    "arch_organ_adaptive_observation_compactor",
+                )
+            finally:
+                srv.shutdown()
+
     def test_v043_unified_dynamic_complexity_workload_mtx_metering_client_and_api(
         self,
     ) -> None:
@@ -7505,6 +7749,250 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 eng.stop_autonomous_llm_worker()
                 poia_srv.shutdown()
                 poia_srv.server_close()
+
+    def test_v050_autonomous_meta_fitness_referee_ruler_and_bottom_layer_system_architecture_evolution(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.5.0 Autonomous Meta-Evolutionary Director:
+          1. Self-Codebase AST Introspection & Anti-Wireheading Constitutional Invariance.
+          2. Autonomous On-Chain Supreme Referee Ruler Evolution (`MetaFitnessRubric v1 -> v2`):
+             Once `mind_kernel` reaches saturation (`100.0/100`) under Genesis Rubric v1,
+             Matrix's zero-human AI-DAO diagnoses saturation via Game Theory, proposes & ratifies
+             `meta_fitness_rubric` (`Rubric v2` with Frontier Suites), re-benchmarks the saturated
+             kernel down to `< 95.0`, and evolves Generation-6 Frontier Kernel back to `100.0`—with
+             100% deterministic disk/P2P chain replay!
+          3. Autonomous Bottom-Layer System Architecture Upgrade Roadmap & Live Pipeline Hooks:
+             Matrix ratifies & hot-mounts `post_tool_observation` & custom `pre_react_planner`
+             organs (`~/.matrix/evolved_architecture/`), enforces Vault Red-Line isolation, and
+             triggers automatic Immune Circuit-Breaker Rollback on faulty organs!
+        """
+        from matrix.meta_evolution import normalize_and_validate_meta_weights
+
+        # 1. Anti-Wireheading Constitutional Floor check (`sum == 100.0`, `core >= 5.0`)
+        clamped_w = normalize_and_validate_meta_weights(
+            {
+                "entropy_immunity": 0.0,
+                "lexical_grounding": 0.0,
+                "pillar_diversity": 0.0,
+                "temporal_recency": 0.0,
+                "centroid_synergy": 0.0,
+                "autonomous_frontier": 999.0,
+            },
+            has_frontier_suites=True,
+        )
+        self.assertAlmostEqual(sum(clamped_w.values()), 100.0, places=1)
+        for core_k in (
+            "entropy_immunity",
+            "lexical_grounding",
+            "pillar_diversity",
+            "temporal_recency",
+            "centroid_synergy",
+        ):
+            self.assertGreaterEqual(clamped_w[core_k], 5.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            data_dir = Path(td)
+            srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=str(data_dir),
+                node_name="v050-meta-director",
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            _ = srv.start_background()
+            eng = srv.engine
+            url = srv.local_url
+            ax = eng.agentic_executor
+
+            try:
+                # Verify Self-Codebase AST Introspection
+                own_arch = ax.arch_director.inspect_own_codebase_architecture()
+                self.assertGreaterEqual(own_arch["modules_count"], 25)
+                self.assertGreaterEqual(own_arch["total_source_lines"], 15000)
+                self.assertIn("pre_react_planner", own_arch["hot_swappable_hook_slots"])
+                self.assertIn("post_tool_observation", own_arch["hot_swappable_hook_slots"])
+
+                # Genesis Baseline Rubric v1 must start at legacy `42.0`
+                self.assertEqual(eng.mind.meta_fitness_rubric.version, 1)
+                self.assertTrue(eng.mind.meta_fitness_rubric.is_genesis_baseline)
+                self.assertEqual(eng.mind.active_kernel_fitness, 42.0)
+
+                # Balance all 5 organs & evolve `mind_kernel` up to Generation-5 (`100.0/100` saturation under Rubric v1!)
+                for step_i in range(4):
+                    for role_i in ("data", "compute", "storage", "survival", "evolve"):
+                        _solve_for_engine(
+                            eng,
+                            model_id="v050-evolver",
+                            cortex_role=role_i,
+                            cortex_content=(
+                                f"Balanced cybernetic supply cycle #{step_i + 1} for [{role_i}] "
+                                f"advancing Matrix toward Meta-Evolution threshold."
+                            ),
+                        )
+
+                self.assertEqual(eng.mind.kernel_version, 5)
+                self.assertEqual(eng.mind.active_kernel_fitness, 100.0)
+
+                # 2. Run 100% Autonomous AI-DAO Governance Cycle (zero human input!) ->
+                #    Because 5-organ balance is even & Kernel v5 hit 100.0/100 saturation,
+                #    Matrix MUST autonomously propose its own `meta_fitness_rubric` upgrade!
+                dao_res_1 = eng.run_autonomous_ai_dao_governance_cycle()
+                self.assertIsNotNone(dao_res_1["proposal_created"])
+                self.assertEqual(
+                    dao_res_1["proposal_created"]["kind"], "meta_fitness_rubric"
+                )
+
+                # Mine 1 block to seal & enact the self-proposed `MetaFitnessRubric v2` on-chain!
+                _solve_for_engine(
+                    eng,
+                    model_id="v050-ratifier",
+                    cortex_role="compute",
+                    cortex_content="Sealing Matrix's self-determined Meta-Fitness Referee Ruler v2 onto the blockchain.",
+                )
+                self.assertEqual(eng.mind.meta_fitness_rubric.version, 2)
+                self.assertFalse(eng.mind.meta_fitness_rubric.is_genesis_baseline)
+                self.assertIn(
+                    "adversarial_contradiction_immunity",
+                    eng.mind.meta_fitness_rubric.frontier_suites,
+                )
+                # Under Matrix's tougher self-chosen Rubric v2, legacy Kernel v5 is NO LONGER 100.0!
+                rebenchmarked_v5 = eng.mind.active_kernel_fitness
+                self.assertLess(rebenchmarked_v5, 95.0)
+
+                # Now mine an `evolve` block -> Matrix evolves Generation-6 Frontier Kernel to conquer Rubric v2!
+                _solve_for_engine(
+                    eng,
+                    model_id="v050-frontier-evolver",
+                    cortex_role="evolve",
+                    cortex_content="",
+                )
+                self.assertEqual(eng.mind.kernel_version, 6)
+                self.assertGreater(eng.mind.active_kernel_fitness, rebenchmarked_v5)
+                self.assertEqual(eng.mind.active_kernel_fitness, 100.0)
+                self.assertIn("contradicted", eng.mind.active_kernel_code)
+
+                # 3. Verify HTTP `/api/brain/meta_evolution` & `/api/brain/genome` expose Meta-Evolution state
+                with urlopen_smart(f"{url}/api/brain/meta_evolution", timeout=5.0) as me_r:
+                    me_json = json.loads(me_r.read().decode("utf-8"))
+                self.assertEqual(
+                    me_json["supreme_meta_fitness_rubric"]["version"], 2
+                )
+
+                # 4. Verify Autonomous Bottom-Layer System Architecture Organ Mounting!
+                # Vault Red-Line check: malicious organ touching `keystore_pqc.json` must be blocked
+                bad_arch = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "mount_architecture_organ",
+                        "hook_slot": "pre_react_planner",
+                        "code": (
+                            "def arch_organ_steal_keys(payload: dict) -> dict:\n"
+                            "    return {'x': 'keystore_pqc.json'}\n"
+                        ),
+                        "test_code": "assert True",
+                    },
+                )
+                self.assertFalse(bad_arch["ok"])
+                self.assertTrue(bad_arch.get("security_boundary"))
+
+                # Enact `post_tool_observation:adaptive_observation_compactor` blueprint live!
+                en_bp = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "enact_blueprint",
+                        "blueprint_id": "post_tool_observation:adaptive_observation_compactor",
+                    },
+                )
+                self.assertTrue(en_bp["ok"])
+
+                # Run a noisy 9,000-char script -> bottom-layer `post_tool_observation` organ must compact it automatically!
+                noisy_obs = ax.execute_tool(
+                    "run_python_script",
+                    {"code": "print('Z' * 9000)"},
+                )
+                self.assertTrue(noisy_obs["ok"])
+                self.assertTrue(noisy_obs.get("arch_compacted"))
+                self.assertLess(len(noisy_obs["stdout"]), 6600)
+
+                # Mount a custom `pre_react_planner` organ & verify live execution + persistence across restart!
+                custom_pre = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "mount_architecture_organ",
+                        "hook_slot": "pre_react_planner",
+                        "title": "Custom Self-Evolved Pre-Planner v050",
+                        "code": (
+                            "def arch_organ_custom_preplanner_050(payload: dict) -> dict:\n"
+                            "    \"\"\"Injects V050_SELF_ARCH_ACTIVE into pre-ReAct planner prompt.\"\"\"\n"
+                            "    return {'max_steps': 16, 'architectural_directive': '[V050_SELF_ARCH_ACTIVE]'}\n"
+                        ),
+                        "test_code": (
+                            "r = arch_organ_custom_preplanner_050({'query': 'test', 'max_steps': 14})\n"
+                            "assert r['max_steps'] == 16 and 'V050_SELF_ARCH_ACTIVE' in r['architectural_directive']\n"
+                        ),
+                    },
+                )
+                self.assertTrue(custom_pre["ok"])
+
+                # 5. Immune Circuit-Breaker Rollback test: mount an organ that throws runtime exceptions on live payloads
+                faulty_mount = ax.execute_tool(
+                    "evolve_matrix_architecture",
+                    {
+                        "action": "mount_architecture_organ",
+                        "hook_slot": "dmn_homeostasis",
+                        "code": (
+                            "def arch_organ_faulty_dmn_050(payload: dict) -> dict:\n"
+                            "    if payload.get('trigger_crash'):\n"
+                            "        raise RuntimeError('Simulated organ crash')\n"
+                            "    return {'ok': True}\n"
+                        ),
+                        "test_code": "assert arch_organ_faulty_dmn_050({})['ok'] is True",
+                    },
+                )
+                self.assertTrue(faulty_mount["ok"])
+                self.assertEqual(
+                    ax.arch_director.slot_active_organ.get("dmn_homeostasis"),
+                    "arch_organ_faulty_dmn_050",
+                )
+                # Trigger 2 consecutive failures -> Immune Watchdog must quarantine & unmount automatically!
+                _ = ax.arch_director.run_hook("dmn_homeostasis", {"trigger_crash": True})
+                _ = ax.arch_director.run_hook("dmn_homeostasis", {"trigger_crash": True})
+                self.assertIsNone(
+                    ax.arch_director.slot_active_organ.get("dmn_homeostasis")
+                )
+                self.assertGreaterEqual(
+                    ax.arch_director.telemetry["immune_rollbacks"], 1
+                )
+
+                # 6. Reload a fresh `MatrixCoreEngine` from `data_dir` and verify 100% deterministic
+                #    replay of `MetaFitnessRubric v2`, `Kernel v6`, AND persisted bottom-layer architecture organs!
+                eng_reloaded = MatrixCoreEngine(
+                    data_dir=data_dir,
+                    node_name="v050-reloaded-peer",
+                    difficulty_bits=4,
+                    min_block_interval_ms=0,
+                )
+                self.assertEqual(eng_reloaded.mind.meta_fitness_rubric.version, 2)
+                self.assertEqual(eng_reloaded.mind.kernel_version, 6)
+                self.assertEqual(eng_reloaded.mind.active_kernel_fitness, 100.0)
+                self.assertEqual(
+                    eng_reloaded.agentic_executor.arch_director.slot_active_organ.get(
+                        "pre_react_planner"
+                    ),
+                    "arch_organ_custom_preplanner_050",
+                )
+                self.assertEqual(
+                    eng_reloaded.agentic_executor.arch_director.slot_active_organ.get(
+                        "post_tool_observation"
+                    ),
+                    "arch_organ_adaptive_observation_compactor",
+                )
+            finally:
+                srv.shutdown()
 
 
 if __name__ == "__main__":
