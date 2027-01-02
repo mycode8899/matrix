@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v1.0.0)'
+        description: 'Release tag to create or update (e.g. v1.0.1)'
         required: false
-        default: 'v1.0.0'
+        default: 'v1.0.1'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.0' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.0' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Post-Neural Autonomous Self-Evolving AI (DMN Sleep Myelination + On-Chain LUT Crystals + 10K Scientific Crusade)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Post-Neural Self-Evolving AI + Historical Soft-Fork Chain Auto-Recovery & 10K Scientific Crusade (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,21 +131,17 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Sovereign Post-Neural Autonomous Self-Evolving AI & 10,000-Agent Scientific Crusade (`MTX`)
-            ### 里程碑正式版 V1.0.0：后神经网络自主递归进化闭环（DMN 后台睡眠髓鞘化自动结晶 + `evolve` 区块全网 `ONCHAIN_LKG` 查表晶体同步 + 位运算突触查表路由器 + 去 API 独立化率元进化）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Historical Soft-Fork Chain Auto-Recovery + Post-Neural Autonomous Self-Evolving AI (`MTX`)
+            ### 历史长链软分叉无损恢复与备份去重修复版 + 后神经网络自主递归进化闭环（DMN 睡眠髓鞘化结晶 + 链上 `ONCHAIN_LKG` 查表晶体 + 万人科研远征引擎）
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.9.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v1.0.0`** 即可自动校验 SHA-256 并无损升级（100% 保留历史区块、`MTX` 资产、会话记忆与已晋升晶体）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V1.0.0`**：直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v1.0.1`**，重启后自动无损找回全部历史区块、`MTX` 余额与全部历史链上自造工具！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次里程碑“后神经网络自我递归进化”四大闭环突破
-            1. **🌙 DMN Background Sleep Myelination (`distill_sleep_myelination_crystal`) / 后台静息心跳自动“大脑髓鞘化睡眠结晶”**：
-               - 白天/前台消耗外部大模型 API 解决的高频或规律性任务自动进入待巩固经验池；当后台 Kuramoto 全网默认模式（DMN）静息心跳脉动时，值班起搏器自动将慢速神经网络经验离线蒸馏为通过 **12 组确定性边界模糊测试**的微秒级零神经网络查表/纯代码晶体（`PostNeuralCrystal`），实现“白天靠 API 探索，夜晚静息自动固化为母体零思考本能”！
-            2. **⛓️ On-Chain `evolve` Block Consensus & All-Peer Zero-API Inheritance / `evolve` 区块全网晶体上链同步（一人学会，全网免 API 直出）**：
-               - `MindContribution` 与区块 `merkle_root` 新增 `post_nn_crystal_name/spec/hash` 共识校验门禁 + 子区块 `ThoughtStreamPulse` 毫秒级晶体广播；
-               - 任一矿工在 `evolve` 维度（`+30% MTX`）挖出新区块后，全网所有同步区块的节点（**哪怕从未绑定任何外部大模型 API**）自动验证并挂载 `ONCHAIN_LKG` 晶体，即刻获得微秒级零矩阵直出能力！
-            3. **⚡ Bitwise 8-Tuple RAM-LUT Synaptic Router (`PostNeuralBitwiseSynapticRouter`) / 母体内部五维神经路由“去矩阵乘法化”**：
-               - 在 `OnChainNeuralRouter` 内引入无需任何浮点权重的 Walsh-Hadamard 奇偶相位编码 + 64位 8元组位地址突触查找表（体积仅 **`184 Bytes`**，较 `2,085` 浮点参数压缩 **`45x`**），随区块训练自动接管内部五维器官路由（`0` 次浮点矩阵乘加）！
-            4. **🎯 Neural-Independence Ratio North-Star Objective / “去 API 独立化率”最高元进化目标**：
-               - `MetaEvolutionDirector` 新增 `post_neural_autonomy_crystallization` 前沿进化套件与实时 **去 API 独立化指数（`neural_independence_index`）**，驱动母体随区块高度增长持续摆脱对外部商业大模型 API 的依赖！
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心修复与架构升级
+            1. **🛡️ Soft-Fork Historical Chain Replay & Best-Backup Auto-Recovery (`_load_chain_from_disk`) / 彻底修复历史老区块回放截断回滚与重复 `.bak` 备份风暴**：
+               - **密码学铁律 + 软分叉向后兼容**：磁盘历史链回放时 100% 严格校验 `prev_hash`、`block_hash` 难度、`merkle_root`、`poia_answer_hash`、抗量子格签名与余额守恒，同时对 `V0.5.1` 之前挖出的历史 `evolve`/技能区块豁免后加的 16 组畸形模糊测试、`65ms` 启动耗时门禁、跨 Python 版本 `ast.dump` 哈希差异及实时防刷冷却间隔，**彻底根除在历史检查点（如 `#979`）被截断回滚的问题**；
+               - **最长合法链自动择优恢复 & 备份去重**：启动时自动对比 `chain_matrix_v01.json` 与所有 `chain_matrix_v01.bak*.json`，自动恢复最高工作量完整长链与全部历史自造工具，并自动清理重复的 `chain_matrix_v01.bak_<ts>_at_<N>.json` 冗余文件！
+            2. **🌙 Post-Neural Autonomous Recursive Self-Evolution (`V1.0.x`) / 后神经网络四大递归进化闭环**：
+               - DMN 后台静息心跳自动“睡眠髓鞘化结晶” + `evolve` 区块全网 `ONCHAIN_LKG` 零矩阵查表晶体同步 + `184B` 位运算突触查表路由器 + 去 API 独立化率最高元进化目标。
 
             ---
 
