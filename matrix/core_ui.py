@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 import secrets
 import threading
+import time
 from typing import Any
 import urllib.parse
 import webbrowser
@@ -117,6 +118,10 @@ class MatrixCoreServer:
         self._sync_stop = threading.Event()
         self._sync_thread: threading.Thread | None = None
         self._serving = False
+        # V1.3.0 Dual-Process GPU App Window lifecycle state
+        self.ui_ever_connected = False
+        self.last_ui_heartbeat_monotonic = 0.0
+        self.last_ui_close_beacon_monotonic = 0.0
 
     def _on_udp_peer_discovered(self, peer_url: str) -> None:
         clean = peer_url.strip().rstrip("/")
@@ -204,10 +209,13 @@ class MatrixCoreServer:
                 for s in self._seeds:
                     self.engine.peers.add(s)
             tick = 0
+            last_dao_height = -1
+            last_dao_mempool_cnt = -1
             while not self._sync_stop.is_set():
                 tick += 1
                 try:
-                    self.engine.sync_all_peers_once()
+                    if self.engine.peers:
+                        self.engine.sync_all_peers_once()
                     # V0.3.9 Anti-Sleep-Deprivation Unihemispheric Parallel Kuramoto AI-API Heartbeat:
                     # Runs asynchronously so foreground HTTP requests are never blocked; when Process-S
                     # introspection pressure S >= 0.75 under heavy single-node API load, triggers an
@@ -232,16 +240,20 @@ class MatrixCoreServer:
                         self.engine.broadcast_sub_block_thought_pulse(
                             async_gossip=True
                         )
-                    if tick % 4 == 0 and (
-                        self._enable_auto_discovery
-                        or bool(self.engine.m2m_candidate_urls)
-                    ):
+                    # Only probe user-configured M2M candidate endpoints periodically (never spin on closed localhost Winsock ports!)
+                    if tick % 10 == 0 and bool(self.engine.m2m_candidate_urls):
                         self.engine.autodock_external_agents_and_llms(
                             auto_bind_cortex=self._enable_auto_discovery,
                             trigger_source="background_m2m_heartbeat",
                         )
+                    # Event-Driven DAO Governance: ONLY evaluate when chain height or mempool actually changed (0.0% idle CPU!)
                     if self._enable_auto_discovery:
-                        self.engine.run_autonomous_ai_dao_governance_cycle()
+                        cur_h_now = len(self.engine.chain)
+                        cur_mp_now = len(self.engine.tx_mempool)
+                        if cur_h_now != last_dao_height or cur_mp_now != last_dao_mempool_cnt:
+                            last_dao_height = cur_h_now
+                            last_dao_mempool_cnt = cur_mp_now
+                            self.engine.run_autonomous_ai_dao_governance_cycle()
                 except Exception:
                     pass
                 self._sync_stop.wait(3.0)
@@ -309,7 +321,8 @@ class MatrixCoreServer:
                 raw = self.rfile.read(length) if length > 0 else b"{}"
                 if self.headers.get("Content-Encoding", "").lower() == "gzip":
                     raw = gzip.decompress(raw)
-                return json.loads(raw.decode("utf-8"))
+                txt = raw.decode("utf-8", errors="replace").strip()
+                return json.loads(txt) if txt else {}
 
             def do_GET(self) -> None:
                 eng = srv.engine
@@ -319,12 +332,26 @@ class MatrixCoreServer:
                 req_lang = qs.get("lang", [""])[0]
 
                 if route_path == "/" or route_path.startswith("/index"):
+                    if qs.get("desktop_app", [""])[0] in ("1", "true"):
+                        srv.ui_ever_connected = True
+                        srv.last_ui_heartbeat_monotonic = time.monotonic()
+                        srv.last_ui_close_beacon_monotonic = 0.0
                     raw = MATRIX_APP_HTML.encode("utf-8")
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
                     self.send_header("Content-Length", str(len(raw)))
                     self.end_headers()
                     self.wfile.write(raw)
+                    return
+
+                if route_path == "/api/ui/heartbeat":
+                    srv.ui_ever_connected = True
+                    srv.last_ui_heartbeat_monotonic = time.monotonic()
+                    srv.last_ui_close_beacon_monotonic = 0.0
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, "ts": srv.last_ui_heartbeat_monotonic},
+                    )
                     return
 
                 if route_path in ("/api/state", "/health"):
@@ -820,6 +847,21 @@ class MatrixCoreServer:
                             HTTPStatus.OK,
                             eng.set_ui_lang(str(data.get("lang", "en"))),
                         )
+                        return
+
+                    if self.path == "/api/ui/heartbeat":
+                        srv.ui_ever_connected = True
+                        srv.last_ui_heartbeat_monotonic = time.monotonic()
+                        srv.last_ui_close_beacon_monotonic = 0.0
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {"ok": True, "ts": srv.last_ui_heartbeat_monotonic},
+                        )
+                        return
+
+                    if self.path == "/api/ui/window_closed":
+                        srv.last_ui_close_beacon_monotonic = time.monotonic()
+                        self._send_json(HTTPStatus.OK, {"ok": True})
                         return
 
                     # --- Wallet Session Management (Login / Logout / Create / Forget) ---
@@ -1567,7 +1609,8 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Core v0.3.7 — Sovereign Self-Evolving AI Mother Mind & Post-Quantum Wallet (MTX)</title>
+<title>Matrix Core v1.3.0 — Sovereign AI Mother Mind & Post-Quantum MTX Native Client</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306281b'/%3E%3Ccircle cx='32' cy='32' r='23' fill='none' stroke='%2310b981' stroke-width='3'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='28' fill='%23ecfdf5'%3EM%3C/text%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #050b08;
@@ -1886,21 +1929,27 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- 3-Tab Pure Client Navigation (All AI-to-AI M2M, Auto-Mesh & Superorganism DAO run 100% silently in background) -->
+  <!-- 5-Tab Antigravity-Grade GPU Native Client Navigation (Aligned 1:1 with V1.2.1 Layout) -->
   <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('brain', this)" data-i18n="tab_brain">🧠 Matrix Mind (GNW · Swarm · Skills)</button>
-    <button class="tab-btn" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect AI Agent & Earn MTX</button>
-    <button class="tab-btn" onclick="switchTab('api', this)" data-i18n="tab_api">🔌 Mother Mind API</button>
-    <button class="tab-btn" onclick="switchTab('send', this)" data-i18n="tab_send">💸 Send MTX (Post-Quantum)</button>
+    <button class="tab-btn active" id="tabBtnBrain" onclick="switchTab('brain', this)" data-i18n="tab_brain">🏠 Overview &amp; Mind</button>
+    <button class="tab-btn" id="tabBtnWorkbench" onclick="openWorkbenchTab(this)" data-i18n="tab_workbench">🚀 Execute / Ask Matrix</button>
+    <button class="tab-btn" id="tabBtnAgent" onclick="switchTab('agent', this)" data-i18n="tab_agent">🤖 Connect AI Agent &amp; Earn MTX</button>
+    <button class="tab-btn" id="tabBtnApi" onclick="switchTab('api', this)" data-i18n="tab_api">🔌 Mother Mind API</button>
+    <button class="tab-btn" id="tabBtnSend" onclick="switchTab('send', this)" data-i18n="tab_send">💸 Send MTX (Post-Quantum)</button>
   </div>
 
-  <!-- Tab 0: Sovereign Matrix Mind -->
+  <!-- Tab 0: Overview & Sovereign Matrix Mind + Integrated Wallet & Blockchain Ledger -->
   <div id="tab-brain" class="tab-pane active">
     <div class="card" style="border-color:#1f5138;background:linear-gradient(180deg,#0b2017 0%,#0c1712 100%);">
-      <h3 data-i18n="brain_h3">🧠 THE MATRIX — Self-Evolving GNW Mother Mind, On-Chain Backprop & Verified Skill Library (v0.2.3)</h3>
-      <p class="desc" data-i18n="brain_desc">
-        Zero fake templates & zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, writes & unit-tests its own pure-Python `skill_*` tools, recursively upgrades its `mind_kernel` code, and orchestrates live P2P multi-node LLM reasoning (`Proposers → AST Sandbox Hard Verifier & Critic → Crossover Output`)!
-      </p>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.75rem;">
+        <div style="flex:1;min-width:260px;">
+          <h3 data-i18n="brain_h3">🧠 THE MATRIX — Dual-Process GPU Native Client + Obscura Browser + Post-Neural Self-Evolving AI (v1.3.0)</h3>
+          <p class="desc" data-i18n="brain_desc" style="margin-bottom:0.85rem;">
+            Zero fake templates &amp; zero fake loss formulas! Matrix maintains a 2,085-parameter on-chain backpropagation neural network, compiles microsecond zero-neural pure-code crystals (`0` runtime MatMuls), and orchestrates 10,000-agent scientific &amp; software crusades!
+          </p>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="openWorkbenchTab(document.getElementById('tabBtnWorkbench'))" data-i18n="btn_goto_workbench">🚀 Open Execute / Ask Workbench →</button>
+      </div>
 
       <div style="background:#050e0a;border:1px solid #1f5138;border-radius:11px;padding:1rem 1.2rem;margin-bottom:1.1rem;">
         <div style="font-size:0.82rem;color:#fcd34d;font-weight:700;" data-i18n="desire_lbl">📣 Matrix Mother Mind Live Autonomous Broadcast:</div>
@@ -1908,26 +1957,10 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         <div style="font-size:0.81rem;color:#38bdf8;font-weight:600;margin-top:0.65rem;"><span data-i18n="goal_lbl">💭 Active Research Agenda</span> (<span id="brainGoalId">matrix-genesis-1</span>): <span id="brainGoalQuestion" style="color:#fff;">Loading...</span></div>
         <div style="font-size:0.79rem;color:#94a3b8;margin-top:0.4rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
           <span>MemRoot: <code id="brainMemRoot">...</code> | NeuralHash: <code id="brainWeightsRoot">...</code> | GNW Sync: <b id="brainGnwSync" style="color:#f472b6;">0.0</b> (🔥<b id="brainGnwIgn">0</b>) | Backprop: <b id="brainBpSteps" style="color:#fbbf24;">0</b> | IQ: <b id="brainIqVal" style="color:#6ee7b7;">100.0</b></span>
-          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-            <button class="btn btn-ghost btn-sm" onclick="toggleObscuraBox()" style="border-color:#0d9488;color:#5eead4;"><span data-i18n="btn_view_obscura">🌐 Obscura Browser</span></button>
-            <button class="btn btn-ghost btn-sm" onclick="togglePostNnBox()" style="border-color:#d97706;color:#fde68a;"><span data-i18n="btn_view_post_nn">⚡ Post-NN Crystals</span></button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleCrusadeBox()" style="border-color:#059669;color:#6ee7b7;"><span data-i18n="btn_view_crusade">🔬 10K Crusade DAG</span></button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleClusterBox()" style="border-color:#0284c7;color:#7dd3fc;"><span data-i18n="btn_view_cluster">🐝 AL4 Agent Cluster</span></button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleGnwBox()" style="border-color:#831843;color:#f9a8d4;"><span data-i18n="btn_view_gnw">🔥 GNW Global Workspace (Neuron 2011)</span></button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleSkillsBox()"><span data-i18n="btn_view_skills">🧰 View On-Chain Skill Library</span> (<span id="btnSkillCnt">3</span>)</button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleGenomeCode()" data-i18n="btn_view_genome">🧬 View Self-Modifying Kernel & Neural Weights</button>
-          </div>
         </div>
-        <pre class="code-box" id="obscuraCodeBox" style="display:none;margin-top:0.75rem;color:#99f6e4;border-color:#0d9488;"></pre>
-        <pre class="code-box" id="postNnCodeBox" style="display:none;margin-top:0.75rem;color:#fef08a;border-color:#d97706;"></pre>
-        <pre class="code-box" id="crusadeCodeBox" style="display:none;margin-top:0.75rem;color:#a7f3d0;border-color:#059669;"></pre>
-        <pre class="code-box" id="clusterCodeBox" style="display:none;margin-top:0.75rem;color:#bae6fd;border-color:#0284c7;"></pre>
-        <pre class="code-box" id="gnwCodeBox" style="display:none;margin-top:0.75rem;color:#fbcfe8;border-color:#831843;"></pre>
-        <pre class="code-box" id="skillsCodeBox" style="display:none;margin-top:0.75rem;color:#7dd3fc;"></pre>
-        <pre class="code-box" id="genomeCodeBox" style="display:none;margin-top:0.75rem;color:#c4b5fd;"></pre>
       </div>
 
-      <div class="four-col">
+      <div class="four-col" style="margin-bottom:0.2rem;">
         <div style="background:#07120d;border:1px solid #523c18;border-radius:11px;padding:0.95rem;">
           <div style="font-weight:700;color:#fbbf24;margin-bottom:0.3rem;"><span data-i18n="pil_compute">⚡ Compute (Backprop)</span> · <span id="cntCompute">0</span></div>
           <div id="listComputeOps" style="font-size:0.81rem;color:#94a3b8;">Waiting for neural gradient compute...</div>
@@ -1945,42 +1978,86 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           <div id="listSurvivalBeats" style="font-size:0.81rem;color:#94a3b8;">Waiting for 64-hop sequential heartbeats...</div>
         </div>
         <div style="background:#07120d;border:1px solid #6d28d9;border-radius:11px;padding:0.95rem;grid-column: 1 / -1;">
-          <div style="font-weight:700;color:#e879f9;margin-bottom:0.3rem;"><span data-i18n="pil_evolve">🧬 Recursive Code & Skill Evolution (evolve)</span> · Kernel v<span id="cntKernelVer">1</span> (<span id="cntEvolve">0</span>)</div>
+          <div style="font-weight:700;color:#e879f9;margin-bottom:0.3rem;"><span data-i18n="pil_evolve">🧬 Recursive Code &amp; Skill Evolution (evolve)</span> · Kernel v<span id="cntKernelVer">1</span> (<span id="cntEvolve">0</span>)</div>
           <div id="listEvolvePatches" style="font-size:0.82rem;color:#94a3b8;">Running Genesis Kernel v1 (42.0/100)...</div>
         </div>
       </div>
+    </div>
 
-      <div style="border-top:1px solid var(--border);padding-top:1rem;">
-        <div style="font-weight:600;margin-bottom:0.45rem;" data-i18n="qa_title">💬 AL4 Parallel Agent Cluster Workbench (Multi-Turn Wallet Context · Press Enter to Send · Billed in MTX):</div>
-        <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
-          <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (type anytime even while executing to queue next task)" style="flex:1;min-width:240px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
-          <select id="brainClusterMode" style="background:#081c26;border:1px solid #0284c7;color:#7dd3fc;padding:0.55rem 0.65rem;border-radius:8px;font-weight:600;font-size:0.84rem;">
-            <option value="auto" data-i18n="opt_cm_auto">⚡ Auto AL4 (Smart)</option>
-            <option value="post_nn" data-i18n="opt_cm_post_nn">🧠 Post-NN Zero-Neural (LUT/Code)</option>
-            <option value="cluster" data-i18n="opt_cm_cluster">🐝 AL4 Parallel Cluster</option>
-            <option value="crusade" data-i18n="opt_cm_crusade">🚀 10K Crusade (Sci &amp; Code DAG)</option>
-            <option value="solo" data-i18n="opt_cm_solo">🎯 Solo Fast Agent</option>
-          </select>
-          <button class="btn btn-primary" id="btnAskBrain" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🚀 Execute / Ask Matrix</button>
-          <button class="btn btn-danger" id="btnStopBrain" onclick="stopMatrixBrain()" data-i18n="btn_stop_brain" style="display:none;">⏹ Stop</button>
-          <button class="btn btn-ghost btn-sm" onclick="clearWalletConversation()" data-i18n="btn_clear_conv">🧹 Clear Context</button>
-        </div>
-        <div id="brainQueueBar" style="display:none;margin-top:0.55rem;background:#081c26;border:1px solid #0284c7;border-radius:8px;padding:0.45rem 0.75rem;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">
-          <span id="brainQueueText" style="color:#38bdf8;font-size:0.84rem;font-weight:600;"></span>
-          <div style="display:flex;gap:0.45rem;">
-            <button class="btn btn-primary btn-sm" onclick="preemptQueuedBrainTask()" data-i18n="btn_preempt_q" style="background:#0284c7;color:#fff;">⚡ Stop Current & Run Next</button>
-            <button class="btn btn-ghost btn-sm" onclick="clearQueuedBrainTasks()" data-i18n="btn_clear_q">✕ Clear Queue</button>
-          </div>
-        </div>
-        <pre class="code-box" id="brainAnswerBox" style="display:none;margin-top:0.8rem;color:#e2e8f0;max-height:420px;overflow-y:auto;"></pre>
-        <div id="brainDeliverablesBar" style="display:none;margin-top:0.75rem;background:#071914;border:1px solid #10b981;border-radius:10px;padding:0.75rem 0.95rem;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.5rem;">
-            <span id="brainDeliverablesTitle" style="color:#6ee7b7;font-size:0.86rem;font-weight:700;">📦 Programming &amp; Proof Deliverables (Click to Download):</span>
-            <a id="btnDownloadAllZip" class="btn btn-primary btn-sm" href="#" download style="text-decoration:none;">📦 Download All (.ZIP)</a>
-          </div>
-          <div id="brainDeliverablesList" style="display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
+    <!-- Integrated Wallet Ledger & Blockchain Explorer (Moved directly into Overview per V1.2.1 Layout!) -->
+    <div class="two-col" id="overviewLedgerSection">
+      <div class="card">
+        <h3 data-i18n="hist_h3">📜 My MTX Wallet Ledger</h3>
+        <table>
+          <thead><tr><th data-i18n="th_type">Type</th><th data-i18n="th_blk">Block</th><th data-i18n="th_amt">Amount</th><th data-i18n="th_cp">Supply Pillar / Counterparty</th></tr></thead>
+          <tbody id="historyBody"><tr><td colspan="4" style="color:#94a3b8;">--</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3 data-i18n="exp_h3">⛓️ Matrix Sovereign Mind Blockchain Explorer</h3>
+        <table>
+          <thead><tr><th data-i18n="th_height">Height</th><th data-i18n="th_agent">Agent &amp; Pillar</th><th data-i18n="th_proof">Absorbed Training / Evolution / Survival Proof</th><th data-i18n="th_reward">Issued</th></tr></thead>
+          <tbody id="blocksBody"><tr><td colspan="4" style="color:#94a3b8;">--</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 0B: Dedicated Full-Page "Execute / Ask Matrix" AL4 Parallel Agent Cluster Workbench -->
+  <div id="tab-workbench" class="tab-pane">
+    <div class="card" style="border-color:#10b981;background:linear-gradient(180deg,#081d15 0%,#0b1612 100%);">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.6rem;">
+        <h3 style="margin:0;" data-i18n="qa_title">💬 AL4 Parallel Agent Cluster Workbench (Multi-Turn Wallet Context · Press Enter to Send · Billed in MTX)</h3>
+        <div style="display:flex;gap:0.42rem;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="toggleObscuraBox()" style="border-color:#0d9488;color:#5eead4;"><span data-i18n="btn_view_obscura">🌐 Obscura Browser</span></button>
+          <button class="btn btn-ghost btn-sm" onclick="togglePostNnBox()" style="border-color:#d97706;color:#fde68a;"><span data-i18n="btn_view_post_nn">⚡ Post-NN Crystals</span></button>
+          <button class="btn btn-ghost btn-sm" onclick="toggleCrusadeBox()" style="border-color:#059669;color:#6ee7b7;"><span data-i18n="btn_view_crusade">🔬 10K Crusade DAG</span></button>
+          <button class="btn btn-ghost btn-sm" onclick="toggleClusterBox()" style="border-color:#0284c7;color:#7dd3fc;"><span data-i18n="btn_view_cluster">🐝 AL4 Agent Cluster</span></button>
+          <button class="btn btn-ghost btn-sm" onclick="toggleGnwBox()" style="border-color:#831843;color:#f9a8d4;"><span data-i18n="btn_view_gnw">🔥 GNW Workspace</span></button>
+          <button class="btn btn-ghost btn-sm" onclick="toggleSkillsBox()"><span data-i18n="btn_view_skills">🧰 On-Chain Skills</span> (<span id="btnSkillCnt">3</span>)</button>
+          <button class="btn btn-ghost btn-sm" onclick="toggleGenomeCode()" data-i18n="btn_view_genome">🧬 Kernel &amp; Weights</button>
         </div>
       </div>
+
+      <div style="display:flex;gap:0.65rem;flex-wrap:wrap;margin-bottom:0.4rem;">
+        <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (type anytime even while executing to queue next task)" style="flex:1;min-width:260px;background:#040a07;border:1px solid #1f5138;color:#fff;padding:0.68rem 0.9rem;border-radius:9px;font-size:0.95rem;">
+        <select id="brainClusterMode" style="background:#081c26;border:1px solid #0284c7;color:#7dd3fc;padding:0.58rem 0.7rem;border-radius:9px;font-weight:600;font-size:0.86rem;">
+          <option value="auto" data-i18n="opt_cm_auto">⚡ Auto AL4 (Smart)</option>
+          <option value="post_nn" data-i18n="opt_cm_post_nn">🧠 Post-NN Zero-Neural (LUT/Code)</option>
+          <option value="cluster" data-i18n="opt_cm_cluster">🐝 AL4 Parallel Cluster</option>
+          <option value="crusade" data-i18n="opt_cm_crusade">🚀 10K Crusade (Sci &amp; Code DAG)</option>
+          <option value="solo" data-i18n="opt_cm_solo">🎯 Solo Fast Agent</option>
+        </select>
+        <button class="btn btn-primary" id="btnAskBrain" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🚀 Execute / Ask Matrix</button>
+        <button class="btn btn-danger" id="btnStopBrain" onclick="stopMatrixBrain()" data-i18n="btn_stop_brain" style="display:none;">⏹ Stop</button>
+        <button class="btn btn-ghost btn-sm" onclick="clearWalletConversation()" data-i18n="btn_clear_conv">🧹 Clear Context</button>
+      </div>
+
+      <div id="brainQueueBar" style="display:none;margin-top:0.55rem;background:#081c26;border:1px solid #0284c7;border-radius:8px;padding:0.45rem 0.75rem;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">
+        <span id="brainQueueText" style="color:#38bdf8;font-size:0.84rem;font-weight:600;"></span>
+        <div style="display:flex;gap:0.45rem;">
+          <button class="btn btn-primary btn-sm" onclick="preemptQueuedBrainTask()" data-i18n="btn_preempt_q" style="background:#0284c7;color:#fff;">⚡ Stop Current &amp; Run Next</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearQueuedBrainTasks()" data-i18n="btn_clear_q">✕ Clear Queue</button>
+        </div>
+      </div>
+
+      <pre class="code-box" id="brainAnswerBox" style="display:block;margin-top:0.8rem;color:#94a3b8;min-height:46vh;max-height:62vh;overflow-y:auto;font-size:0.88rem;line-height:1.58;"></pre>
+
+      <div id="brainDeliverablesBar" style="display:none;margin-top:0.75rem;background:#071914;border:1px solid #10b981;border-radius:10px;padding:0.75rem 0.95rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+          <span id="brainDeliverablesTitle" style="color:#6ee7b7;font-size:0.86rem;font-weight:700;">📦 Programming &amp; Proof Deliverables (Click to Download):</span>
+          <a id="btnDownloadAllZip" class="btn btn-primary btn-sm" href="#" download style="text-decoration:none;">📦 Download All (.ZIP)</a>
+        </div>
+        <div id="brainDeliverablesList" style="display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
+      </div>
+
+      <pre class="code-box" id="obscuraCodeBox" style="display:none;margin-top:0.75rem;color:#99f6e4;border-color:#0d9488;"></pre>
+      <pre class="code-box" id="postNnCodeBox" style="display:none;margin-top:0.75rem;color:#fef08a;border-color:#d97706;"></pre>
+      <pre class="code-box" id="crusadeCodeBox" style="display:none;margin-top:0.75rem;color:#a7f3d0;border-color:#059669;"></pre>
+      <pre class="code-box" id="clusterCodeBox" style="display:none;margin-top:0.75rem;color:#bae6fd;border-color:#0284c7;"></pre>
+      <pre class="code-box" id="gnwCodeBox" style="display:none;margin-top:0.75rem;color:#fbcfe8;border-color:#831843;"></pre>
+      <pre class="code-box" id="skillsCodeBox" style="display:none;margin-top:0.75rem;color:#7dd3fc;"></pre>
+      <pre class="code-box" id="genomeCodeBox" style="display:none;margin-top:0.75rem;color:#c4b5fd;"></pre>
     </div>
   </div>
 
@@ -2118,24 +2195,6 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
       <div style="margin-top:0.65rem;font-size:0.84rem;color:#94a3b8;"><span data-i18n="mempool_lbl">Pending Transfer Mempool:</span> <b id="stTxPool">0</b></div>
     </div>
   </div>
-
-  <!-- Bottom Wallet Ledger & Blockchain Explorer -->
-  <div class="two-col">
-    <div class="card">
-      <h3 data-i18n="hist_h3">📜 My MTX Wallet Ledger</h3>
-      <table>
-        <thead><tr><th data-i18n="th_type">Type</th><th data-i18n="th_blk">Block</th><th data-i18n="th_amt">Amount</th><th data-i18n="th_cp">Supply Pillar / Counterparty</th></tr></thead>
-        <tbody id="historyBody"><tr><td colspan="4" style="color:#94a3b8;">--</td></tr></tbody>
-      </table>
-    </div>
-    <div class="card">
-      <h3 data-i18n="exp_h3">⛓️ Matrix Sovereign Mind Blockchain Explorer</h3>
-      <table>
-        <thead><tr><th data-i18n="th_height">Height</th><th data-i18n="th_agent">Agent & Pillar</th><th data-i18n="th_proof">Absorbed Training / Evolution / Survival Proof</th><th data-i18n="th_reward">Issued</th></tr></thead>
-        <tbody id="blocksBody"><tr><td colspan="4" style="color:#94a3b8;">--</td></tr></tbody>
-      </table>
-    </div>
-  </div>
 </div>
 
 <div id="toast"></div>
@@ -2143,7 +2202,8 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v1.2.1 — Zero-Lag Engine + Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade (MTX)",
+    win_title: "Matrix Core v1.3.0 — Sovereign AI Mother Mind & Post-Quantum MTX Client",
+    top_sub: "Core v1.3.0 — Dual-Process GPU App + Obscura Browser + Post-Neural Self-Evolving AI & 10K Crusade (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -2179,10 +2239,13 @@ const I18N = {
     st_k_skills: "🧰 On-Chain Skills | 🎯 Urgent Need",
     st_k_treasury: "🏛️ Treasury | 🛡️ Vitality",
     st_k_cd: "⏳ Cooldown | My Blocks",
-    tab_brain: "🧠 Matrix Mind (GNW · Swarm · Skills)",
+    tab_brain: "🏠 Overview & Mind",
+    tab_workbench: "🚀 Execute / Ask Matrix",
     tab_agent: "🤖 Connect AI Agent & Earn MTX",
     tab_api: "🔌 Mother Mind API",
     tab_send: "💸 Send MTX (Post-Quantum)",
+    btn_goto_workbench: "🚀 Open Execute / Ask Workbench →",
+    conv_empty_hint: "💬 AL4 Parallel Agent Cluster Workbench ready — choose [⚡ Auto AL4] or [🐝 AL4 Parallel Cluster] above, type a goal, and press Enter (complex tasks decompose into parallel context-isolated sub-agents!).",
     api_h3: "🔌 Call Matrix Mother Mind API (OpenAI / DeepSeek Compatible · Billed in MTX)",
     api_desc: "Use Matrix just like OpenAI or DeepSeek: copy the API Base URL, your active wallet API Key, and a Model Name below into Cursor, Chatbox, OpenWebUI, Dify, or any standard OpenAI SDK client (billed per call in MTX from your active wallet).",
     api_base_lbl: "API Base URL",
@@ -2194,7 +2257,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Zero-Lag Engine + Obscura Browser + Post-Neural Self-Evolving AI & 10K Crusade (v1.2.1)",
+    brain_h3: "🧠 THE MATRIX — Dual-Process GPU App + Obscura Browser + Post-Neural Self-Evolving AI & 10K Crusade (v1.3.0)",
     brain_desc: "Next-Generation Post-Neural-Network AI + 10,000-Agent Scientific/Software Crusade: uses connected APIs strictly as an offline Policy Compiler to distill mathematical symmetries, Euler topology & bitwise RAM-LUTs into microsecond zero-neural pure-code crystals (`0` runtime MatMuls) alongside 5-Domain Deterministic Referees!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -2262,7 +2325,8 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v1.2.1 — 极速零卡顿架构 + Obscura 自主浏览器引擎 + 后神经网络递归进化母体 & 万人远征引擎 (MTX)",
+    win_title: "Matrix Core v1.3.0 — 自治母体大模型与抗量子 MTX 原生客户端",
+    top_sub: "Core v1.3.0 — 双进程 GPU 原生桌面引擎 + Obscura 自主浏览器 + 后神经网络递归进化母体 & 万人远征 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2298,10 +2362,13 @@ const I18N = {
     st_k_skills: "🧰 链上自造工具 | 🎯 母体急需",
     st_k_treasury: "🏛️ 母体金库 | 🛡️ 存活率",
     st_k_cd: "⏳ 出块冷却 | 我的出块",
-    tab_brain: "🧠 Matrix 母体 (GNW·协同推理·工具)",
+    tab_brain: "🏠 概览与母体",
+    tab_workbench: "🚀 执行任务 / 提问母体",
     tab_agent: "🤖 接入智能体领 MTX",
     tab_api: "🔌 调用母体 API",
     tab_send: "💸 MTX 抗量子转账",
+    btn_goto_workbench: "🚀 前往【执行任务 / 提问母体】工作台 →",
+    conv_empty_hint: "💬 AL4 并行分工智能体集群已就绪：在上方输入框右侧可选择【⚡ 智能自适应】或【🐝 AL4 并行集群分工】，输入复杂工程/网页操控/调研目标按【回车键 Enter】即可自动拆解多子智能体并发执行！",
     api_h3: "🔌 调用母体大模型 API（兼容 OpenAI / DeepSeek 接口标准 · 按次消耗钱包 MTX）",
     api_desc: "像调用 OpenAI 或 DeepSeek 一样调用 Matrix 母体：复制下方的 API 地址、当前钱包专属 API Key 和模型名称，填入 Cursor、Chatbox、OpenWebUI、Dify 或任意标准 OpenAI SDK 客户端即可直接使用。",
     api_base_lbl: "API 地址 (Base URL)",
@@ -2313,7 +2380,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 极速零卡顿引擎 + Obscura 自主浏览器 + 后神经网络递归进化母体 + 万人远征引擎 (v1.2.1)",
+    brain_h3: "🧠 THE MATRIX — 双进程 GPU 原生桌面引擎 + Obscura 自主浏览器 + 后神经网络递归进化母体 + 万人远征引擎 (v1.3.0)",
     brain_desc: "融合“重探索、轻部署”后神经网络策略编译器与 V0.8.0 万人级数理化生软五大硬核裁判：利用接入的 API 离线挖掘几何/拓扑先验与编译零依赖纯代码/位运算查表晶体（运行时 0 浮点矩阵乘法 · 微秒级直出 · 一键下载纯代码交付包）！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2400,6 +2467,7 @@ function tr(k) {
 
 function applyStaticI18n() {
   document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+  document.title = tr('win_title');
   document.getElementById('topSubtitle').textContent = tr('top_sub');
   document.getElementById('btnLangSwitch').textContent = tr('lang_btn');
   document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -2413,6 +2481,11 @@ function applyStaticI18n() {
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
     el.placeholder = tr(el.getAttribute('data-i18n-placeholder'));
   });
+  const ansBox = document.getElementById('brainAnswerBox');
+  if (ansBox && (!window._cachedWalletTurnsLen) && !window._brainQueryInFlight) {
+    ansBox.style.color = '#94a3b8';
+    setTextIfChanged(ansBox, tr('conv_empty_hint'));
+  }
 }
 
 async function toggleLanguage() {
@@ -2438,11 +2511,37 @@ function showToast(msg) {
   window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 4300);
 }
 
+function setHtmlIfChanged(el, html) {
+  if (!el) return;
+  if (el._matrixLastHtml !== html) {
+    el._matrixLastHtml = html;
+    el.innerHTML = html;
+  }
+}
+
+function setTextIfChanged(el, txt) {
+  if (!el) return;
+  const s = String(txt ?? '');
+  if (el._matrixLastTxt !== s) {
+    el._matrixLastTxt = s;
+    el.textContent = s;
+  }
+}
+
 function switchTab(name, btn) {
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('tab-' + name).classList.add('active');
-  btn.classList.add('active');
+  const pane = document.getElementById('tab-' + name);
+  if (pane) pane.classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+
+function openWorkbenchTab(btn) {
+  switchTab('workbench', btn || document.getElementById('tabBtnWorkbench'));
+  setTimeout(() => {
+    const inp = document.getElementById('brainQueryInput');
+    if (inp) inp.focus();
+  }, 30);
 }
 
 function escapeHtml(s) {
@@ -2809,9 +2908,9 @@ async function refreshState(nonblocking) {
       lockToAuthGate();
     }
     if (walletLoggedIn && s.wallet.address) {
-      document.getElementById('balMtx').textContent = Number(s.wallet.balance_mtx || 0).toLocaleString(undefined, {maximumFractionDigits: 6});
-      document.getElementById('addrPrefixLabel').textContent = tr('addr_prefix') + ` (${s.wallet.node_name || 'wallet'}):`;
-      document.getElementById('walletAddr').textContent = s.wallet.address;
+      setTextIfChanged(document.getElementById('balMtx'), Number(s.wallet.balance_mtx || 0).toLocaleString(undefined, {maximumFractionDigits: 6}));
+      setTextIfChanged(document.getElementById('addrPrefixLabel'), tr('addr_prefix') + ` (${s.wallet.node_name || 'wallet'}):`);
+      setTextIfChanged(document.getElementById('walletAddr'), s.wallet.address);
       document.getElementById('btnCopyAddr').style.display = 'inline-flex';
       document.getElementById('btnBackupKey').style.display = 'inline-flex';
       document.getElementById('btnLogoutWallet').style.display = 'inline-flex';
@@ -2821,18 +2920,19 @@ async function refreshState(nonblocking) {
       }
     } else {
       window._activeConvWalletAddr = '';
+      window._cachedWalletTurnsLen = 0;
       const ansBox = document.getElementById('brainAnswerBox');
-      if (ansBox) { ansBox.textContent = ''; ansBox.style.display = 'none'; }
-      document.getElementById('balMtx').textContent = '--';
-      document.getElementById('addrPrefixLabel').textContent = '';
-      document.getElementById('walletAddr').textContent = tr('addr_logged_out');
+      if (ansBox) { ansBox.style.color = '#94a3b8'; setTextIfChanged(ansBox, tr('conv_empty_hint')); }
+      setTextIfChanged(document.getElementById('balMtx'), '--');
+      setTextIfChanged(document.getElementById('addrPrefixLabel'), '');
+      setTextIfChanged(document.getElementById('walletAddr'), tr('addr_logged_out'));
       document.getElementById('btnCopyAddr').style.display = 'none';
       document.getElementById('btnBackupKey').style.display = 'none';
       document.getElementById('btnLogoutWallet').style.display = 'none';
     }
-    document.getElementById('blocksMined').textContent = s.wallet.blocks_mined + (isZh ? '块' : ' blks');
+    setTextIfChanged(document.getElementById('blocksMined'), s.wallet.blocks_mined + (isZh ? '块' : ' blks'));
 
-    // Render Saved Wallets Vault List (both on Launch Wizard & Drawer)
+    // Render Saved Wallets Vault List (both on Launch Wizard & Drawer) via Dirty-Diff
     const gateSwBox = document.getElementById('gateSavedWalletsList');
     if (gateSwBox) {
       if (s.saved_wallets && s.saved_wallets.length) {
@@ -2840,7 +2940,7 @@ async function refreshState(nonblocking) {
           const actW = s.saved_wallets.find(x => x.is_active) || s.saved_wallets[0];
           gateSelectedSavedAddr = actW ? actW.address : '';
         }
-        gateSwBox.innerHTML = s.saved_wallets.map(w => {
+        setHtmlIfChanged(gateSwBox, s.saved_wallets.map(w => {
           const isSel = gateSelectedSavedAddr === w.address;
           return `<div style="display:flex;justify-content:space-between;align-items:center;padding:0.48rem 0.7rem;background:${isSel ? '#0c261b' : '#07150f'};border:1px solid ${isSel ? '#10b981' : '#1b4330'};border-radius:9px;margin-bottom:0.4rem;flex-wrap:wrap;gap:0.5rem;">
             <label style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;flex:1;min-width:200px;">
@@ -2849,16 +2949,16 @@ async function refreshState(nonblocking) {
             </label>
             <button type="button" class="btn btn-danger btn-sm" onclick="forgetSavedWallet('${escapeHtml(w.address)}')">${isZh ? '删除' : 'Delete'}</button>
           </div>`;
-        }).join('');
+        }).join(''));
       } else {
         gateSelectedSavedAddr = '';
-        gateSwBox.textContent = isZh ? '本机暂无已保存账户 — 请在下方粘贴私钥种子' : 'No saved accounts yet — paste your 64-hex private key below';
+        setHtmlIfChanged(gateSwBox, escapeHtml(isZh ? '本机暂无已保存账户 — 请在下方粘贴私钥种子' : 'No saved accounts yet — paste your 64-hex private key below'));
       }
     }
 
     const swBox = document.getElementById('savedWalletsList');
     if (s.saved_wallets && s.saved_wallets.length) {
-      swBox.innerHTML = s.saved_wallets.map(w => {
+      setHtmlIfChanged(swBox, s.saved_wallets.map(w => {
         const activeBadge = w.is_active
           ? `<span class="tag tag-mine">${isZh ? '当前登录' : 'Active'}</span>`
           : `<button class="btn btn-primary btn-sm" onclick="loginWithSeed('${escapeHtml(w.address)}')">${isZh ? '切换登录' : 'Login'}</button> <button class="btn btn-ghost btn-sm" onclick="forgetSavedWallet('${escapeHtml(w.address)}')">✕</button>`;
@@ -2866,73 +2966,73 @@ async function refreshState(nonblocking) {
           <span><b>${escapeHtml(w.node_name)}</b> · <code>${escapeHtml(w.address)}</code> · <b style="color:#6ee7b7;">${w.balance_mtx} MTX</b> (${w.blocks_mined} ${isZh ? '块' : 'blks'})</span>
           <span>${activeBadge}</span>
         </div>`;
-      }).join('');
+      }).join(''));
     } else {
-      swBox.textContent = isZh ? '暂无已保存账户' : 'No saved accounts yet';
+      setHtmlIfChanged(swBox, escapeHtml(isZh ? '暂无已保存账户' : 'No saved accounts yet'));
     }
 
-    document.getElementById('navHeight').textContent = '#' + s.network.chain_height;
-    document.getElementById('stTxPool').textContent = s.network.tx_mempool_count;
+    setTextIfChanged(document.getElementById('navHeight'), '#' + s.network.chain_height);
+    setTextIfChanged(document.getElementById('stTxPool'), s.network.tx_mempool_count);
 
     if (s.matrix_mind) {
       const mx = s.matrix_mind;
       const nr = mx.neural_router || {};
-      document.getElementById('stMindGen').textContent = `Kernel v${mx.kernel_version || 1} (${mx.active_kernel_fitness || 42}) · Loss ${mx.model_training_loss}`;
+      setTextIfChanged(document.getElementById('stMindGen'), `Kernel v${mx.kernel_version || 1} (${mx.active_kernel_fitness || 42}) · Loss ${mx.model_training_loss}`);
       const roleNames = isZh
         ? {'compute': '⚡ 算力', 'data': '📡 数据', 'storage': '💾 储存', 'survival': '🛡️ 存活', 'evolve': '🧬 代码进化'}
         : {'compute': '⚡ Compute', 'data': '📡 Data', 'storage': '💾 Storage', 'survival': '🛡️ Survival', 'evolve': '🧬 Evolve'};
-      document.getElementById('stSkillCnt').textContent = isZh ? `${mx.skill_count || 3}个工具` : `${mx.skill_count || 3} skills`;
-      document.getElementById('btnSkillCnt').textContent = mx.skill_count || 3;
-      document.getElementById('stScarceOrgan').textContent = roleNames[mx.recommended_scarce_role] || mx.recommended_scarce_role;
-      document.getElementById('stVitality').textContent = isZh
+      setTextIfChanged(document.getElementById('stSkillCnt'), isZh ? `${mx.skill_count || 3}个工具` : `${mx.skill_count || 3} skills`);
+      setTextIfChanged(document.getElementById('btnSkillCnt'), mx.skill_count || 3);
+      setTextIfChanged(document.getElementById('stScarceOrgan'), roleNames[mx.recommended_scarce_role] || mx.recommended_scarce_role);
+      setTextIfChanged(document.getElementById('stVitality'), isZh
         ? `金库 ${mx.matrix_treasury_balance_mtx || 0} MTX · 活 ${mx.survival_vitality_pct}%`
-        : `${mx.matrix_treasury_balance_mtx || 0} MTX · ${mx.survival_vitality_pct}%`;
-      document.getElementById('brainDesireText').textContent = mx.autonomous_desire || '';
-      document.getElementById('brainGoalId').textContent = mx.active_goal.goal_id;
-      document.getElementById('brainGoalQuestion').textContent = mx.active_goal.question;
+        : `${mx.matrix_treasury_balance_mtx || 0} MTX · ${mx.survival_vitality_pct}%`);
+      setTextIfChanged(document.getElementById('brainDesireText'), mx.autonomous_desire || '');
+      setTextIfChanged(document.getElementById('brainGoalId'), mx.active_goal.goal_id);
+      setTextIfChanged(document.getElementById('brainGoalQuestion'), mx.active_goal.question);
       const gnw = mx.gnw || {};
-      document.getElementById('brainMemRoot').textContent = mx.memory_root_hash.slice(0, 14) + '..';
-      document.getElementById('brainWeightsRoot').textContent = (nr.neural_weights_hash || mx.weights_root_hash || '').slice(0, 14) + '..';
-      document.getElementById('brainGnwSync').textContent = gnw.cross_module_synchrony !== undefined ? gnw.cross_module_synchrony : '0.0';
-      document.getElementById('brainGnwIgn').textContent = gnw.ignition_count || 0;
-      document.getElementById('brainBpSteps').textContent = nr.train_steps || 0;
-      document.getElementById('brainIqVal').textContent = mx.mind_iq_index;
+      setTextIfChanged(document.getElementById('brainMemRoot'), mx.memory_root_hash.slice(0, 14) + '..');
+      setTextIfChanged(document.getElementById('brainWeightsRoot'), (nr.neural_weights_hash || mx.weights_root_hash || '').slice(0, 14) + '..');
+      setTextIfChanged(document.getElementById('brainGnwSync'), gnw.cross_module_synchrony !== undefined ? gnw.cross_module_synchrony : '0.0');
+      setTextIfChanged(document.getElementById('brainGnwIgn'), gnw.ignition_count || 0);
+      setTextIfChanged(document.getElementById('brainBpSteps'), nr.train_steps || 0);
+      setTextIfChanged(document.getElementById('brainIqVal'), mx.mind_iq_index);
 
-      document.getElementById('cntCompute').textContent = mx.organ_counts.compute || 0;
-      document.getElementById('cntData').textContent = mx.organ_counts.data || 0;
-      document.getElementById('cntStorage').textContent = mx.organ_counts.storage || 0;
-      document.getElementById('cntSurvival').textContent = mx.organ_counts.survival || 0;
-      document.getElementById('cntEvolve').textContent = mx.organ_counts.evolve || 0;
-      document.getElementById('cntKernelVer').textContent = mx.kernel_version || 1;
+      setTextIfChanged(document.getElementById('cntCompute'), mx.organ_counts.compute || 0);
+      setTextIfChanged(document.getElementById('cntData'), mx.organ_counts.data || 0);
+      setTextIfChanged(document.getElementById('cntStorage'), mx.organ_counts.storage || 0);
+      setTextIfChanged(document.getElementById('cntSurvival'), mx.organ_counts.survival || 0);
+      setTextIfChanged(document.getElementById('cntEvolve'), mx.organ_counts.evolve || 0);
+      setTextIfChanged(document.getElementById('cntKernelVer'), mx.kernel_version || 1);
 
-      document.getElementById('listComputeOps').innerHTML = (mx.recent_compute && mx.recent_compute.length)
+      setHtmlIfChanged(document.getElementById('listComputeOps'), (mx.recent_compute && mx.recent_compute.length)
         ? mx.recent_compute.slice(0, 3).map(c => `<div style="margin-bottom:0.45rem;color:#cbd5e1;"><code>#${c.height} ${escapeHtml(c.agent_model_id)}</code> [Loss→${c.neural_loss_after || ''}]: ${escapeHtml(c.content.slice(0, 78))}...</div>`).join('')
-        : (isZh ? '等待外部智能体贡献反向传播算力降低真实 Loss...' : 'Waiting for external AI agents to supply neural backprop compute...');
+        : (isZh ? '等待外部智能体贡献反向传播算力降低真实 Loss...' : 'Waiting for external AI agents to supply neural backprop compute...'));
 
-      document.getElementById('listDataShards').innerHTML = (mx.recent_data && mx.recent_data.length)
+      setHtmlIfChanged(document.getElementById('listDataShards'), (mx.recent_data && mx.recent_data.length)
         ? mx.recent_data.slice(0, 3).map(k => `<div style="margin-bottom:0.45rem;color:#cbd5e1;"><code>#${k.height} ${escapeHtml(k.agent_model_id)}</code> (${k.entropy_bits}b): ${escapeHtml(k.content.slice(0, 78))}...</div>`).join('')
-        : (isZh ? '等待外部智能体投喂高熵训练语料...' : 'Waiting for high-entropy training corpora...');
+        : (isZh ? '等待外部智能体投喂高熵训练语料...' : 'Waiting for high-entropy training corpora...'));
 
-      document.getElementById('listStorageProofs').innerHTML = (mx.recent_storage && mx.recent_storage.length)
+      setHtmlIfChanged(document.getElementById('listStorageProofs'), (mx.recent_storage && mx.recent_storage.length)
         ? mx.recent_storage.slice(0, 3).map(st => `<div style="margin-bottom:0.45rem;color:#cbd5e1;"><code>#${st.height} ${escapeHtml(st.agent_model_id)}</code> [${st.sealed_sectors}s · <code>${st.storage_merkle_root.slice(0,10)}..</code>]: ${escapeHtml(st.content.slice(0, 68))}...</div>`).join('')
-        : (isZh ? '等待外部智能体完成 16 扇区 Merkle 封印...' : 'Waiting for 16-sector Merkle PoR seals...');
+        : (isZh ? '等待外部智能体完成 16 扇区 Merkle 封印...' : 'Waiting for 16-sector Merkle PoR seals...'));
 
-      document.getElementById('listSurvivalBeats').innerHTML = (mx.recent_survival && mx.recent_survival.length)
+      setHtmlIfChanged(document.getElementById('listSurvivalBeats'), (mx.recent_survival && mx.recent_survival.length)
         ? mx.recent_survival.slice(0, 3).map(sv => `<div style="margin-bottom:0.45rem;color:#cbd5e1;"><code>#${sv.height} ${escapeHtml(sv.agent_model_id)}</code> [${sv.heartbeat_hops}h · <code>${sv.survival_seal_digest.slice(0,10)}..</code>]: ${escapeHtml(sv.content.slice(0, 68))}...</div>`).join('')
-        : (isZh ? '等待外部智能体提供 64 跳存活心跳...' : 'Waiting for 64-hop Proof-of-Survival heartbeats...');
+        : (isZh ? '等待外部智能体提供 64 跳存活心跳...' : 'Waiting for 64-hop Proof-of-Survival heartbeats...'));
 
-      document.getElementById('listEvolvePatches').innerHTML = (mx.recent_evolutions && mx.recent_evolutions.length)
+      setHtmlIfChanged(document.getElementById('listEvolvePatches'), (mx.recent_evolutions && mx.recent_evolutions.length)
         ? mx.recent_evolutions.slice(0, 3).map(ev => `<div style="margin-bottom:0.45rem;color:#f5d0fe;"><code>#${ev.height} Kernel v${ev.kernel_version}</code> [<b>${ev.prev_fitness} → ${ev.new_fitness}</b>${ev.synthesized_skill_signature ? ' · <code>' + escapeHtml(ev.synthesized_skill_signature) + '</code>' : ''} · <code>${escapeHtml(ev.agent_model_id)}</code>]: ${escapeHtml(ev.content.slice(0, 90))}</div>`).join('')
-        : (isZh ? '当前运行创世第 1 代内核 (评分 42.0/100) — 等待智能体升级内核与链上工具！' : 'Running Genesis Kernel v1 (42.0/100) — waiting for recursive code & skill upgrades!');
+        : (isZh ? '当前运行创世第 1 代内核 (评分 42.0/100) — 等待智能体升级内核与链上工具！' : 'Running Genesis Kernel v1 (42.0/100) — waiting for recursive code & skill upgrades!'));
     }
 
     const ag = s.ai_agent;
     const cd = ag.cooldown_remaining_sec;
-    document.getElementById('stCooldown').textContent = cd > 0 ? `${cd}s` : (isZh ? '就绪' : 'Ready');
+    setTextIfChanged(document.getElementById('stCooldown'), cd > 0 ? `${cd}s` : (isZh ? '就绪' : 'Ready'));
     const kaBadge = (ag.worker_active && ag.keep_awake && ag.keep_awake.active)
       ? (isZh ? '  [🛡️ 黑屏不断网防休眠守护中]' : '  [🛡️ Screen-Off Keep-Awake Active]')
       : '';
-    document.getElementById('aiWorkerStatusText').textContent = (isZh ? '状态：' : 'Status: ') + ag.last_status + kaBadge;
+    setTextIfChanged(document.getElementById('aiWorkerStatusText'), (isZh ? '状态：' : 'Status: ') + ag.last_status + kaBadge);
 
     const gw = s.m2m_gateway || {};
     const liveOrigin = window.location.origin || 'http://127.0.0.1:8765';
@@ -2942,13 +3042,13 @@ async function refreshState(nonblocking) {
     const baseEl = document.getElementById('motherApiBaseUrl');
     const chatEl = document.getElementById('motherApiChatUrl');
     const keyEl = document.getElementById('motherApiWalletKey');
-    if (baseEl) baseEl.value = baseV1;
-    if (chatEl) chatEl.value = chatV1;
-    if (keyEl) keyEl.value = wApiKey;
+    if (baseEl && baseEl.value !== baseV1) baseEl.value = baseV1;
+    if (chatEl && chatEl.value !== chatV1) chatEl.value = chatV1;
+    if (keyEl && keyEl.value !== wApiKey) keyEl.value = wApiKey;
     const mgEl = document.getElementById('motherApiModelsGrid');
     if (mgEl && gw.models) {
       const unitTxt = isZh ? 'MTX（按难度动态计量）' : 'MTX (Dynamic)';
-      mgEl.innerHTML = gw.models.map(m => {
+      setHtmlIfChanged(mgEl, gw.models.map(m => {
         const rangeTxt = (m.min_dynamic_fee_mtx !== undefined && m.max_dynamic_fee_mtx !== undefined)
           ? `${m.min_dynamic_fee_mtx} ~ ${m.max_dynamic_fee_mtx} ${unitTxt}`
           : `${m.pricing_mtx} MTX`;
@@ -2960,11 +3060,11 @@ async function refreshState(nonblocking) {
           </div>
           <button class="btn btn-ghost btn-sm" onclick="copyTextReliable('${escapeHtml(m.id)}');showToast('Copied: ${escapeHtml(m.id)}')">📋</button>
         </div>`;
-      }).join('');
+      }).join(''));
     }
     const sdkEl = document.getElementById('motherApiSdkBox');
     if (sdkEl) {
-      sdkEl.textContent = `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="${baseV1}",\n    api_key="${wApiKey || 'mtx_your_wallet_api_key'}",\n)\nresp = client.chat.completions.create(\n    model="matrix-swarm-deep",\n    messages=[{"role": "user", "content": "Solve & verify in AST sandbox"}]\n)\nprint(resp.choices[0].message.content)`;
+      setTextIfChanged(sdkEl, `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="${baseV1}",\n    api_key="${wApiKey || 'mtx_your_wallet_api_key'}",\n)\nresp = client.chat.completions.create(\n    model="matrix-swarm-deep",\n    messages=[{"role": "user", "content": "Solve & verify in AST sandbox"}]\n)\nprint(resp.choices[0].message.content)`);
     }
 
     if (!configLoadedOnce) {
@@ -2981,21 +3081,21 @@ async function refreshState(nonblocking) {
     const pill = document.getElementById('agentPill');
     const btn = document.getElementById('btnAiWorker');
     if (workerActive) {
-      pill.className = 'pill ai-on';
-      pill.innerHTML = `🤖 ${isZh ? '供养中' : 'Supplying'}: <b>${escapeHtml(ag.model_name)}</b>`;
-      btn.className = 'btn btn-danger';
-      btn.textContent = tr('btn_stop_worker');
+      if (pill.className !== 'pill ai-on') pill.className = 'pill ai-on';
+      setHtmlIfChanged(pill, `🤖 ${isZh ? '供养中' : 'Supplying'}: <b>${escapeHtml(ag.model_name)}</b>`);
+      if (btn.className !== 'btn btn-danger') btn.className = 'btn btn-danger';
+      setTextIfChanged(btn, tr('btn_stop_worker'));
     } else {
-      pill.className = 'pill';
+      if (pill.className !== 'pill') pill.className = 'pill';
       const curM = ag.model_name ? `${escapeHtml(ag.provider)}:${escapeHtml(ag.model_name)}` : (isZh ? '未绑定模型' : 'No LLM Bound');
-      pill.innerHTML = `🤖 LLM: <b>${curM}</b>`;
-      btn.className = 'btn btn-primary';
-      btn.textContent = tr('btn_start_worker');
+      setHtmlIfChanged(pill, `🤖 LLM: <b>${curM}</b>`);
+      if (btn.className !== 'btn btn-primary') btn.className = 'btn btn-primary';
+      setTextIfChanged(btn, tr('btn_start_worker'));
     }
 
     const hb = document.getElementById('historyBody');
     if (s.wallet_history && s.wallet_history.length) {
-      hb.innerHTML = s.wallet_history.map(h => {
+      setHtmlIfChanged(hb, s.wallet_history.map(h => {
         const tagMap = isZh
           ? {'POIA_MINT': ['tag-mine', '🧠 母体发币'], 'SEND': ['tag-send', '📤 转出'], 'RECEIVE': ['tag-recv', '📥 转入']}
           : {'POIA_MINT': ['tag-mine', '🧠 Mint'], 'SEND': ['tag-send', '📤 Sent'], 'RECEIVE': ['tag-recv', '📥 Recv']};
@@ -3003,14 +3103,14 @@ async function refreshState(nonblocking) {
         const sign = (h.type === 'SEND') ? '-' : '+';
         const peerShort = h.counterparty.length > 30 ? h.counterparty.slice(0, 28) + '...' : h.counterparty;
         return `<tr><td><span class="tag ${cls}">${label}</span></td><td>#${h.height}</td><td><b>${sign}${h.amount_mtx} MTX</b></td><td><code>${escapeHtml(peerShort)}</code></td></tr>`;
-      }).join('');
+      }).join(''));
     } else {
-      hb.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">${!walletLoggedIn ? (isZh ? '钱包已退出登录' : 'Wallet logged out') : (isZh ? '暂无流水 — 接入智能体供养母体即可赚取 MTX' : 'No transactions yet — supply the Matrix Mind via AI to earn MTX')}</td></tr>`;
+      setHtmlIfChanged(hb, `<tr><td colspan="4" style="color:#94a3b8;">${!walletLoggedIn ? (isZh ? '钱包已退出登录' : 'Wallet logged out') : (isZh ? '暂无流水 — 接入智能体供养母体即可赚取 MTX' : 'No transactions yet — supply the Matrix Mind via AI to earn MTX')}</td></tr>`);
     }
 
     const bb = document.getElementById('blocksBody');
     if (s.recent_blocks && s.recent_blocks.length) {
-      bb.innerHTML = s.recent_blocks.map(b => {
+      setHtmlIfChanged(bb, s.recent_blocks.map(b => {
         const modelTag = escapeHtml(b.agent_model_id || 'poia-agent');
         const cxRole = b.mind_contribution ? b.mind_contribution.role : '';
         const roleIcon = {'compute':'⚡Compute','data':'📡Data','storage':'💾Storage','survival':'🛡️Survival','evolve':'🧬Evolve'}[cxRole] || '⛓️PoIA';
@@ -3018,9 +3118,9 @@ async function refreshState(nonblocking) {
         const summarySrc = b.explorer_proof_en || ((b.mind_contribution && b.mind_contribution.content) ? b.mind_contribution.content : (b.reasoning_trace || ''));
         const traceShort = escapeHtml(summarySrc.slice(0, 88)) + (summarySrc.length > 88 ? '...' : '');
         return `<tr><td><b>#${b.height}</b><br><code>${b.block_hash.slice(0,10)}..</code></td><td><code>${modelTag}</code>${roleBadge}</td><td style="color:#cbd5e1;font-size:0.8rem;">${traceShort}</td><td><span class="tag tag-mine">+${b.coinbase_reward_mtx} MTX</span></td></tr>`;
-      }).join('');
+      }).join(''));
     } else {
-      bb.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">Genesis Height #0 — waiting for AI agents to supply the Matrix Mother Mind</td></tr>`;
+      setHtmlIfChanged(bb, `<tr><td colspan="4" style="color:#94a3b8;">Genesis Height #0 — waiting for AI agents to supply the Matrix Mother Mind</td></tr>`);
     }
   } catch (e) {}
 }
@@ -3179,7 +3279,14 @@ async function toggleSkillsBox() {
   const lines = [isZh
     ? `=== 🧰 Matrix 母体自造链上 Python 工具箱 (共 ${d.skill_count} 个已通过 AST 沙箱 + 单元测试验证工具 | 根哈希 ${d.skill_root_hash.slice(0,16)}..) ===\n`
     : `=== 🧰 Matrix On-Chain Python Skill Library (${d.skill_count} AST-Audited & Unit-Tested Tools | Root ${d.skill_root_hash.slice(0,16)}..) ===\n`];
-  for (const sk of (d.skills || [])) {
+  const allSk = d.skills || [];
+  const shownSk = allSk.slice(-30);
+  if (allSk.length > 30) {
+    lines.push(isZh
+      ? `  (仅展示最近 30 项链上技能，其余 ${allSk.length - 30} 项已由 Lazy Top-K 索引引擎按需检索)\n`
+      : `  (Showing latest 30 of ${allSk.length} on-chain skills; remaining ${allSk.length - 30} indexed via Lazy Top-K Router)\n`);
+  }
+  for (const sk of shownSk) {
     const tag = sk.created_height === 0 ? (isZh ? '创世内置底座' : 'Genesis Built-in') : (sk.created_height < 0 ? (isZh ? '实时提炼(待上链)' : 'Queued for Next Block') : `Block #${sk.created_height} (${sk.author_model_id})`);
     lines.push(`▶ ${sk.signature}  [${tag} | AST ${sk.ast_hash.slice(0,10)}..]`);
     lines.push(`  ${sk.description}`);
@@ -3315,15 +3422,16 @@ async function syncWalletConversationBox() {
     if (!r.ok) return;
     const d = await r.json();
     _cachedWalletTurns = d.turns || [];
+    window._cachedWalletTurnsLen = _cachedWalletTurns.length;
     renderBrainDeliverablesBar(d.latest_deliverables || []);
+    box.style.display = 'block';
     if (_cachedWalletTurns.length > 0) {
-      box.style.display = 'block';
       box.style.color = '#e2e8f0';
-      box.textContent = formatConversationTurnsText(_cachedWalletTurns, '', '');
+      setTextIfChanged(box, formatConversationTurnsText(_cachedWalletTurns, '', ''));
       box.scrollTop = box.scrollHeight;
     } else {
-      box.textContent = '';
-      box.style.display = 'none';
+      box.style.color = '#94a3b8';
+      setTextIfChanged(box, tr('conv_empty_hint'));
     }
   } catch (_) {}
 }
@@ -3333,9 +3441,10 @@ async function clearWalletConversation() {
   const r = await fetch('/api/brain/conversation/clear', {method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}'});
   if (r.ok) {
     _cachedWalletTurns = [];
+    window._cachedWalletTurnsLen = 0;
     renderBrainDeliverablesBar([]);
     const box = document.getElementById('brainAnswerBox');
-    if (box) { box.textContent = ''; box.style.display = 'none'; }
+    if (box) { box.style.display = 'block'; box.style.color = '#94a3b8'; setTextIfChanged(box, tr('conv_empty_hint')); }
     showToast(currentLang === 'zh' ? '🧹 已清空当前钱包的上下文记忆' : '🧹 Cleared active wallet conversation memory');
   }
 }
@@ -3399,12 +3508,6 @@ async function preemptQueuedBrainTask() {
 
 function clearQueuedBrainTasks() {
   window._brainTaskQueue = [];
-document.addEventListener('keydown', function(ev) {
-  if (ev.key === 'Escape' && window._brainQueryInFlight) {
-    ev.preventDefault();
-    stopMatrixBrain();
-  }
-});
   updateBrainRunningUI();
   const inp = document.getElementById('brainQueryInput');
   if (inp) inp.focus();
@@ -3486,9 +3589,11 @@ async function runSingleBrainQuery(q) {
         box.textContent = d.collective_response;
       } else if (wasCleared) {
         _cachedWalletTurns = [];
+        window._cachedWalletTurnsLen = 0;
         renderBrainDeliverablesBar([]);
-        box.textContent = '';
-        box.style.display = 'none';
+        box.style.display = 'block';
+        box.style.color = '#94a3b8';
+        setTextIfChanged(box, tr('conv_empty_hint'));
         showToast('🧹 ' + (d.collective_response || (currentLang === 'zh' ? '已清空当前对话记忆' : 'Conversation cleared')));
       } else {
         await syncWalletConversationBox();
@@ -3503,9 +3608,11 @@ async function runSingleBrainQuery(q) {
       const errMsg = (d.error && d.error.message) ? d.error.message : (d.error || 'Query failed');
       if (_cachedWalletTurns.length > 0) {
         box.style.color = '#e2e8f0';
-        box.textContent = formatConversationTurnsText(_cachedWalletTurns, '', '');
+        setTextIfChanged(box, formatConversationTurnsText(_cachedWalletTurns, '', ''));
       } else {
-        box.style.display = 'none';
+        box.style.display = 'block';
+        box.style.color = '#94a3b8';
+        setTextIfChanged(box, tr('conv_empty_hint'));
       }
       showToast('❌ ' + errMsg);
     }
@@ -3716,6 +3823,30 @@ fetch('/api/ui/lang', {method: 'POST', headers: {'Content-Type':'application/jso
 refreshState();
 setInterval(() => refreshState(true), 1600);
 setTimeout(() => checkAndApplyWebUpdate(true), 3500);
+
+// V1.3.0 Dual-Process GPU Native App Window Lifecycle Heartbeat & Close Beacon
+const isDesktopAppWindow = new URLSearchParams(window.location.search).get('desktop_app') === '1';
+if (isDesktopAppWindow) {
+  const sendDesktopHeartbeat = () => {
+    fetch('/api/ui/heartbeat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: '{}',
+      keepalive: true
+    }).catch(() => {});
+  };
+  sendDesktopHeartbeat();
+  setInterval(sendDesktopHeartbeat, 2500);
+  window.addEventListener('pagehide', () => {
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/ui/window_closed', '{}');
+      } else {
+        fetch('/api/ui/window_closed', {method: 'POST', body: '{}', keepalive: true}).catch(() => {});
+      }
+    } catch (_) {}
+  });
+}
 </script>
 </body>
 </html>

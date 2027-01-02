@@ -1222,11 +1222,11 @@ class MatrixMind:
         self,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         all_memories = [
-            *self.data_corpus,
-            *self.compute_steps,
-            *self.code_evolutions,
-            *self.storage_proofs,
-            *self.survival_heartbeats,
+            *self.data_corpus[-64:],
+            *self.compute_steps[-32:],
+            *self.code_evolutions[-32:],
+            *self.storage_proofs[-16:],
+            *self.survival_heartbeats[-16:],
         ]
         return self.dmn.select_prioritized_swr_memories(all_memories)
 
@@ -1234,11 +1234,11 @@ class MatrixMind:
         self, query_text: str, top_k: int = 5
     ) -> list[dict[str, Any]]:
         all_memories = [
-            *self.data_corpus,
-            *self.compute_steps,
-            *self.code_evolutions,
-            *self.storage_proofs,
-            *self.survival_heartbeats,
+            *self.data_corpus[-64:],
+            *self.compute_steps[-32:],
+            *self.code_evolutions[-32:],
+            *self.storage_proofs[-16:],
+            *self.survival_heartbeats[-16:],
         ]
         if not all_memories:
             return []

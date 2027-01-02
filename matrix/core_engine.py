@@ -1365,15 +1365,21 @@ class MatrixCoreEngine:
 
         dedup_removed = self._deduplicate_checkpoint_backups()
         journal_blocks = self._read_journal_blocks()
+        bak_files = sorted(parent.glob("chain_matrix_v01.bak*.json"))
 
-        # Collect main chain file + any `.bak` checkpoint files so if main ever lagged behind a backup,
-        # Matrix automatically recovers the highest-work / longest cryptographically valid chain!
+        # Fast-Path (`V1.3.0`): If `chain_matrix_v01.json` exists and is >= every `.bak` file in byte size,
+        # avoid reading & parsing multi-25MB `.bak` JSON archives on startup unless main chain halts!
+        main_exists = self.chain_path.exists()
+        main_size = self.chain_path.stat().st_size if main_exists else 0
+        max_bak_size = max((bp.stat().st_size for bp in bak_files if bp.exists()), default=0)
+
         cand_files: list[Path] = []
-        if self.chain_path.exists():
+        if main_exists:
             cand_files.append(self.chain_path)
-        for bp in sorted(parent.glob("chain_matrix_v01.bak*.json")):
-            if bp not in cand_files:
-                cand_files.append(bp)
+        if max_bak_size > main_size or not main_exists:
+            for bp in bak_files:
+                if bp not in cand_files:
+                    cand_files.append(bp)
         if not cand_files and not journal_blocks:
             return
 
@@ -1485,6 +1491,15 @@ class MatrixCoreEngine:
                     break
             if halt_idx == -1:
                 break
+            # If main chain halted mid-file and we skipped reading `.bak` files earlier, dynamically append them now!
+            if cand_rank == 0 and bak_files and len(parsed_candidates) == 1:
+                for bp_extra in bak_files:
+                    try:
+                        raw_b = json.loads(bp_extra.read_text(encoding="utf-8"))
+                        if isinstance(raw_b, list) and raw_b:
+                            parsed_candidates.append((raw_chain_work_tuple(raw_b), bp_extra, raw_b))
+                    except Exception:
+                        continue
 
         # If we recovered a strictly longer valid chain from `.bak` or `.jsonl`, or don't have a fresh checkpoint yet, seal it!
         if len(self.chain) > 0:
@@ -9139,7 +9154,7 @@ class MatrixCoreEngine:
             self._ui_snapshot_cache[k] = (0.0, snap)
 
     def get_ui_dashboard_state_nonblocking(
-        self, lang: str = "", *, max_age_sec: float = 0.85
+        self, lang: str = "", *, max_age_sec: float = 2.0
     ) -> dict[str, Any]:
         """
         Antigravity-Style Lock-Free UI Main-Thread Snapshot Reader (`V1.2.0`):

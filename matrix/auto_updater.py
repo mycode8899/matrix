@@ -318,23 +318,34 @@ def download_and_verify_release_asset(
 
 
 def build_windows_update_batch_script(
-    installer_exe_path: Path, relaunch_exe_path: Path
+    installer_exe_path: Path,
+    relaunch_exe_path: Path,
+    *,
+    wait_pid: int = 0,
 ) -> str:
     """
-    Generate the detached Windows `.cmd` updater script that runs Inno Setup silently
-    in-place (`/SP- /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`) and
-    automatically relaunches the newly upgraded `Matrix-Core.exe`!
+    Generate the detached Windows `.cmd` updater script that waits up to 15s for the old
+    `Matrix-Core.exe` PID to finish flushing its ledger & exit completely, runs Inno Setup
+    silently in-place (`/SP- /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS`),
+    and automatically relaunches the newly upgraded `Matrix-Core.exe`!
     """
+    pid_wait_block = (
+        f'for /L %%i in (1,1,15) do (\r\n'
+        f'  tasklist /FI "PID eq {int(wait_pid)}" 2>nul | find "{int(wait_pid)}" >nul && timeout /t 1 /nobreak >nul\r\n'
+        f')\r\n'
+        if int(wait_pid or 0) > 0
+        else "timeout /t 2 /nobreak >nul\r\n"
+    )
     return (
         "@echo off\r\n"
         "chcp 65001 >nul 2>&1\r\n"
-        "timeout /t 1 /nobreak >nul\r\n"
-        f'"{installer_exe_path}" /SP- /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\r\n'
-        f'if exist "{relaunch_exe_path}" (\r\n'
-        f'  start "" "{relaunch_exe_path}"\r\n'
-        ") else (\r\n"
-        f'  if exist "%LOCALAPPDATA%\\Programs\\Matrix Core\\Matrix-Core.exe" start "" "%LOCALAPPDATA%\\Programs\\Matrix Core\\Matrix-Core.exe"\r\n'
-        ")\r\n"
+        + pid_wait_block
+        + f'"{installer_exe_path}" /SP- /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS\r\n'
+        + f'if exist "{relaunch_exe_path}" (\r\n'
+        + f'  start "" "{relaunch_exe_path}"\r\n'
+        + ") else (\r\n"
+        + f'  if exist "%LOCALAPPDATA%\\Programs\\Matrix Core\\Matrix-Core.exe" start "" "%LOCALAPPDATA%\\Programs\\Matrix Core\\Matrix-Core.exe"\r\n'
+        + ")\r\n"
     )
 
 
@@ -383,7 +394,9 @@ def trigger_platform_self_update_and_relaunch(
         )
         bat_path = downloaded_asset.parent / "apply_matrix_update.cmd"
         bat_content = build_windows_update_batch_script(
-            downloaded_asset.resolve(), relaunch_target
+            downloaded_asset.resolve(),
+            relaunch_target,
+            wait_pid=os.getpid(),
         )
         bat_path.write_text(bat_content, encoding="utf-8")
         if not dry_run:

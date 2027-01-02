@@ -370,6 +370,17 @@ def run_bitcoin_core_style_client(
     FONT_FAMILY = "Segoe UI" if sys.platform == "win32" else "Helvetica"
     MONO_FAMILY = "Consolas" if sys.platform == "win32" else "Menlo"
 
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            except Exception:
+                ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
     root = tk.Tk()
     root.configure(bg=BG_ROOT)
     root.withdraw()
@@ -391,18 +402,20 @@ def run_bitcoin_core_style_client(
         ui_queue.put(fn)
 
     def _pump_ui_queue() -> None:
+        ran_any = False
         while True:
             try:
                 cb = ui_queue.get_nowait()
             except queue.Empty:
                 break
+            ran_any = True
             try:
                 cb()
             except Exception:
                 pass
         try:
             if root.winfo_exists():
-                root.after(30, _pump_ui_queue)
+                root.after(20 if ran_any else 75, _pump_ui_queue)
         except Exception:
             pass
 
@@ -1656,7 +1669,11 @@ def run_bitcoin_core_style_client(
                 qa_text.insert("end", f"{user_lbl} [#{next_num}]: ", "user_turn_hdr")
                 qa_text.insert("end", f"{pending_query}\n", "user_turn_body")
                 if thinking_line:
-                    qa_text.insert("end", f"⏳ {thinking_line}\n", "thinking_gray")
+                    qa_text.insert(
+                        "end",
+                        f"⏳ {thinking_line}\n",
+                        ("thinking_gray", "thinking_live_span"),
+                    )
                 if queued_user_queries:
                     q_lbl = (
                         f"📥 待执行队列 ({len(queued_user_queries)}): "
@@ -1677,15 +1694,33 @@ def run_bitcoin_core_style_client(
             qa_text.see("end")
             qa_text.configure(state="disabled")
 
+        def _update_thinking_line_in_place(new_thinking_line: str) -> bool:
+            """O(1) incremental trailing thinking-line update — avoids deleting & re-wrapping entire chat every 450ms!"""
+            rng = qa_text.tag_ranges("thinking_live_span")
+            if len(rng) < 2:
+                return False
+            qa_text.configure(state="normal")
+            qa_text.delete(rng[0], rng[1])
+            qa_text.insert(
+                rng[0],
+                f"⏳ {new_thinking_line}\n",
+                ("thinking_gray", "thinking_live_span"),
+            )
+            qa_text.see("end")
+            qa_text.configure(state="disabled")
+            return True
+
         def _tick_thinking_gray() -> None:
             if not thinking_anim_state["active"]:
                 return
             dots = "." * int(thinking_anim_state["dots"])
             base_msg = thinking_anim_state.get("live_step") or T("thinking_gray_msg")
-            render_wallet_conversation_stream(
-                pending_query=str(thinking_anim_state.get("pending_query") or ""),
-                thinking_line=f"{base_msg}{dots}",
-            )
+            full_line = f"{base_msg}{dots}"
+            if not _update_thinking_line_in_place(full_line):
+                render_wallet_conversation_stream(
+                    pending_query=str(thinking_anim_state.get("pending_query") or ""),
+                    thinking_line=full_line,
+                )
             thinking_anim_state["dots"] = (int(thinking_anim_state["dots"]) % 3) + 1
             thinking_anim_state["job"] = root.after(450, _tick_thinking_gray)
 
@@ -1713,10 +1748,11 @@ def run_bitcoin_core_style_client(
                 def _upd() -> None:
                     if thinking_anim_state["active"] and thinking_anim_state.get("run_seq") == my_seq:
                         thinking_anim_state["live_step"] = step_txt
-                        render_wallet_conversation_stream(
-                            pending_query=q,
-                            thinking_line=step_txt,
-                        )
+                        if not _update_thinking_line_in_place(step_txt):
+                            render_wallet_conversation_stream(
+                                pending_query=q,
+                                thinking_line=step_txt,
+                            )
 
                 post_ui(_upd)
 
