@@ -51,6 +51,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "lang_btn": "🌐 中文",
         "nav_wallet": "🔐 Wallet Login",
         "nav_overview": "🏠 Overview & Mind",
+        "nav_workbench": "🚀 Execute / Ask Matrix",
         "nav_mining": "🤖 Connect AI & Mine MTX",
         "nav_api": "🔌 Mother Mind API",
         "nav_send": "💸 Send MTX",
@@ -180,6 +181,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "lang_btn": "🌐 English",
         "nav_wallet": "🔐 钱包登录",
         "nav_overview": "🏠 概览与母体",
+        "nav_workbench": "🚀 执行任务 / 提问母体",
         "nav_mining": "🤖 接入智能体挖矿",
         "nav_api": "🔌 调用母体 API",
         "nav_send": "💸 发送 MTX",
@@ -622,29 +624,36 @@ def run_bitcoin_core_style_client(
 
         nav_vars = {
             "overview": tk.StringVar(value=T("nav_overview")),
+            "workbench": tk.StringVar(value=T("nav_workbench")),
             "mining": tk.StringVar(value=T("nav_mining")),
             "api": tk.StringVar(value=T("nav_api")),
             "send": tk.StringVar(value=T("nav_send")),
-            "ledger": tk.StringVar(value=T("nav_ledger")),
         }
         nav_buttons: dict[str, tk.Button] = {}
         panes: dict[str, tk.Frame] = {}
+        qa_focus_cb_holder: dict[str, Callable[[], None] | None] = {"fn": None}
 
         def switch_pane(tab_name: str) -> None:
             if not auth_gate_state["authenticated"] or not eng.wallet_logged_in:
                 return
-            if tab_name not in panes:
+            eff_tab = "overview" if tab_name == "ledger" else tab_name
+            if eff_tab not in panes:
                 return
             for p in panes.values():
                 p.pack_forget()
-            panes[tab_name].pack(fill="both", expand=True)
+            panes[eff_tab].pack(fill="both", expand=True)
             for k, b in nav_buttons.items():
-                if k == tab_name:
+                if k == eff_tab:
                     b.configure(bg=EMERALD, fg="#03160d", highlightbackground=EMERALD)
                 else:
                     b.configure(bg="#11241b", fg=TEXT, highlightbackground=BORDER)
+            if eff_tab == "workbench" and callable(qa_focus_cb_holder["fn"]):
+                try:
+                    qa_focus_cb_holder["fn"]()
+                except Exception:
+                    pass
 
-        for t_key in ("overview", "mining", "api", "send", "ledger"):
+        for t_key in ("overview", "workbench", "mining", "api", "send"):
             btn = mk_btn(
                 nav_frame,
                 nav_vars[t_key],
@@ -1018,7 +1027,7 @@ def run_bitcoin_core_style_client(
         content_host = tk.Frame(root, bg=BG_ROOT, padx=16, pady=12)
         # NOTE: `content_host` stays hidden until `enter_authenticated_workspace()` is called!
 
-        for t_key in ("overview", "mining", "api", "send", "ledger"):
+        for t_key in ("overview", "workbench", "mining", "api", "send"):
             panes[t_key] = tk.Frame(content_host, bg=BG_ROOT)
 
         # ===================================================================
@@ -1237,8 +1246,17 @@ def run_bitcoin_core_style_client(
         recent_tree.column("peer", width=210, anchor="w")
         recent_tree.pack(fill="both", expand=True)
 
+        # Lower area of Overview (`p_ov`): Full Wallet Transaction Ledger & Blockchain Explorer
+        # (Moved directly into Overview where the Task Workbench previously sat!)
+        ov_ledger_host = tk.Frame(p_ov, bg=BG_ROOT)
+        ov_ledger_host.pack(fill="both", expand=True)
+
+        # ===================================================================
+        # PANE 2 (Standalone Full-Page): Execute Task / Ask Matrix Workbench
+        # ===================================================================
+        p_wb = panes["workbench"]
         t_qa_box = tk.StringVar(value=T("qa_box_title"))
-        c_qa_outer, c_qa = mk_card(p_ov, t_qa_box)
+        c_qa_outer, c_qa = mk_card(p_wb, t_qa_box)
         c_qa_outer.pack(fill="both", expand=True)
 
         desire_var = tk.StringVar(value="")
@@ -1268,6 +1286,7 @@ def run_bitcoin_core_style_client(
         )
         qa_entry.pack(side="left", fill="x", expand=True, ipady=5, padx=(0, 8))
         attach_edit_context_menu(qa_entry)
+        qa_focus_cb_holder["fn"] = qa_entry.focus_set
 
         cluster_mode_state = {"mode": "auto"}
         cm_combo = ttk.Combobox(
@@ -2028,7 +2047,13 @@ def run_bitcoin_core_style_client(
                 for l_sk in learned_mds:
                     lines.append(f"  • [{l_sk['name']}]: {l_sk['description']} ({l_sk['path']})")
                 lines.append("")
-            for sk in d.get("skills", []):
+            all_sks = list(d.get("skills") or [])
+            shown_sks = all_sks[-30:]
+            if len(all_sks) > 30:
+                lines.append(
+                    f"--- 🧮 Showing Latest 30 of {len(all_sks)} On-Chain Skills (remaining {len(all_sks) - 30} indexed via Lazy Top-K Router `search_onchain_skills`) ---"
+                )
+            for sk in shown_sks:
                 k_tag = "🌍 Real-World Tool (ctx)" if sk.get("kind") == "real_world_tool" else "🧮 Algorithmic Skill"
                 lines.append(f"▶ {sk['signature']}  [{k_tag} | AST {sk['ast_hash'][:10]}..]")
                 lines.append(f"  {sk['description']}")
@@ -3458,53 +3483,62 @@ def run_bitcoin_core_style_client(
         ).pack(side="left")
 
         # ===================================================================
-        # PANE 4: Full Transactions & Blockchain Explorer Tables
+        # Integrated Overview Ledger & Blockchain Explorer (`ov_ledger_host` inside `p_ov`)
         # ===================================================================
-        p_le = panes["ledger"]
         t_tx_tbl = tk.StringVar(value=T("tx_table_title"))
-        c_tx_outer, c_tx = mk_card(p_le, t_tx_tbl)
-        c_tx_outer.pack(fill="both", expand=True, pady=(0, 10))
+        c_tx_outer, c_tx = mk_card(ov_ledger_host, t_tx_tbl)
+        c_tx_outer.pack(fill="both", expand=True, pady=(0, 8))
 
+        tx_tree_wrap = tk.Frame(c_tx, bg=BG_CARD)
+        tx_tree_wrap.pack(fill="both", expand=True)
         full_tx_tree = ttk.Treeview(
-            c_tx,
+            tx_tree_wrap,
             style="Matrix.Treeview",
             columns=("type", "height", "amount", "peer", "hash"),
             show="headings",
-            height=7,
+            height=4,
         )
+        tx_vsb = ttk.Scrollbar(tx_tree_wrap, orient="vertical", command=full_tx_tree.yview)
+        full_tx_tree.configure(yscrollcommand=tx_vsb.set)
         for col, hdr, w_px, anc in (
             ("type", "Type", 110, "w"),
             ("height", "Block", 80, "w"),
             ("amount", "Amount (MTX)", 135, "e"),
-            ("peer", "Supply Pillar / Counterparty", 460, "w"),
+            ("peer", "Supply Pillar / Counterparty", 450, "w"),
             ("hash", "Tx / Block Digest", 160, "w"),
         ):
             full_tx_tree.heading(col, text=hdr)
             full_tx_tree.column(col, width=w_px, anchor=anc)
-        full_tx_tree.pack(fill="both", expand=True)
+        full_tx_tree.pack(side="left", fill="both", expand=True)
+        tx_vsb.pack(side="right", fill="y")
 
         t_blk_tbl = tk.StringVar(value=T("blk_table_title"))
-        c_blk_outer, c_blk = mk_card(p_le, t_blk_tbl)
+        c_blk_outer, c_blk = mk_card(ov_ledger_host, t_blk_tbl)
         c_blk_outer.pack(fill="both", expand=True)
 
+        blk_tree_wrap = tk.Frame(c_blk, bg=BG_CARD)
+        blk_tree_wrap.pack(fill="both", expand=True)
         blk_tree = ttk.Treeview(
-            c_blk,
+            blk_tree_wrap,
             style="Matrix.Treeview",
             columns=("height", "hash", "agent", "role", "reward", "proof"),
             show="headings",
-            height=8,
+            height=5,
         )
+        blk_vsb = ttk.Scrollbar(blk_tree_wrap, orient="vertical", command=blk_tree.yview)
+        blk_tree.configure(yscrollcommand=blk_vsb.set)
         for col, hdr, w_px, anc in (
             ("height", "Height", 70, "w"),
             ("hash", "Block Hash", 130, "w"),
             ("agent", "AI Agent Model", 165, "w"),
             ("role", "Pillar", 95, "w"),
             ("reward", "Issued", 105, "e"),
-            ("proof", "Absorbed Training / Evolution / Survival Proof", 420, "w"),
+            ("proof", "Absorbed Training / Evolution / Survival Proof", 410, "w"),
         ):
             blk_tree.heading(col, text=hdr)
             blk_tree.column(col, width=w_px, anchor=anc)
-        blk_tree.pack(fill="both", expand=True)
+        blk_tree.pack(side="left", fill="both", expand=True)
+        blk_vsb.pack(side="right", fill="y")
 
         last_tx_tree_sig: list[Any] = [None]
         last_blk_tree_sig: list[Any] = [None]
@@ -3802,6 +3836,8 @@ def run_bitcoin_core_style_client(
                 v.set(T(f"nav_{k}"))
             t_bal_box.set(T("bal_box_title"))
             t_recent_box.set(T("recent_tx_title"))
+            t_tx_tbl.set(T("tx_table_title"))
+            t_blk_tbl.set(T("blk_table_title"))
             t_qa_box.set(T("qa_box_title"))
             btn_copy_addr_var.set(T("btn_copy_addr"))
             btn_stop_task_var.set(T("btn_stop_task"))
