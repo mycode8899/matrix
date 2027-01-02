@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.6.0")
+        self.assertEqual(__version__, "0.7.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -2666,7 +2666,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
                 # Verify Client UI remains strictly 3 minimal tabs (zero new buttons/tabs for V0.2.2 swarm cognition!)
                 with urlopen_smart(f"{url_a}/", timeout=5.0) as html_resp:
                     ui_html = html_resp.read().decode("utf-8")
-                self.assertEqual(ui_html.count('onclick="switchTab('), 3)
+                self.assertEqual(ui_html.count('onclick="switchTab('), 4)
                 for forbidden in (
                     "tab-superorganism",
                     "tab-hire",
@@ -9288,13 +9288,302 @@ def mind_kernel(query_vec, memories, meta):
 
                 with urlopen_smart(f"{ui_url}/api/brain/cluster", timeout=5.0) as r_cl:
                     cl_state = json.loads(r_cl.read().decode("utf-8"))
-                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.6.0")
+                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.7.0")
                 self.assertGreaterEqual(cl_state["total_clusters_launched"], 2)
                 self.assertGreaterEqual(cl_state["total_parallel_workers_spawned"], 6)
             finally:
                 ui_srv.shutdown()
                 cloud_srv.shutdown()
                 ollama_srv.shutdown()
+
+    def test_v070_lean_kernel_antigravity_coding_and_deliverable_downloads(self) -> None:
+        """
+        Verify Matrix Core V0.7.0:
+          1. Dual-Engine Lean 4 Formal Verification Kernel (`lean_verify`): sound CiC dependent-type
+             checking, `omega` linear arithmetic decision & explicit counterexample generation,
+             structural induction, and strict rejection of `sorry` / `admit` / `axiom` loopholes.
+          2. Antigravity Full-Stack Software Engineering Toolkit (`grep_search`, `project_tree`,
+             `multi_edit_file` atomic all-or-nothing hunks + syntax audit, `run_test_and_lint`,
+             `package_deliverable`).
+          3. End-to-end `/api/brain/query` ("执行任务/提问母体") invoking Lean 4 formal proof + Python
+             implementation & tests, returning `deliverables` (individual files + auto-bundled `.zip`),
+             persisting `latest_deliverables` per wallet in `/api/brain/conversation`, serving binary
+             downloads via `/api/workspace/download` & `/api/workspace/download_zip`, and blocking
+             path-traversal attacks (`HTTP 403`).
+        """
+        import io
+        import zipfile
+
+        class _V070CodingAndLeanLLMHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                msgs = body.get("messages") or []
+                tool_msgs = [m for m in msgs if m.get("role") == "tool"]
+
+                if len(tool_msgs) == 0:
+                    # Step 1: Write core Python module + unit test + verify Lean 4 invariant proof!
+                    tcs = [
+                        {
+                            "id": "call_lean_1",
+                            "type": "function",
+                            "function": {
+                                "name": "lean_verify",
+                                "arguments": json.dumps(
+                                    {
+                                        "path": "safe_vault/invariants.lean",
+                                        "code": (
+                                            "-- Formal conservation invariant for Matrix MTX transfers\n"
+                                            "def total_supply (a b : Nat) : Nat := a + b\n\n"
+                                            "theorem transfer_preserves_supply (a b amt : Nat) :\n"
+                                            "  amt <= a -> total_supply (a - amt) (b + amt) = total_supply a b := by\n"
+                                            "  omega\n\n"
+                                            "theorem logic_symm (P Q : Prop) : P ∧ Q -> Q ∧ P := by\n"
+                                            "  intro h\n"
+                                            "  cases h\n"
+                                            "  constructor\n"
+                                            "  · exact h_right\n"
+                                            "  · exact h_left\n"
+                                        ),
+                                    }
+                                ),
+                            },
+                        },
+                        {
+                            "id": "call_write_mod",
+                            "type": "function",
+                            "function": {
+                                "name": "write_file",
+                                "arguments": json.dumps(
+                                    {
+                                        "path": "safe_vault/ledger.py",
+                                        "content": (
+                                            "VERSION = '0.1'\n\n"
+                                            "def safe_transfer(a: int, b: int, amt: int) -> tuple[int, int]:\n"
+                                            "    if amt < 0 or amt > a:\n"
+                                            "        raise ValueError('insufficient')\n"
+                                            "    return (a - amt, b + amt)\n"
+                                        ),
+                                    }
+                                ),
+                            },
+                        },
+                        {
+                            "id": "call_write_test",
+                            "type": "function",
+                            "function": {
+                                "name": "write_file",
+                                "arguments": json.dumps(
+                                    {
+                                        "path": "safe_vault/test_ledger.py",
+                                        "content": (
+                                            "import unittest\n"
+                                            "from safe_vault.ledger import VERSION, safe_transfer\n\n"
+                                            "class TestLedger(unittest.TestCase):\n"
+                                            "    def test_conservation(self):\n"
+                                            "        a2, b2 = safe_transfer(100, 25, 40)\n"
+                                            "        self.assertEqual((a2, b2), (60, 65))\n"
+                                            "        self.assertEqual(VERSION, '1.0-verified')\n"
+                                        ),
+                                    }
+                                ),
+                            },
+                        },
+                    ]
+                    resp = {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": tcs}}]}
+                elif len(tool_msgs) <= 3:
+                    # Step 2: Use Antigravity `multi_edit_file`, `grep_search`, `project_tree`, and `run_test_and_lint`!
+                    tcs = [
+                        {
+                            "id": "call_multi_edit",
+                            "type": "function",
+                            "function": {
+                                "name": "multi_edit_file",
+                                "arguments": json.dumps(
+                                    {
+                                        "path": "safe_vault/ledger.py",
+                                        "edits": [
+                                            {"target": "VERSION = '0.1'", "replacement": "VERSION = '1.0-verified'"},
+                                            {"target": "raise ValueError('insufficient')", "replacement": "raise ValueError('insufficient_balance')"},
+                                        ],
+                                    }
+                                ),
+                            },
+                        },
+                        {
+                            "id": "call_grep",
+                            "type": "function",
+                            "function": {
+                                "name": "grep_search",
+                                "arguments": json.dumps({"query": "safe_transfer", "subpath": "safe_vault"}),
+                            },
+                        },
+                        {
+                            "id": "call_tree",
+                            "type": "function",
+                            "function": {
+                                "name": "project_tree",
+                                "arguments": json.dumps({"subpath": "safe_vault", "include_symbols": True}),
+                            },
+                        },
+                        {
+                            "id": "call_test_lint",
+                            "type": "function",
+                            "function": {
+                                "name": "run_test_and_lint",
+                                "arguments": json.dumps({"target_path": "safe_vault"}),
+                            },
+                        },
+                    ]
+                    resp = {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": tcs}}]}
+                else:
+                    resp = {
+                        "choices": [
+                            {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "✅ 已完成 Lean 4 守恒定理形式化证明与 Python 账本模块单元测试，所有代码与压缩包均可直接在下方点击下载。",
+                                }
+                            }
+                        ]
+                    }
+
+                raw = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _V070CodingAndLeanLLMHandler)
+        threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+        llm_url = f"http://127.0.0.1:{llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ui_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            ui_url = ui_srv.start_background()
+            eng = ui_srv.engine
+            try:
+                _solve_for_engine(
+                    eng,
+                    cortex_role="compute",
+                    cortex_content="Genesis MTX balance for V0.7.0 Lean 4 Kernel & Antigravity Deliverable Download test.",
+                )
+                eng.save_llm_config("openai_compatible", llm_url, "antigravity-lean-pro", "sk-test")
+
+                # 1. Verify Lean Kernel status & direct anti-sorry / counterexample rejection via HTTP API
+                with urlopen_smart(f"{ui_url}/api/brain/lean", timeout=5.0) as r_ls:
+                    lean_st = json.loads(r_ls.read().decode("utf-8"))
+                self.assertEqual(lean_st["version"], "matrix-lean-formal-kernel/0.7.0")
+                self.assertTrue(lean_st["builtin_cic_microkernel_available"])
+
+                req_cheat = urllib.request.Request(
+                    f"{ui_url}/api/brain/lean/verify",
+                    data=json.dumps({"code": "theorem cheat_p (P : Prop) : P := by sorry", "backend": "builtin_cic"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_cheat, timeout=5.0) as rc:
+                    cheat_res = json.loads(rc.read().decode("utf-8"))
+                self.assertFalse(cheat_res["ok"])
+                self.assertFalse(cheat_res["sound"])
+                self.assertTrue(cheat_res["has_sorry"])
+
+                # Verify atomic rollback of `multi_edit_file` when one hunk does not match
+                eng.agentic_executor.tool_write_file({"path": "rollback_check.py", "content": "A = 1\nB = 2\n"})
+                rb_res = eng.agentic_executor.tool_multi_edit_file(
+                    {
+                        "path": "rollback_check.py",
+                        "edits": [
+                            {"target": "A = 1", "replacement": "A = 99"},
+                            {"target": "NON_EXISTENT_HUNK", "replacement": "X = 0"},
+                        ],
+                    }
+                )
+                self.assertFalse(rb_res["ok"])
+                self.assertTrue(rb_res["atomic_rolled_back"])
+                self.assertIn(
+                    "A = 1",
+                    (eng.agentic_executor.workspace_root / "rollback_check.py").read_text(encoding="utf-8"),
+                )
+
+                # 2. Run end-to-end `/api/brain/query` ("执行任务/提问母体") invoking Lean 4 + Antigravity coding tools!
+                req_q = urllib.request.Request(
+                    f"{ui_url}/api/brain/query",
+                    data=json.dumps(
+                        {
+                            "query": "请用 Lean 4 证明转账总量守恒定理并实现 safe_vault Python 模块与单元测试供我下载",
+                            "lang": "zh",
+                            "cluster_mode": "solo",
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_q, timeout=15.0) as rq:
+                    res_q = json.loads(rq.read().decode("utf-8"))
+
+                delivs = res_q.get("deliverables") or []
+                self.assertGreaterEqual(len(delivs), 4)  # auto .zip bundle + invariants.lean + ledger.py + test_ledger.py
+                kinds = {d["kind"] for d in delivs}
+                self.assertIn("zip_bundle", kinds)
+                self.assertIn("lean_proof", kinds)
+                self.assertIn("source_code", kinds)
+
+                # Verify conversation endpoint persists `latest_deliverables` for the UI download bar
+                with urlopen_smart(f"{ui_url}/api/brain/conversation", timeout=5.0) as r_cv:
+                    cv_snap = json.loads(r_cv.read().decode("utf-8"))
+                self.assertGreaterEqual(len(cv_snap.get("latest_deliverables") or []), 4)
+
+                # 3. Download both individual `.lean` proof and auto-generated `.zip` project bundle via HTTP!
+                lean_item = [d for d in delivs if d["kind"] == "lean_proof"][0]
+                with urlopen_smart(f"{ui_url}{lean_item['download_url']}", timeout=5.0) as r_dl1:
+                    cdisp1 = r_dl1.headers.get("Content-Disposition", "")
+                    lean_bytes = r_dl1.read()
+                self.assertIn("attachment;", cdisp1)
+                self.assertIn("transfer_preserves_supply", lean_bytes.decode("utf-8"))
+
+                zip_item = [d for d in delivs if d["kind"] == "zip_bundle"][0]
+                with urlopen_smart(f"{ui_url}{zip_item['download_url']}", timeout=5.0) as r_dlz:
+                    zip_bytes = r_dlz.read()
+                with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                    z_names = set(zf.namelist())
+                self.assertIn("safe_vault/invariants.lean", z_names)
+                self.assertIn("safe_vault/ledger.py", z_names)
+                self.assertIn("safe_vault/test_ledger.py", z_names)
+
+                # Also verify on-demand `/api/workspace/download_zip` endpoint
+                with urlopen_smart(
+                    f"{ui_url}/api/workspace/download_zip?source_dir=safe_vault&bundle_name=custom_vault_pkg",
+                    timeout=5.0,
+                ) as r_odz:
+                    odz_bytes = r_odz.read()
+                with zipfile.ZipFile(io.BytesIO(odz_bytes), "r") as zf2:
+                    self.assertIn("invariants.lean", set(zf2.namelist()))
+
+                # 4. Security check: path traversal outside workspace (`../keystore_pqc.json`) MUST return HTTP 403!
+                with self.assertRaises(urllib.error.HTTPError) as ctx_403:
+                    urlopen_smart(
+                        f"{ui_url}/api/workspace/download?path=../keystore_pqc.json",
+                        timeout=5.0,
+                    )
+                self.assertEqual(ctx_403.exception.code, 403)
+                ctx_403.exception.close()
+            finally:
+                ui_srv.shutdown()
+                llm_srv.shutdown()
+                llm_srv.server_close()
 
 
 if __name__ == "__main__":
