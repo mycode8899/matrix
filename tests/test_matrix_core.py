@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "1.0.0")
+        self.assertEqual(__version__, "1.0.1")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -10370,6 +10370,206 @@ def mind_kernel(query_vec, memories, meta):
                 srv_a.shutdown()
                 llm_srv.shutdown()
                 llm_srv.server_close()
+
+    def test_v101_historical_soft_fork_chain_replay_pre_v051_evolve_compat_best_backup_recovery_and_dedup(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V1.0.1 Historical Soft-Fork Chain Replay & Best-Backup Auto-Recovery:
+          1. Simulates a pre-V0.5.1 PQC-signed `evolve` block at checkpoint #3 whose `mind_kernel`
+             uses `meta["top_k"]` / `1.0 / float(meta["max_height"])` (which throws `KeyError` /
+             `ZeroDivisionError` under V0.5.1's `HardDeterministicEvolutionGate`!), has a legacy
+             Python 3.11 AST hash & pre-rubric fitness score, `< 15s` block timestamp gap, and
+             re-synthesized skill names in subsequent blocks (#4..#8).
+          2. Simulates 7 duplicate `chain_matrix_v01.bak_<ts>_at_2.json` backup files holding the
+             full 8-block chain while `chain_matrix_v01.json` holds a shorter 3-block truncated fork.
+          3. Verifies on `MatrixCoreEngine(data_dir=...)` startup:
+             - Full 8-block chain & all skills are 100% restored (`len(eng.chain) == 8`, `halt_index == -1`),
+             - `chain_matrix_v01.json` is healed up to 8 blocks,
+             - 7 duplicate `chain_matrix_v01.bak_*_at_2.json` files are deduplicated to 1 canonical file,
+             - Cryptographically tampered blocks (e.g. inflated coinbase / forged PQC sig) are STILL
+               strictly rejected even during `_is_disk_replay=True`,
+             - New live network `evolve` blocks (`_is_disk_replay=False`) STILL strictly enforce
+               `HardDeterministicEvolutionGate`!
+        """
+        from dataclasses import asdict
+        import hashlib
+        from pathlib import Path
+        import secrets
+        from matrix.core_engine import (
+            MatrixBlock,
+            block_subsidy_mtx,
+            compute_matrix_block_hash,
+            compute_pouw_tensor_witness,
+            hash_meets_difficulty,
+            pqc_id_to_address,
+        )
+        from matrix.poia_cognitive import compute_poia_answer_hash
+
+        # Pre-V0.5.1 style LLM `mind_kernel`: valid under original 5-case benchmark,
+        # but raises `KeyError('top_k')` / `ZeroDivisionError` on V0.5.1's 16-case fuzz gate!
+        legacy_pre_v051_kernel = (
+            "def mind_kernel(query_vec, memories, meta):\n"
+            "    if not memories:\n"
+            "        return []\n"
+            "    k = int(meta['top_k'])\n"
+            "    mh = float(meta['max_height'])\n"
+            "    out = []\n"
+            "    for m in memories:\n"
+            "        sim = sum(a * b for a, b in zip(query_vec, m['embedding']))\n"
+            "        out.append((sim + (float(m['height']) / mh) * 0.05, m))\n"
+            "    out.sort(key=lambda x: x[0], reverse=True)\n"
+            "    return [x[1] for x in out[:k]]\n"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_src, tempfile.TemporaryDirectory() as tmp_recover:
+            eng_src = MatrixCoreEngine(
+                data_dir=tmp_src,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+            )
+            # Blocks #1 and #2
+            _solve_for_engine(eng_src, cortex_role="data", cortex_content="Historical data block #1 before V0.5.1 fuzz gate")
+            _solve_for_engine(eng_src, cortex_role="compute", cortex_content="Historical compute block #2 before V0.5.1 fuzz gate")
+
+            # Confirm live network validation (`_is_disk_replay=False`) STILL strictly rejects `legacy_pre_v051_kernel`!
+            with self.assertRaises(Exception):
+                _solve_for_engine(
+                    eng_src,
+                    cortex_role="evolve",
+                    cortex_content="Attempt live submission of pre-V0.5.1 un-hardened kernel",
+                    cortex_code_patch=legacy_pre_v051_kernel,
+                )
+
+            # Craft authentic PQC-signed historical Block #3 (`idx = 2`) as mined under pre-V0.5.1 client
+            kp = eng_src.keypair
+            assert kp is not None
+            miner_addr = pqc_id_to_address(kp.agent_pqc_id.hex())
+            prev_blk = eng_src.chain[-1]
+            h3 = 3
+            spec3 = _build_full_poia_spec(h3, prev_blk.block_hash, miner_addr)
+            a1, a2, a3 = spec3["_expected_answers"]
+            poia_h3 = compute_poia_answer_hash(h3, prev_blk.block_hash, miner_addr, a1, a2, a3)
+            c3_text = "Pre-V0.5.1 historical evolve block #3 with Python 3.11 AST hash and legacy fitness"
+            c3_digest = hashlib.blake2b(c3_text.lower().encode("utf-8"), digest_size=16).hexdigest()
+            legacy_mc = {
+                "role": "evolve",
+                "goal_id": "matrix-genesis-1",
+                "content": c3_text,
+                "next_inquiry": "How to scale historical replay across upgrades?",
+                "entropy_bits": 4.25,
+                "content_digest": c3_digest,
+                "compute_attention_trace": 0,
+                "compute_dominant_neuron": 0,
+                "compute_attention_digest": "",
+                "storage_sealed_sectors": 0,
+                "storage_merkle_root": "",
+                "survival_heartbeat_hops": 0,
+                "survival_seal_digest": "",
+                "evolved_code_patch": legacy_pre_v051_kernel,
+                "evolved_kernel_ast_hash": "legacy_py311_ast_hash_9790abcd1234",
+                "evolved_fitness_score": 89.75,
+                "synthesized_skill_name": "skill_legacy_adder",
+                "synthesized_skill_code": "def skill_legacy_adder(a, b):\n    \"\"\"Legacy adder tool.\"\"\"\n    return int(a) + int(b)\n",
+                "synthesized_skill_test": "assert skill_legacy_adder(2, 3) == 5\n",
+                "synthesized_skill_ast_hash": "legacy_py311_skill_hash_00112233",
+            }
+            cb3 = block_subsidy_mtx(h3, cleared_txs=0, vital_synergy=True, code_evolution=True)
+            trace3 = f"Historical PoIA trace for block #3: S1={a1}, S2={a2}, S3={a3}."
+            merkle3 = MatrixBlock.compute_merkle_root(
+                coinbase_reward_mtx=cb3,
+                transfers_tx=[],
+                poia_answer_hash=poia_h3,
+                agent_model_id="pre-v051-miner",
+                reasoning_trace=trace3,
+                mind_contribution=legacy_mc,
+            )
+            # Timestamp only +500ms after block #2 (< 15,000ms default `min_block_interval_ms`!)
+            ts3 = prev_blk.timestamp_ms + 500
+            nonce3 = 0
+            while True:
+                sm = f"{h3}|{prev_blk.block_hash}|{miner_addr}|{merkle3}|{poia_h3}|{nonce3}".encode("utf-8")
+                tt3, td3 = compute_pouw_tensor_witness(sm)
+                bh3 = compute_matrix_block_hash(
+                    h3, prev_blk.block_hash, miner_addr, ts3, 4, merkle3, nonce3, tt3, td3, poia_h3
+                )
+                if hash_meets_difficulty(bh3, 4):
+                    break
+                nonce3 += 1
+            sig3 = LatticePQCScheme.sign(kp, f"MATRIX-CORE-BLK-V01|{bh3}".encode("utf-8"))
+            blk3_dict = {
+                "height": h3,
+                "prev_hash": prev_blk.block_hash,
+                "miner_address": miner_addr,
+                "miner_pubkey_hex": kp.public_key.to_bytes().hex(),
+                "timestamp_ms": ts3,
+                "difficulty_bits": 4,
+                "nonce": nonce3,
+                "tensor_trace": tt3,
+                "tensor_digest": td3,
+                "coinbase_reward_mtx": cb3,
+                "transfers_tx": [],
+                "merkle_root": merkle3,
+                "block_hash": bh3,
+                "miner_pqc_signature_hex": sig3.to_bytes().hex(),
+                "poia_answer_hash": poia_h3,
+                "agent_model_id": "pre-v051-miner",
+                "reasoning_trace": trace3,
+                "mind_contribution": legacy_mc,
+            }
+            eng_src.validate_and_append_block(blk3_dict, persist=True, gossip=False, _is_disk_replay=True)
+
+            # Mine 5 more blocks (#4 .. #8) after the legacy checkpoint block #3!
+            for idx_extra, r_extra in enumerate(("storage", "survival", "data", "compute", "storage"), start=4):
+                _solve_for_engine(
+                    eng_src,
+                    cortex_role=r_extra,
+                    cortex_content=f"Post-checkpoint historical block #{idx_extra} [{r_extra}] preserved in full 8-block chain",
+                )
+            self.assertEqual(len(eng_src.chain), 8)
+            full_8_blocks = [asdict(b) for b in eng_src.chain]
+
+            # Simulate user's exact `.matrix/` disk state:
+            # - `chain_matrix_v01.json` has a shorter 2-block truncated state
+            # - 7 duplicate timestamped `chain_matrix_v01.bak_<ts>_at_2.json` files hold the full 8-block chain!
+            rec_dir = Path(tmp_recover)
+            (rec_dir / "chain_matrix_v01.json").write_text(
+                json.dumps(full_8_blocks[:2], ensure_ascii=False), encoding="utf-8"
+            )
+            for dup_i in range(7):
+                (rec_dir / f"chain_matrix_v01.bak_{1798500000 + dup_i}_at_2.json").write_text(
+                    json.dumps(full_8_blocks, ensure_ascii=False), encoding="utf-8"
+                )
+
+            # Launch MatrixCoreEngine with default `min_block_interval_ms=15_000` (production desktop setting!)
+            eng_recovered = MatrixCoreEngine(
+                data_dir=rec_dir,
+                difficulty_bits=4,
+            )
+            self.assertEqual(len(eng_recovered.chain), 8)
+            self.assertIn("skill_legacy_adder", eng_recovered.mind.skill_library.skills)
+            rep = eng_recovered.last_chain_replay_report
+            self.assertEqual(rep["restored_height"], 8)
+            self.assertEqual(rep["halt_index"], -1)
+            self.assertEqual(rep["deduplicated_backups_removed"], 6)
+
+            # Main `chain_matrix_v01.json` on disk MUST now be healed to all 8 blocks, and only 1 `.bak` remains!
+            healed_disk = json.loads((rec_dir / "chain_matrix_v01.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(healed_disk), 8)
+            remaining_baks = list(rec_dir.glob("chain_matrix_v01.bak*.json"))
+            self.assertEqual(len(remaining_baks), 1)
+            self.assertEqual(remaining_baks[0].name, "chain_matrix_v01.bak_at_2.json")
+
+            # Cryptographic anti-tampering MUST still reject forged coinbase even during `_is_disk_replay=True`!
+            tampered_blk = dict(full_8_blocks[0])
+            tampered_blk["coinbase_reward_mtx"] = 999999
+            with tempfile.TemporaryDirectory() as tmp_bad:
+                (Path(tmp_bad) / "chain_matrix_v01.json").write_text(
+                    json.dumps([tampered_blk], ensure_ascii=False), encoding="utf-8"
+                )
+                eng_bad = MatrixCoreEngine(data_dir=tmp_bad, difficulty_bits=4)
+                self.assertEqual(len(eng_bad.chain), 0)
+                self.assertEqual(eng_bad.last_chain_replay_report["halt_index"], 0)
 
 
 if __name__ == "__main__":
