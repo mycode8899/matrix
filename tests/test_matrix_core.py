@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.8.0")
+        self.assertEqual(__version__, "0.9.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -5393,7 +5393,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_v042_four_tier_wallet_context_memory_mtx_billing_wallet_isolation_and_enter_ui(
         self,
     ) -> None:
-        from http.server import BaseHTTPRequestHandler
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from matrix.conversation_memory import WalletConversationMemoryManager
 
         def _http_json(
@@ -6080,7 +6080,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_v043_unified_dynamic_complexity_workload_mtx_metering_client_and_api(
         self,
     ) -> None:
-        from http.server import BaseHTTPRequestHandler
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from matrix.m2m_api_gateway import compute_dynamic_workload_mtx_fee
 
         # 1. Pure Mathematical Monotonicity + Halving & Minting-Difficulty Lockstep Scaling
@@ -6375,7 +6375,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_v044_always_on_agentic_cortex_proprioceptive_self_control_clear_conversation_and_anti_helplessness(
         self,
     ) -> None:
-        from http.server import BaseHTTPRequestHandler
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
         seen_tools_each_call: list[list[str]] = []
 
@@ -6601,7 +6601,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_v045_open_browser_host_command_autonomous_github_skill_md_arxiv_research_and_solve(
         self,
     ) -> None:
-        from http.server import BaseHTTPRequestHandler
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
         # Local mock Knowledge Hub serving GitHub Search API, remote SKILL.md, arXiv Atom XML, and target webpage!
         class MockKnowledgeHubHandler(BaseHTTPRequestHandler):
@@ -8013,7 +8013,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
           5. Upstream LLM API Protocol-Drift Auto-Adapter (`HTTP 400` deprecated parameter stripping) +
              Economic Anti-Sybil Mint-Velocity Circuit-Breaker.
         """
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer, ThreadingHTTPServer
         from matrix import crypto_pqc
         from matrix.controlled_evolution import (
             StagedRolloutWatchdog,
@@ -9288,7 +9288,7 @@ def mind_kernel(query_vec, memories, meta):
 
                 with urlopen_smart(f"{ui_url}/api/brain/cluster", timeout=5.0) as r_cl:
                     cl_state = json.loads(r_cl.read().decode("utf-8"))
-                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.8.0")
+                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.9.0")
                 self.assertGreaterEqual(cl_state["total_clusters_launched"], 2)
                 self.assertGreaterEqual(cl_state["total_parallel_workers_spawned"], 6)
             finally:
@@ -9929,6 +9929,250 @@ def mind_kernel(query_vec, memories, meta):
                 ui_srv.shutdown()
                 cr_llm_srv.shutdown()
                 cr_llm_srv.server_close()
+
+    def test_v090_post_neural_math_priors_bitwise_lut_api_policy_compiler_zero_neural_hit_and_crusade_coexistence(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V0.9.0 Next-Generation Post-Neural-Network AI & 10K Crusade Coexistence:
+          1. Mathematical Priors + Bitwise 8-Tuple RAM-LUT `[轻量级图像分类]` Benchmark (`0` float MatMuls,
+             `>= 90%` accuracy on rotated/scaled/shifted shapes, `> 50x` compression vs float32 MLP).
+          2. Zero-Framework AST & Security Guard blocking `import torch`, `tensorflow`, and vault secrets.
+          3. "Heavy Exploration, Light Deployment" API Policy Compiler: first call in `post_nn` mode uses
+             connected API strictly at compile-time to synthesize & mount a zero-neural LUT crystal and
+             export a downloadable standalone `.ZIP` (`_runtime.py` + `_lut.json` + benchmark report).
+          4. Zero-Neural Offline Runtime Proof: AFTER completely shutting down the Mock LLM server and
+             disconnecting all APIs, subsequent queries matching the compiled crystal execute in microseconds
+             (`post_neural_zero_matmul_crystal`, `0` API calls, `0` float MatMuls)!
+          5. V0.8.0 10K Crusade verified software breakthroughs with `trigger_pattern` auto-crystallize into
+             the Post-Neural Runtime Engine.
+        """
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import io
+        import zipfile
+        from matrix.post_neural_engine import (
+            audit_post_nn_crystal_source,
+            run_post_nn_image_classification_benchmark,
+        )
+
+        # 1. Mathematical-Prior + Bitwise 8-Tuple RAM-LUT Image Classification Benchmark
+        bm = run_post_nn_image_classification_benchmark(
+            grid_size=16, train_per_class=20, test_per_class=12
+        )
+        self.assertGreaterEqual(bm["test_accuracy"], 0.90)
+        mc = bm["metrics_comparison"]
+        self.assertEqual(mc["inference_speed_us"]["runtime_float_matrix_muls"], 0)
+        self.assertLess(mc["model_size_bytes"]["post_nn_lut_bytes"], 4096)
+        self.assertGreater(mc["model_size_bytes"]["compression_advantage_x"], 50.0)
+
+        # 2. Strict Runtime Anti-Neural-Framework Guard
+        for forbidden_src in (
+            "import torch\ndef crystal_bad(q): return 1",
+            "from tensorflow import keras\ndef crystal_bad(q): return 1",
+            "import onnxruntime\ndef crystal_bad(q): return 1",
+        ):
+            with self.assertRaises(ValueError):
+                audit_post_nn_crystal_source(forbidden_src)
+
+        # 3. End-to-End API Policy Compiler -> Zero-Neural Offline Direct Execution
+        crc8_lut = {}
+        for byte_v in range(256):
+            crc = byte_v
+            for _ in range(8):
+                crc = ((crc << 1) ^ 0x07) & 0xFF if (crc & 0x80) else (crc << 1) & 0xFF
+            crc8_lut[str(byte_v)] = crc
+
+        class PostNNCompilerMockLLM(BaseHTTPRequestHandler):
+            calls_count = 0
+
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                PostNNCompilerMockLLM.calls_count += 1
+                _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                compiled_json = {
+                    "crystal_name": "crystal_crc8_bitwise_lut",
+                    "trigger_regex": r"crc8\s*\(\s*([0-9a-fA-F]+)\s*\)",
+                    "description": "Zero-Neural O(N) Table-Driven CRC-8 Checksum Crystal (256-entry uint8 LUT, 0 MatMuls)",
+                    "lut_table": crc8_lut,
+                    "python_source": (
+                        "import re\n\n"
+                        "def crystal_crc8_bitwise_lut(query: str, lut: dict) -> dict:\n"
+                        "    m = re.search(r'crc8\\s*\\(\\s*([0-9a-fA-F]+)\\s*\\)', query, re.I)\n"
+                        "    raw_hex = m.group(1) if m else '00'\n"
+                        "    if len(raw_hex) % 2 == 1:\n"
+                        "        raw_hex = '0' + raw_hex\n"
+                        "    crc = 0\n"
+                        "    for b in bytes.fromhex(raw_hex):\n"
+                        "        crc = int(lut[str(crc ^ b)])\n"
+                        "    return {'hex_input': raw_hex.lower(), 'crc8_hex': f'0x{crc:02x}', 'formatted': f'CRC8({raw_hex.lower()}) = 0x{crc:02x}'}\n"
+                    ),
+                    "test_code": (
+                        "res = crystal_crc8_bitwise_lut('crc8(313233343536373839)', CRYSTAL_LUT)\n"
+                        "assert res['crc8_hex'] == '0xf4', f'unexpected {res}'\n"
+                    ),
+                    "architectural_report_markdown": (
+                        "## 下一代后神经网络策略编译报告（轻量级图像分类 & 查表型 CRC-8 有限状态机）\n"
+                        "1. **数学先验降维**：利用 $\\text{GF}(2)[x]/(x^8+x^2+x+1)$ 伽罗瓦域线性叠加性与欧拉拓扑示性数 $\\chi=V-E+F$ 实现压缩。\n"
+                        "2. **以存代算编译**：将 8 次位迭代预计算为 256 字节纯整数 `LUT`。\n"
+                        "3. **零神经网络运行时**：单步仅需异或与 O(1) 查表，0 浮点矩阵乘法。\n"
+                        "4. **验证基准**：体积 < 2 KB，微秒级直出。"
+                    ),
+                }
+                payload = {
+                    "id": "chatcmpl-postnn",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": json.dumps(compiled_json, ensure_ascii=False),
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                }
+                raw_b = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw_b)))
+                self.end_headers()
+                self.wfile.write(raw_b)
+
+        pnn_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), PostNNCompilerMockLLM)
+        pnn_llm_port = pnn_llm_srv.server_address[1]
+        threading.Thread(target=pnn_llm_srv.serve_forever, daemon=True).start()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ui_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            ui_url = ui_srv.start_background()
+            eng = ui_srv.engine
+
+            try:
+                _solve_for_engine(
+                    eng,
+                    cortex_role="compute",
+                    cortex_content="Genesis MTX balance for V0.9.0 Post-Neural-Network Policy Compiler test",
+                )
+                eng.save_llm_config(
+                    "openai_compatible",
+                    f"http://127.0.0.1:{pnn_llm_port}/v1",
+                    "mock-post-nn-compiler",
+                    "sk-postnn",
+                )
+
+                # Step A: Compile via connected API in `post_nn` mode (including `[轻量级图像分类]` benchmark!)
+                req_comp = urllib.request.Request(
+                    f"{ui_url}/api/brain/query",
+                    data=json.dumps(
+                        {
+                            "query": "为[轻量级图像分类]与查表型CRC8校验设计并编译后神经网络零权重推理引擎",
+                            "lang": "zh",
+                            "cluster_mode": "post_nn",
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_comp, timeout=15.0) as r_cp:
+                    res_cp = json.loads(r_cp.read().decode("utf-8"))
+
+                self.assertEqual(res_cp["inference_mode"], "post_neural_api_policy_compiler")
+                self.assertEqual(PostNNCompilerMockLLM.calls_count, 1)
+                self.assertIn("实测准确率", res_cp["collective_response"])
+                pnn_delivs = res_cp.get("deliverables") or []
+                zip_d = [d for d in pnn_delivs if d["kind"] == "zip_bundle"][0]
+                with urlopen_smart(f"{ui_url}{zip_d['download_url']}", timeout=8.0) as r_zd:
+                    z_bytes = r_zd.read()
+                with zipfile.ZipFile(io.BytesIO(z_bytes), "r") as zf:
+                    z_names = zf.namelist()
+                self.assertTrue(any(n.endswith("crystal_crc8_bitwise_lut_runtime.py") for n in z_names))
+                self.assertTrue(any(n.endswith("crystal_crc8_bitwise_lut_lut.json") for n in z_names))
+                self.assertTrue(any(n.endswith("POST_NN_ARCHITECTURE_AND_BENCHMARK.md") for n in z_names))
+
+                # Step B: COMPLETELY SHUT DOWN THE LLM SERVER & DISCONNECT ALL APIs!
+                pnn_llm_srv.shutdown()
+                pnn_llm_srv.server_close()
+                eng.disconnect_llm()
+
+                # Query matching the compiled crystal MUST still succeed in microseconds with 0 API calls!
+                req_hit = urllib.request.Request(
+                    f"{ui_url}/api/brain/query",
+                    data=json.dumps(
+                        {
+                            "query": "请用已编译晶体极速计算 crc8(313233343536373839)",
+                            "lang": "zh",
+                            "cluster_mode": "auto",
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_hit, timeout=6.0) as r_ht:
+                    res_ht = json.loads(r_ht.read().decode("utf-8"))
+
+                self.assertEqual(res_ht["inference_mode"], "post_neural_zero_matmul_crystal")
+                self.assertEqual(res_ht["proposers_count"], 0)
+                self.assertEqual(PostNNCompilerMockLLM.calls_count, 1)  # ZERO new LLM calls!
+                self.assertIn("0xf4", res_ht["collective_response"])
+                self.assertEqual(res_ht["post_neural"]["floating_point_matmuls"], 0)
+
+                # Step C: V0.8.0 10K Crusade Coexistence — Verified software subgoal auto-crystallizes into Post-NN!
+                camp = eng.crusade_manager.create_campaign(
+                    goal="Synthesize Gray-Code Bitwise Converter via Crusade",
+                    domain="software",
+                    initial_subgoals=[
+                        {
+                            "domain": "software",
+                            "role": "Bitwise Algorithmist",
+                            "title": "Gray Code Bitwise XOR Solver",
+                            "objective": "Verify O(1) bitwise Gray code function",
+                        }
+                    ],
+                )
+                open_t = eng.list_crusade_open_tasks(campaign_id=camp.campaign_id)["tasks"][0]
+                cl_g = eng.claim_crusade_p2p_task(
+                    {"campaign_id": camp.campaign_id, "node_id": open_t["node_id"], "agent_id": "crusade-bit-1"}
+                )
+                sub_g = eng.submit_crusade_p2p_result(
+                    {
+                        "campaign_id": camp.campaign_id,
+                        "node_id": cl_g["node_id"],
+                        "lease_token": cl_g["lease_token"],
+                        "agent_id": "crusade-bit-1",
+                        "verification_payload": {
+                            "code": (
+                                "import re\n"
+                                "def crystal_gray_encode(q: str, lut=None) -> str:\n"
+                                "    m = re.search(r'gray_encode\\((\\d+)\\)', str(q))\n"
+                                "    n = int(m.group(1)) if m else int(q)\n"
+                                "    g = n ^ (n >> 1)\n"
+                                "    return f'gray({n}) = {g}'\n"
+                            ),
+                            "test_code": "assert crystal_gray_encode('gray_encode(7)') == 'gray(7) = 4'",
+                            "expected_exports": ["crystal_gray_encode"],
+                            "trigger_pattern": r"gray_encode\(\d+\)",
+                        },
+                        "summary": "Verified bitwise Gray code crystal",
+                    }
+                )
+                self.assertTrue(sub_g["accepted"])
+                self.assertTrue(sub_g["crystallized_post_nn_id"].startswith("crystal_"))
+
+                res_gray = eng.query_matrix_mind("求 gray_encode(7)", lang="zh", charge_mtx=False)
+                self.assertEqual(res_gray["inference_mode"], "post_neural_zero_matmul_crystal")
+                self.assertIn("gray(7) = 4", res_gray["collective_response"])
+            finally:
+                ui_srv.shutdown()
 
 
 if __name__ == "__main__":
