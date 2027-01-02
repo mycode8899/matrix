@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "1.1.0"
-description = "Matrix Core v1.1.0: Antigravity-Style Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Scientific Crusade"
+version = "1.2.0"
+description = "Matrix Core v1.2.0: Antigravity-Grade Zero-Lag Architecture + Obscura Autonomous Browser + Post-Neural Self-Evolving AI"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
