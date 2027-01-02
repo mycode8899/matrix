@@ -1774,7 +1774,7 @@ class PostNeuralRuntimeEngine:
             ]
             indep = self.neural_independence_metrics()
             return {
-                "version": "matrix-post-neural-engine/1.0.0",
+                "version": "matrix-post-neural-engine/1.1.0",
                 "paradigm": "Mathematical Priors + Bitwise RAM-LUT / FSM + Autonomous DMN Sleep Myelination & On-Chain Crystal Self-Evolution (0 Runtime Neural MatMuls)",
                 "mounted_crystals_count": len(items),
                 "onchain_lkg_crystals_count": self.onchain_lkg_crystals_count,

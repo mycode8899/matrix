@@ -76,6 +76,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "cm_cluster": "🐝 AL4 Cluster",
         "cm_crusade": "🚀 10K Crusade DAG",
         "cm_solo": "🎯 Solo Agent",
+        "btn_obscura_insp": "🌐 Obscura Browser",
         "btn_postnn_insp": "⚡ Post-NN Crystals",
         "btn_crusade_insp": "🔬 Inspect Crusade DAG",
         "btn_cluster_insp": "🐝 Inspect AL4 Cluster",
@@ -204,6 +205,7 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "cm_cluster": "🐝 AL4 并行集群",
         "cm_crusade": "🚀 万人科研/编程远征",
         "cm_solo": "🎯 单智能体快速",
+        "btn_obscura_insp": "🌐 Obscura 浏览器",
         "btn_postnn_insp": "⚡ 后神经网络晶体",
         "btn_crusade_insp": "🔬 查看远征 DAG",
         "btn_cluster_insp": "🐝 查看 AL4 集群分工",
@@ -1312,6 +1314,7 @@ def run_bitcoin_core_style_client(
         btn_preempt_q_var = tk.StringVar(value=T("btn_preempt_queue"))
         btn_clear_q_var = tk.StringVar(value=T("btn_clear_queue"))
         queue_info_var = tk.StringVar(value="")
+        btn_obscura_insp_var = tk.StringVar(value=T("btn_obscura_insp"))
         btn_postnn_insp_var = tk.StringVar(value=T("btn_postnn_insp"))
         btn_crusade_insp_var = tk.StringVar(value=T("btn_crusade_insp"))
         btn_cluster_insp_var = tk.StringVar(value=T("btn_cluster_insp"))
@@ -1858,6 +1861,30 @@ def run_bitcoin_core_style_client(
             except Exception as exc:
                 set_status(str(exc), is_error=True)
 
+        def on_inspect_obscura() -> None:
+            d = eng.get_obscura_browser_state()
+            is_zh = lang_state["lang"] == "zh"
+            lines = [
+                f"=== 🌐 Matrix V{__version__} Antigravity + Obscura Autonomous Browser ===",
+                f"Upstream Engine: {d.get('upstream_engine_repo')} ({d.get('paradigm')})",
+                f"Obscura Rust+V8 Binary: {'✅ ' + str(d.get('obscura_binary_path')) if d.get('obscura_binary_installed') else '⚪ On-Demand (Local V8 CDP / DOM HUD Ready · tell Matrix: 安装 Obscura 浏览器引擎)'}",
+                f"System Chromium/Edge CDP: {'✅ ' + str(d.get('system_chromium_path')) if d.get('system_chromium_fallback_available') else 'Built-in Stateful DOM HUD'}",
+                f"Active Backend: {d.get('active_backend')} | Stealth: {'ON' if d.get('stealth_mode') else 'OFF'} | Actions: {d.get('total_actions_executed', 0)} | Screenshots: {d.get('screenshots_captured', 0)}\n",
+            ]
+            steps = d.get("recent_steps") or []
+            if not steps:
+                lines.append(
+                    "  (直接在上方输入框对母体说：“打开 https://... 点击搜索框输入关键词并截图” 即可像 Antigravity 一样自动操控网页！)"
+                    if is_zh
+                    else "  (Type a web task above, e.g. 'Go to https://..., fill the search input, click submit, and capture a screenshot'!)"
+                )
+            else:
+                for s in steps:
+                    lines.append(
+                        f"  • [{'OK' if s.get('ok') else 'ERR'} · {s.get('backend')}] {s.get('action')} -> {s.get('url')} ({s.get('title')})"
+                    )
+            write_console("\n".join(lines))
+
         def on_inspect_post_nn() -> None:
             d = eng.get_post_neural_state()
             ni = d.get("neural_independence") or {}
@@ -2087,6 +2114,7 @@ def run_bitcoin_core_style_client(
         ).pack(side="right", padx=(6, 0))
         insp_row = tk.Frame(c_qa, bg=BG_CARD)
         insp_row.pack(fill="x", pady=(6, 0))
+        mk_btn(insp_row, btn_obscura_insp_var, on_inspect_obscura, bg="#134e4a", fg="#5eead4").pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_postnn_insp_var, on_inspect_post_nn, bg="#451a03", fg="#fde68a").pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_crusade_insp_var, on_inspect_crusade, bg="#064e3b", fg="#6ee7b7").pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_cluster_insp_var, on_inspect_cluster, bg="#082f49", fg="#7dd3fc").pack(side="left", padx=(0, 6))
@@ -3806,6 +3834,7 @@ def run_bitcoin_core_style_client(
             t_tx_tbl.set(T("tx_table_title"))
             t_blk_tbl.set(T("blk_table_title"))
             status_msg_var.set(T("status_ready"))
+            btn_obscura_insp_var.set(T("btn_obscura_insp"))
             btn_postnn_insp_var.set(T("btn_postnn_insp"))
             btn_crusade_insp_var.set(T("btn_crusade_insp"))
             btn_cluster_insp_var.set(T("btn_cluster_insp"))

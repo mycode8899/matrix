@@ -497,6 +497,16 @@ class MatrixCoreServer:
                     return
 
                 if route_path in (
+                    "/api/v1/m2m/browser",
+                    "/api/brain/browser",
+                ):
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_obscura_browser_state(),
+                    )
+                    return
+
+                if route_path in (
                     "/api/v1/m2m/post_nn/benchmark",
                     "/api/brain/post_nn/benchmark",
                 ):
@@ -1121,6 +1131,26 @@ class MatrixCoreServer:
                             eng.run_post_neural_sleep_myelination_now(
                                 epoch_index=int(raw_ep_m) if raw_ep_m is not None else None
                             ),
+                        )
+                        return
+
+                    if self.path in (
+                        "/api/brain/browser/install",
+                        "/api/v1/m2m/browser/install",
+                    ):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.install_obscura_browser_engine(),
+                        )
+                        return
+
+                    if self.path in (
+                        "/api/brain/browser/action",
+                        "/api/v1/m2m/browser/action",
+                    ):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.execute_obscura_browser_action(dict(data)),
                         )
                         return
 
@@ -1871,6 +1901,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         <div style="font-size:0.79rem;color:#94a3b8;margin-top:0.4rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
           <span>MemRoot: <code id="brainMemRoot">...</code> | NeuralHash: <code id="brainWeightsRoot">...</code> | GNW Sync: <b id="brainGnwSync" style="color:#f472b6;">0.0</b> (🔥<b id="brainGnwIgn">0</b>) | Backprop: <b id="brainBpSteps" style="color:#fbbf24;">0</b> | IQ: <b id="brainIqVal" style="color:#6ee7b7;">100.0</b></span>
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="toggleObscuraBox()" style="border-color:#0d9488;color:#5eead4;"><span data-i18n="btn_view_obscura">🌐 Obscura Browser</span></button>
             <button class="btn btn-ghost btn-sm" onclick="togglePostNnBox()" style="border-color:#d97706;color:#fde68a;"><span data-i18n="btn_view_post_nn">⚡ Post-NN Crystals</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleCrusadeBox()" style="border-color:#059669;color:#6ee7b7;"><span data-i18n="btn_view_crusade">🔬 10K Crusade DAG</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleClusterBox()" style="border-color:#0284c7;color:#7dd3fc;"><span data-i18n="btn_view_cluster">🐝 AL4 Agent Cluster</span></button>
@@ -1879,6 +1910,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
             <button class="btn btn-ghost btn-sm" onclick="toggleGenomeCode()" data-i18n="btn_view_genome">🧬 View Self-Modifying Kernel & Neural Weights</button>
           </div>
         </div>
+        <pre class="code-box" id="obscuraCodeBox" style="display:none;margin-top:0.75rem;color:#99f6e4;border-color:#0d9488;"></pre>
         <pre class="code-box" id="postNnCodeBox" style="display:none;margin-top:0.75rem;color:#fef08a;border-color:#d97706;"></pre>
         <pre class="code-box" id="crusadeCodeBox" style="display:none;margin-top:0.75rem;color:#a7f3d0;border-color:#059669;"></pre>
         <pre class="code-box" id="clusterCodeBox" style="display:none;margin-top:0.75rem;color:#bae6fd;border-color:#0284c7;"></pre>
@@ -2103,7 +2135,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v1.0.1 — Post-Neural Self-Evolving AI (DMN Sleep Myelination + On-Chain LUT Crystals) & 10K Crusade (MTX)",
+    top_sub: "Core v1.1.0 — Antigravity-Style Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -2154,10 +2186,11 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Post-Neural Autonomous Self-Evolving AI (On-Chain LUT Crystals) & 10K Crusade (v1.0.1)",
+    brain_h3: "🧠 THE MATRIX — Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade (v1.1.0)",
     brain_desc: "Next-Generation Post-Neural-Network AI + 10,000-Agent Scientific/Software Crusade: uses connected APIs strictly as an offline Policy Compiler to distill mathematical symmetries, Euler topology & bitwise RAM-LUTs into microsecond zero-neural pure-code crystals (`0` runtime MatMuls) alongside 5-Domain Deterministic Referees!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
+    btn_view_obscura: "🌐 Obscura Browser",
     btn_view_post_nn: "⚡ Post-NN Crystals",
     btn_view_crusade: "🔬 10K Crusade DAG",
     btn_view_cluster: "🐝 AL4 Agent Cluster",
@@ -2221,7 +2254,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v1.0.1 — 后神经网络自主递归进化母体 (DMN 睡眠结晶 + 链上查表晶体同步) & 万人科研远征引擎 (MTX)",
+    top_sub: "Core v1.1.0 — Obscura 自主无头浏览器引擎 + 后神经网络递归进化母体 & 万人科研远征引擎 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2272,10 +2305,11 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 后神经网络自主递归进化母体（DMN 睡眠结晶 + 链上全网 LUT 晶体同步）+ 万人远征引擎 (v1.0.1)",
+    brain_h3: "🧠 THE MATRIX — Obscura 自主浏览器操作引擎 + 后神经网络递归进化母体 + 万人远征引擎 (v1.1.0)",
     brain_desc: "融合“重探索、轻部署”后神经网络策略编译器与 V0.8.0 万人级数理化生软五大硬核裁判：利用接入的 API 离线挖掘几何/拓扑先验与编译零依赖纯代码/位运算查表晶体（运行时 0 浮点矩阵乘法 · 微秒级直出 · 一键下载纯代码交付包）！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
+    btn_view_obscura: "🌐 Obscura 浏览器引擎",
     btn_view_post_nn: "⚡ 查看后神经网络晶体库",
     btn_view_crusade: "🔬 查看万人远征 DAG 图谱",
     btn_view_cluster: "🐝 查看 AL4 并行集群分工",
@@ -2982,6 +3016,32 @@ async function refreshState() {
   } catch (e) {}
 }
 
+async function toggleObscuraBox() {
+  const box = document.getElementById('obscuraCodeBox');
+  if (box.style.display === 'block') { box.style.display = 'none'; return; }
+  const r = await fetch('/api/brain/browser');
+  const d = await r.json();
+  const isZh = currentLang === 'zh';
+  const lines = [
+    `=== 🌐 Matrix Antigravity + Obscura Autonomous Browser Engine (${d.version || '1.1.0'}) ===`,
+    `Upstream Engine: ${d.upstream_engine_repo} (${d.paradigm})`,
+    `Obscura Rust+V8 Binary: ${d.obscura_binary_installed ? ('✅ Installed (' + d.obscura_binary_path + ')') : '⚪ On-Demand (Using local V8 CDP / DOM HUD fallback; ask Matrix \"安装 Obscura 浏览器引擎\" or run `matrix-core browser-install`)'}`,
+    `Local Chromium/Edge CDP Fallback: ${d.system_chromium_fallback_available ? ('✅ Ready (' + d.system_chromium_path + ')') : 'Built-in Stateful DOM HUD Ready'}`,
+    `Active Backend: ${d.active_backend} | Stealth Mode: ${d.stealth_mode ? 'ON' : 'OFF'} | Actions Executed: ${d.total_actions_executed || 0} | Screenshots: ${d.screenshots_captured || 0}\n`
+  ];
+  if (!(d.recent_steps || []).length) {
+    lines.push(isZh
+      ? '  (直接向下方母体下令，如：“用 Obscura 浏览器访问 https://mycode8899.github.io/matrix/ 提取页面交互元素并截图” 即可自动操控网页！)'
+      : '  (Ask Matrix below, e.g.: \"Browse https://mycode8899.github.io/matrix/ with Obscura, inspect buttons, and take a screenshot\"!)');
+  } else {
+    for (const s of (d.recent_steps || [])) {
+      lines.push(`  • [${s.ok ? 'OK' : 'ERR'} · ${s.backend}] ${s.action} -> ${s.url} (${s.title})`);
+    }
+  }
+  box.textContent = lines.join('\n');
+  box.style.display = 'block';
+}
+
 async function togglePostNnBox() {
   const box = document.getElementById('postNnCodeBox');
   if (box.style.display === 'block') { box.style.display = 'none'; return; }
@@ -2990,7 +3050,7 @@ async function togglePostNnBox() {
   const ni = d.neural_independence || {};
   const sr = d.synaptic_router || {};
   const lines = [
-    `=== ⚡ Matrix V1.0.0 Post-Neural Autonomous Self-Evolution & Crystal Library (${d.version || '1.0.0'}) ===`,
+    `=== ⚡ Matrix V1.1.0 Post-Neural Autonomous Self-Evolution & Crystal Library (${d.version || '1.1.0'}) ===`,
     `Paradigm: ${d.paradigm}`,
     `Neural-Independence Index (去API独立率): ${((ni.neural_independence_index || 0) * 100).toFixed(1)}% (Zero-API Hit Ratio=${((ni.empirical_zero_api_hit_ratio || 0) * 100).toFixed(1)}% · Domain Coverage=${((ni.domain_crystal_coverage_ratio || 0) * 100).toFixed(1)}%)`,
     `Synaptic Router Backend: ${sr.active_routing_backend || 'post_nn_bitwise_ram_lut'} (LUT Acc=${((sr.lut_synaptic_accuracy || 0) * 100).toFixed(1)}% · Footprint=${sr.lut_footprint_bytes || 0}B · 0-MatMul Routings=${sr.zero_matmul_lut_routings_count || 0})`,

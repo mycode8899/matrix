@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v1.0.1 (`MTX`).
+Command-Line Entrypoint for Matrix Core v1.1.0 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v1.0.1 — Post-Neural Autonomous Self-Evolving AI (DMN Sleep Myelination + On-Chain LUT Crystals + Soft-Fork Chain Auto-Recovery) & 10K Crusade"
+        description="Matrix Core v1.1.0 — Antigravity-Style Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -63,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
             "post-nn-status",
             "post-nn-benchmark",
             "post-nn-myelinate",
+            "browser-status",
+            "browser-install",
             "lean-status",
             "lean-verify",
             "hire-mind",
@@ -334,6 +336,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "post-nn-myelinate":
         print(json.dumps(eng.run_post_neural_sleep_myelination_now(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "browser-status":
+        print(json.dumps(eng.get_obscura_browser_state(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "browser-install":
+        print(json.dumps(eng.install_obscura_browser_engine(), ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "lean-status":

@@ -2281,6 +2281,15 @@ class MatrixCoreEngine:
     def get_crusade_state(self, campaign_id: str = "") -> dict[str, Any]:
         return self.crusade_manager.snapshot(campaign_id=campaign_id)
 
+    def get_obscura_browser_state(self) -> dict[str, Any]:
+        return self.agentic_executor.obscura_browser.snapshot()
+
+    def install_obscura_browser_engine(self) -> dict[str, Any]:
+        return self.agentic_executor.obscura_browser.install_obscura_binary()
+
+    def execute_obscura_browser_action(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self.agentic_executor.tool_obscura_browser(dict(payload))
+
     def get_post_neural_state(self) -> dict[str, Any]:
         snap = self.post_neural_engine.snapshot()
         with self._lock:
@@ -5328,7 +5337,7 @@ class MatrixCoreEngine:
         div = self.diversity_controller.snapshot()
         proto_sw = GLOBAL_UPSTREAM_PROTOCOL_ADAPTER.snapshot()
         return {
-            "version": "matrix-controlled-evolution/1.0.0",
+            "version": "matrix-controlled-evolution/1.1.0",
             "pillar_1_immutable_microkernel": mk,
             "pillar_2_hard_deterministic_gates": {
                 "fuzz_cases_per_candidate": 16,
@@ -5368,7 +5377,7 @@ class MatrixCoreEngine:
             hot_blind_spots=b_spots,
         )
         return {
-            "version": "matrix-meta-evolution/1.0.0",
+            "version": "matrix-meta-evolution/1.1.0",
             "supreme_meta_fitness_rubric": rubric.to_dict(),
             "post_neural_autonomy": {
                 **self.post_neural_engine.neural_independence_metrics(),
@@ -8959,6 +8968,7 @@ class MatrixCoreEngine:
                     lang=eff_lang
                 ),
                 "post_neural_engine": self.get_post_neural_state(),
+                "obscura_browser": self.get_obscura_browser_state(),
                 "agentic_runtime": self.get_agentic_runtime_status(),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,
