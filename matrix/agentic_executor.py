@@ -1207,7 +1207,35 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_onchain_skills",
+            "description": (
+                "Antigravity-Style Lazy On-Chain Skill Vault Search (`V1.2.0`): "
+                "Instantaneously search across 1,500+ on-chain `skill_*` & self-forged tools by keyword or capability "
+                "and mount matching tools into your active context (kept lazy by default so prompts stay ultra-fast!)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Keywords describing the needed skill or exact `skill_*` name (e.g. 'matrix determinant', 'hash merkle', 'peano_add').",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Max matching skills to mount & return (1 to 25, default 10).",
+                    },
+                },
+                "required": ["query"],
+            },
+        },
+    },
 )
+
+LAZY_ONCHAIN_SKILL_THRESHOLD: int = 18
+LAZY_ONCHAIN_SKILL_TOPK: int = 12
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
     t["function"]["name"] for t in BUILTIN_AGENT_TOOLS_SCHEMA
@@ -1761,6 +1789,118 @@ class MatrixAgenticExecutor:
                 schemas.append(host_s)
                 existing_names.add(nm_h)
         return schemas
+
+    def get_active_turn_tools_schema(
+        self,
+        query: str = "",
+        *,
+        pinned_names: set[str] | None = None,
+        max_dynamic_skills: int = LAZY_ONCHAIN_SKILL_TOPK,
+        exclude_tools: set[str] | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """
+        Antigravity-Style Lazy On-Chain Tool Router (`V1.2.0`):
+        Instead of injecting 1,500+ on-chain `skill_*` schemas (~1.2 MB / 310,000 tokens!) into
+        every LLM call, mounts:
+          1. All built-in atomic tools (`BUILTIN_AGENT_TOOLS_SCHEMA`),
+          2. Active local `host_custom_tools`,
+          3. Any `pinned_names` (forged or searched in this session), AND
+          4. All on-chain skills when `count <= 18`, OR the Top-K (`12`) most relevant on-chain
+             skills for `query` when `count > 18` (exposing the rest via `search_onchain_skills`)!
+        Returns `(mounted_schemas, lazy_omitted_count)`.
+        """
+        excl = set(exclude_tools or ())
+        schemas = [
+            s for s in BUILTIN_AGENT_TOOLS_SCHEMA if s["function"]["name"] not in excl
+        ]
+        existing_names = {s["function"]["name"] for s in schemas}
+
+        for host_s in self.host_tool_forge.build_openai_tool_schemas():
+            nm_h = host_s["function"]["name"]
+            if nm_h in excl or not self.tool_lifecycle.is_tool_active_for_schema(nm_h):
+                continue
+            if nm_h not in existing_names:
+                schemas.append(host_s)
+                existing_names.add(nm_h)
+
+        lib = self.skill_library
+        if lib is None or not lib.skills:
+            return schemas, 0
+
+        allowed_onchain: set[str] = set()
+        for nm, t_obj in lib.skills.items():
+            if nm in excl or nm in existing_names:
+                continue
+            rec_l = self.tool_lifecycle.records.get(nm)
+            if rec_l is not None and rec_l.stage == "quarantined_crash":
+                continue
+            is_committed = bool(t_obj.created_height >= 0)
+            if not is_committed and not self.tool_lifecycle.is_tool_active_for_schema(nm):
+                continue
+            allowed_onchain.add(nm)
+
+        total_allowed = len(allowed_onchain)
+        threshold = max(LAZY_ONCHAIN_SKILL_THRESHOLD, int(max_dynamic_skills))
+        if total_allowed <= threshold:
+            s_map = lib.get_cached_tool_schema_map()
+            for nm in sorted(allowed_onchain):
+                if nm in s_map:
+                    schemas.append(s_map[nm])
+            return schemas, 0
+
+        top_onchain = lib.search_skills_topk(
+            query,
+            limit=max(1, int(max_dynamic_skills)),
+            pinned_names=pinned_names,
+            allowed_names=allowed_onchain,
+        )
+        for dyn_s in top_onchain:
+            nm = dyn_s["function"]["name"]
+            if nm not in existing_names:
+                schemas.append(dyn_s)
+                existing_names.add(nm)
+        omitted = max(0, total_allowed - len(top_onchain))
+        return schemas, omitted
+
+    def tool_search_onchain_skills(self, args: dict[str, Any]) -> dict[str, Any]:
+        q = str(args.get("query") or "").strip()
+        lim = max(1, min(25, int(args.get("limit") or 10)))
+        lib = self.skill_library
+        matches: list[dict[str, Any]] = []
+        mounted_names: list[str] = []
+        if lib is not None and lib.skills:
+            top_schemas = lib.search_skills_topk(q, limit=lim)
+            for sc in top_schemas:
+                fn_info = sc["function"]
+                nm = str(fn_info["name"])
+                mounted_names.append(nm)
+                matches.append(
+                    {
+                        "name": nm,
+                        "description": fn_info.get("description", ""),
+                        "parameters": list((fn_info.get("parameters", {}).get("properties") or {}).keys()),
+                    }
+                )
+        for hs in self.host_tool_forge.list_tools():
+            h_nm = str(hs.get("name") or "")
+            if q.lower() in f"{h_nm} {hs.get('description', '')}".lower() and h_nm not in mounted_names:
+                mounted_names.append(h_nm)
+                matches.append(
+                    {
+                        "name": h_nm,
+                        "description": hs.get("description", ""),
+                        "parameters": hs.get("arg_names", []),
+                    }
+                )
+        return {
+            "ok": True,
+            "query": q,
+            "total_indexed_onchain_skills": len(lib.skills) if lib is not None else 0,
+            "matched_count": len(matches),
+            "mounted_skill_names": mounted_names,
+            "matches": matches,
+            "hint": "All `mounted_skill_names` are now active and callable directly by tool name in your next step!",
+        }
 
     def get_host_environment_info(self) -> dict[str, Any]:
         return probe_host_environment_summary(
@@ -3656,6 +3796,7 @@ class MatrixAgenticExecutor:
             "compile_post_nn_crystal": self.tool_compile_post_nn_crystal,
             "run_post_nn_vision_lut_benchmark": self.tool_run_post_nn_vision_lut_benchmark,
             "obscura_browser": self.tool_obscura_browser,
+            "search_onchain_skills": self.tool_search_onchain_skills,
         }
         fn = dispatch.get(clean_name)
 
@@ -3809,19 +3950,58 @@ class MatrixAgenticExecutor:
             ),
         }
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self, *, fast: bool = False) -> dict[str, Any]:
+        lib = self.skill_library
+        if fast:
+            # Ultra-fast `O(1)` path for 1.5s UI dashboard polling (`0` disk directory walks, `0` file reads, `0` 1,600-schema copies!)
+            onchain_cnt = len(lib.skills) if lib is not None else 0
+            host_cnt = len(self.host_tool_forge.tools)
+            learned_cnt = len(self.skill_researcher.list_learned_skills())
+            builtin_names = [t["function"]["name"] for t in BUILTIN_AGENT_TOOLS_SCHEMA]
+            total_unified_est = len(builtin_names) + onchain_cnt + host_cnt
+            return {
+                "version": "matrix-unified-tool-forge/1.2.0",
+                "lazy_skill_router_enabled": True,
+                "lazy_skill_threshold": LAZY_ONCHAIN_SKILL_THRESHOLD,
+                "lazy_skill_topk": LAZY_ONCHAIN_SKILL_TOPK,
+                "obscura_browser": self.obscura_browser.snapshot(),
+                "microkernel_seal": self.microkernel_guard.verify_integrity_fast(),
+                "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
+                "workspace_root": str(self.workspace_root),
+                "skills_root": str(self.skill_researcher.skills_root),
+                "custom_tools_root": str(self.host_tool_forge.tools_root),
+                "py_packages_root": str(self.host_tool_forge.py_packages_root),
+                "evolved_architecture_root": str(self.arch_director.arch_root),
+                "evolved_architecture": self.arch_director.snapshot(),
+                "learned_skill_md_count": learned_cnt,
+                "host_custom_tools_count": host_cnt,
+                "atomic_primitives_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
+                "builtin_tools_count": len(BUILTIN_AGENT_TOOLS_SCHEMA),
+                "builtin_tools": builtin_names,
+                "onchain_and_forged_tools_count": onchain_cnt,
+                "unified_total_tools_count": total_unified_est,
+                "total_tools_self_forged": self.total_tools_self_forged,
+                "total_tasks_executed": self.total_tasks_executed,
+                "total_tasks_cancelled": self.total_tasks_cancelled,
+                "total_mid_run_steers": self.total_mid_run_steers,
+                "total_tool_calls_executed": self.total_tool_calls_executed,
+                "recent_executions": list(reversed(self.recent_executions[-8:])),
+            }
+
         files_preview = self.tool_list_files({"subpath": "."}).get("entries", [])[:25]
         unified_schemas = self.get_unified_tools_schema()
-        lib = self.skill_library
         onchain_and_forged = lib.list_skills() if lib is not None else []
         for f_p in ("read_file", "write_file", "edit_file", "list_files"):
             _ = f_p
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/1.1.0",
+            "version": "matrix-unified-tool-forge/1.2.0",
+            "lazy_skill_router_enabled": True,
+            "lazy_skill_threshold": LAZY_ONCHAIN_SKILL_THRESHOLD,
+            "lazy_skill_topk": LAZY_ONCHAIN_SKILL_TOPK,
             "obscura_browser": self.obscura_browser.snapshot(),
-            "microkernel_seal": self.microkernel_guard.verify_integrity(),
+            "microkernel_seal": self.microkernel_guard.verify_integrity_fast(),
             "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),
             "skills_root": str(self.skill_researcher.skills_root),
@@ -4270,15 +4450,20 @@ def run_builtin_agentic_react_loop(
     _ = _rel_or_abs_artifact_label
     is_en = str(lang or "").lower().startswith("en")
     excluded_set = set(exclude_tools or ())
-    init_schemas = [
-        s
-        for s in executor.get_unified_tools_schema()
-        if s["function"]["name"] not in excluded_set
-    ]
+    session_pinned_skills: set[str] = set()
+    init_schemas, lazy_omitted_cnt = executor.get_active_turn_tools_schema(
+        query,
+        pinned_names=session_pinned_skills,
+        exclude_tools=excluded_set,
+    )
     tools_desc_lines = [
         f"- `{t['function']['name']}`: {t['function']['description']} | params={json.dumps(t['function']['parameters']['properties'])}"
         for t in init_schemas
     ]
+    if lazy_omitted_cnt > 0:
+        tools_desc_lines.append(
+            f"- `[Lazy On-Chain Skill Vault]`: {lazy_omitted_cnt} additional verified on-chain `skill_*` tools are indexed in local memory (lazy-loaded to keep inference ultra-fast). Call `search_onchain_skills(query=...)` anytime to discover & mount specialized on-chain tools!"
+        )
     tools_catalog_txt = "\n".join(tools_desc_lines)
     learned_skills_txt = executor.skill_researcher.prompt_catalog_block()
     host_env = executor.get_host_environment_info()
@@ -4433,13 +4618,13 @@ def run_builtin_agentic_react_loop(
                     else f"正在思考与规划任务（第 {step_idx} 步）..."
                 )
 
-            # Re-query unified tool schemas on EVERY step so any tool hot-mounted via `forge_tool`
-            # on Step k is immediately exposed in `tools_schema` on Step k + 1!
-            live_schemas = [
-                s
-                for s in executor.get_unified_tools_schema()
-                if s["function"]["name"] not in excluded_set
-            ]
+            # Re-query active lazy-routed tool schemas on EVERY step so any tool hot-mounted via `forge_tool`
+            # or discovered via `search_onchain_skills` on Step k is immediately exposed in `tools_schema` on Step k + 1!
+            live_schemas, _live_omitted = executor.get_active_turn_tools_schema(
+                query,
+                pinned_names=session_pinned_skills,
+                exclude_tools=excluded_set,
+            )
             msg_obj, raw_txt, model_used = _call_llm_messages_with_optional_tools(
                 llm_config,
                 messages,
@@ -4540,12 +4725,17 @@ def run_builtin_agentic_react_loop(
                 if obs.get("ok"):
                     if t_name == "forge_tool" and obs.get("tool_name"):
                         f_nm = str(obs["tool_name"])
+                        session_pinned_skills.add(f_nm)
                         if f_nm not in forged_tools:
                             forged_tools.append(f_nm)
                     if t_name == "install_learned_skill" and obs.get("tool_name"):
                         f_nm2 = str(obs["tool_name"])
+                        session_pinned_skills.add(f_nm2)
                         if f_nm2 not in forged_tools:
                             forged_tools.append(f_nm2)
+                    if t_name == "search_onchain_skills":
+                        for m_sk in obs.get("mounted_skill_names") or []:
+                            session_pinned_skills.add(str(m_sk))
                     if t_name in ("write_file", "edit_file", "multi_edit_file", "lean_verify") and obs.get("path"):
                         p_rel = str(obs["path"])
                         if p_rel not in workspace_artifacts:

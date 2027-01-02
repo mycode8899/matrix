@@ -122,6 +122,7 @@ class ImmutableMicrokernelGuard:
         self.seal_root_hash: str = ""
         self.sealed_at_ms: int = int(time.time() * 1000)
         self.blocked_attempts_count: int = 0
+        self._fast_stat_cache: tuple[float, dict[str, tuple[int, int]], dict[str, Any]] | None = None
         self._compute_initial_seal()
 
     def _compute_initial_seal(self) -> None:
@@ -159,7 +160,7 @@ class ImmutableMicrokernelGuard:
             cur_h = hashlib.blake2b(fp.read_bytes(), digest_size=32).hexdigest()
             if cur_h != expected_h:
                 tampered.append(f"{name}:hash_mismatch")
-        return {
+        res = {
             "intact": len(tampered) == 0,
             "seal_root_hash": self.seal_root_hash,
             "sealed_files_count": len(self.file_hashes),
@@ -167,6 +168,52 @@ class ImmutableMicrokernelGuard:
             "blocked_attempts_count": self.blocked_attempts_count,
             "mutable_shell_domains": list(MUTABLE_SHELL_DOMAINS),
         }
+        stats_now: dict[str, tuple[int, int]] = {}
+        for name in self.file_hashes:
+            fp = (
+                Path(sys.executable)
+                if name == "frozen_executable"
+                else (self.repo_root / "launcher.py" if name == "launcher.py" else self.package_root / name)
+            )
+            try:
+                st = fp.stat()
+                stats_now[name] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                pass
+        self._fast_stat_cache = (time.monotonic(), stats_now, dict(res))
+        return res
+
+    def verify_integrity_fast(self, ttl_sec: float = 15.0) -> dict[str, Any]:
+        """
+        Zero-read `O(1)` stat-cached integrity check for 60FPS UI dashboard polling:
+        Avoids reading 22 `.py` files on every UI tick (eliminating Windows Defender file-open stalls)
+        while immediately falling back to full BLAKE2b byte verification if any file mtime/size changes
+        or TTL expires.
+        """
+        cached = self._fast_stat_cache
+        if cached is not None and (time.monotonic() - cached[0]) <= ttl_sec:
+            prev_stats, prev_res = cached[1], cached[2]
+            if len(prev_stats) == len(self.file_hashes):
+                unchanged = True
+                for name in self.file_hashes:
+                    fp = (
+                        Path(sys.executable)
+                        if name == "frozen_executable"
+                        else (self.repo_root / "launcher.py" if name == "launcher.py" else self.package_root / name)
+                    )
+                    try:
+                        st = fp.stat()
+                        if prev_stats.get(name) != (st.st_mtime_ns, st.st_size):
+                            unchanged = False
+                            break
+                    except OSError:
+                        unchanged = False
+                        break
+                if unchanged:
+                    out = dict(prev_res)
+                    out["blocked_attempts_count"] = self.blocked_attempts_count
+                    return out
+        return self.verify_integrity()
 
     def assert_path_writable(self, target_path: Path) -> None:
         """

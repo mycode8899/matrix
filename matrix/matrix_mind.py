@@ -258,6 +258,21 @@ class MatrixMind:
         self.post_neural_engine_ref: Any = None
         self.reset()
 
+    def __getstate__(self) -> dict[str, Any]:
+        return {
+            k: v
+            for k, v in self.__dict__.items()
+            if k not in ("_active_kernel_fn", "post_neural_engine_ref")
+        }
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        self.__dict__.update(state)
+        self.post_neural_engine_ref = None
+        try:
+            self._active_kernel_fn = verify_and_compile_kernel(self.active_kernel_code)[0]
+        except Exception:
+            self._active_kernel_fn = verify_and_compile_kernel(GENESIS_KERNEL_V1_CODE)[0]
+
     def reset(self) -> None:
         self.data_corpus: list[dict[str, Any]] = []
         self.compute_steps: list[dict[str, Any]] = []
@@ -1420,7 +1435,7 @@ class MatrixMind:
             "dmn_resting_network": self.dmn.snapshot(lang=lang),
             "skill_count": len(self.skill_library.skills),
             "skill_root_hash": self.skill_library.skill_root_hash,
-            "recent_skills": self.skill_library.list_skills()[-6:],
+            "recent_skills": self.skill_library.list_recent_skills(6),
             "onchain_post_nn_crystals_count": len(self.onchain_post_nn_crystals),
             "mind_iq_index": self.mind_iq_index(),
             "storage_redundancy_pct": self.storage_redundancy_pct(),

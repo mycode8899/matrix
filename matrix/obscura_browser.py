@@ -1343,7 +1343,7 @@ class ObscuraBrowserEngine:
         obs_bin = find_obscura_binary(self.bin_dir)
         chr_bin = find_system_chromium_binary()
         return {
-            "version": "matrix-obscura-browser/1.1.0",
+            "version": "matrix-obscura-browser/1.2.0",
             "upstream_engine_repo": f"https://github.com/{OBSCURA_GITHUB_REPO}",
             "paradigm": "Antigravity [ref=eN] Interactive HUD + Obscura Rust/V8 Stealth CDP Engine",
             "obscura_binary_installed": obs_bin is not None,
