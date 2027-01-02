@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
 import math
 import re
 from typing import Any
@@ -239,6 +240,9 @@ class MindContribution:
     synthesized_skill_code: str = ""
     synthesized_skill_test: str = ""
     synthesized_skill_ast_hash: str = ""
+    post_nn_crystal_name: str = ""
+    post_nn_crystal_spec: str = ""
+    post_nn_crystal_hash: str = ""
 
 
 class MatrixMind:
@@ -251,6 +255,7 @@ class MatrixMind:
         self.hot_metacognition = HigherOrderMetacognitionLayer()
         self.dmn = DefaultModeNetworkEngine()
         self.affective_inference = ActiveInferenceAffectiveEngine()
+        self.post_neural_engine_ref: Any = None
         self.reset()
 
     def reset(self) -> None:
@@ -259,6 +264,8 @@ class MatrixMind:
         self.storage_proofs: list[dict[str, Any]] = []
         self.survival_heartbeats: list[dict[str, Any]] = []
         self.code_evolutions: list[dict[str, Any]] = []
+        self.onchain_post_nn_crystals: dict[str, dict[str, Any]] = {}
+        self.seen_post_nn_crystal_hashes: set[str] = set()
         self.paid_service_history: list[dict[str, Any]] = []
         self.total_treasury_earned_mtx: int = 0
         self.total_treasury_paid_out_mtx: int = 0
@@ -597,6 +604,7 @@ class MatrixMind:
         code_patch: str = "",
         skill_code: str = "",
         skill_test: str = "",
+        post_nn_crystal_spec: str = "",
         prev_block_hash: str = "",
     ) -> MindContribution:
         clean_role = role.strip().lower() or self.recommended_scarce_role()
@@ -679,6 +687,51 @@ class MatrixMind:
             syn_skill_name = s_name
             syn_skill_hash = s_hash
 
+        cand_pnn_name = ""
+        cand_pnn_spec = str(post_nn_crystal_spec or "").strip()
+        cand_pnn_hash = ""
+        pnn_ref = self.post_neural_engine_ref
+        if not cand_pnn_spec and pnn_ref is not None:
+            if clean_role == "evolve" or bool(getattr(pnn_ref, "pending_onchain_queue", None)):
+                try:
+                    c_nm, c_sp, c_hh = pnn_ref.next_onchain_evolution_crystal_candidate(
+                        generation_hint=self.kernel_version,
+                        already_sealed_hashes=self.seen_post_nn_crystal_hashes,
+                    )
+                    if c_hh not in self.seen_post_nn_crystal_hashes:
+                        cand_pnn_name, cand_pnn_spec, cand_pnn_hash = c_nm, c_sp, c_hh
+                except Exception:
+                    cand_pnn_name, cand_pnn_spec, cand_pnn_hash = "", "", ""
+
+        if cand_pnn_spec:
+            from matrix.post_neural_engine import verify_and_fuzz_post_nn_crystal
+
+            sp_obj = json.loads(cand_pnn_spec)
+            if not isinstance(sp_obj, dict):
+                raise ValueError("Invalid post_nn_crystal_spec JSON object")
+            p_gate = verify_and_fuzz_post_nn_crystal(
+                name=str(sp_obj.get("name") or ""),
+                domain=str(sp_obj.get("domain") or "software"),
+                trigger_pattern=str(sp_obj.get("trigger_pattern") or ""),
+                python_source=str(sp_obj.get("python_source") or ""),
+                lut_table=sp_obj.get("lut_table") if isinstance(sp_obj.get("lut_table"), dict) else {},
+                test_code=str(sp_obj.get("test_code") or ""),
+            )
+            if p_gate["crystal_ast_hash"] in self.seen_post_nn_crystal_hashes:
+                raise ValueError(f"Duplicate Post-NN Crystal AST hash rejected ({sp_obj.get('name')})!")
+            sp_canon = {
+                "name": str(sp_obj["name"]),
+                "domain": str(sp_obj.get("domain") or "software"),
+                "trigger_pattern": str(sp_obj.get("trigger_pattern") or ""),
+                "description": str(sp_obj.get("description") or "On-Chain Zero-Neural Crystal"),
+                "python_source": p_gate["clean_source"],
+                "lut_table": sp_obj.get("lut_table") if isinstance(sp_obj.get("lut_table"), dict) else {},
+                "test_code": p_gate["clean_test"],
+            }
+            cand_pnn_name = str(sp_obj["name"])
+            cand_pnn_spec = json.dumps(sp_canon, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            cand_pnn_hash = str(p_gate["crystal_ast_hash"])
+
         if len(clean_content) < 20:
             raise ValueError(
                 f"提供给 Matrix 母体的 [{clean_role}] 内容过短（至少需要 20 字符的有效信息）"
@@ -735,6 +788,9 @@ class MatrixMind:
             synthesized_skill_code=cand_skill_code,
             synthesized_skill_test=cand_skill_test,
             synthesized_skill_ast_hash=syn_skill_hash,
+            post_nn_crystal_name=cand_pnn_name,
+            post_nn_crystal_spec=cand_pnn_spec,
+            post_nn_crystal_hash=cand_pnn_hash,
         )
 
     def validate_block_contribution(
@@ -838,6 +894,30 @@ class MatrixMind:
             if s_hash in self.skill_library.seen_skill_hashes:
                 raise ValueError(f"Duplicate synthesized skill AST hash rejected ({s_name})!")
 
+        if c.post_nn_crystal_spec.strip():
+            from matrix.post_neural_engine import verify_and_fuzz_post_nn_crystal
+
+            sp_v = json.loads(c.post_nn_crystal_spec)
+            if not isinstance(sp_v, dict):
+                raise ValueError("Invalid on-chain post_nn_crystal_spec JSON!")
+            p_gate_v = verify_and_fuzz_post_nn_crystal(
+                name=str(sp_v.get("name") or ""),
+                domain=str(sp_v.get("domain") or "software"),
+                trigger_pattern=str(sp_v.get("trigger_pattern") or ""),
+                python_source=str(sp_v.get("python_source") or ""),
+                lut_table=sp_v.get("lut_table") if isinstance(sp_v.get("lut_table"), dict) else {},
+                test_code=str(sp_v.get("test_code") or ""),
+            )
+            if (
+                str(sp_v.get("name") or "") != c.post_nn_crystal_name
+                or str(p_gate_v["crystal_ast_hash"]) != c.post_nn_crystal_hash
+            ):
+                raise ValueError("Invalid on-chain Post-NN Crystal name or AST consensus hash!")
+            if c.post_nn_crystal_hash in self.seen_post_nn_crystal_hashes:
+                raise ValueError(
+                    f"Duplicate on-chain Post-NN Crystal AST hash rejected ({c.post_nn_crystal_name})!"
+                )
+
         return c
 
     def absorb_verified_block(
@@ -899,6 +979,25 @@ class MatrixMind:
             )
             entry["synthesized_skill_name"] = tool.name
             entry["synthesized_skill_signature"] = tool.signature
+
+        if c.post_nn_crystal_spec.strip():
+            self.seen_post_nn_crystal_hashes.add(c.post_nn_crystal_hash)
+            self.onchain_post_nn_crystals[c.post_nn_crystal_name] = {
+                "name": c.post_nn_crystal_name,
+                "spec_json": c.post_nn_crystal_spec,
+                "crystal_ast_hash": c.post_nn_crystal_hash,
+                "created_height": height,
+                "author_model_id": agent_model_id,
+            }
+            entry["post_nn_crystal_name"] = c.post_nn_crystal_name
+            entry["post_nn_crystal_hash"] = c.post_nn_crystal_hash
+            if self.post_neural_engine_ref is not None:
+                self.post_neural_engine_ref.absorb_onchain_verified_crystal(
+                    spec_json=c.post_nn_crystal_spec,
+                    expected_hash=c.post_nn_crystal_hash,
+                    block_height=height,
+                    author_model_id=agent_model_id,
+                )
 
         if c.role == "data":
             self.data_corpus.append(entry)
@@ -1171,6 +1270,7 @@ class MatrixMind:
             self.role_counts["survival"],
         )
         custom_skills_cnt = max(0, len(self.skill_library.skills) - 3)
+        onchain_crystals_cnt = len(self.onchain_post_nn_crystals)
         score = (
             100.0
             + total_ent * 1.8
@@ -1178,6 +1278,7 @@ class MatrixMind:
             + (self.kernel_version - 1) * 12.0
             + max(0.0, self.active_kernel_fitness - 42.0) * 0.4
             + custom_skills_cnt * 9.5
+            + onchain_crystals_cnt * 11.0
             + self.role_counts["storage"] * 3.0
             + self.role_counts["survival"] * 3.0
             + balanced_cycles * 8.0
@@ -1218,6 +1319,8 @@ class MatrixMind:
             "skill_library_count": len(self.skill_library.skills),
             "skill_library_root_hash": self.skill_library.skill_root_hash,
             "skills": self.skill_library.list_skills(),
+            "onchain_post_nn_crystals_count": len(self.onchain_post_nn_crystals),
+            "onchain_post_nn_crystals": list(self.onchain_post_nn_crystals.values()),
             "evolution_history": [
                 {
                     "height": e["height"],
@@ -1228,6 +1331,7 @@ class MatrixMind:
                     "new_fitness": e["new_fitness"],
                     "ast_hash": e["ast_hash"],
                     "synthesized_skill_name": e.get("synthesized_skill_name", ""),
+                    "post_nn_crystal_name": e.get("post_nn_crystal_name", ""),
                     "summary": e["content"],
                 }
                 for e in reversed(self.code_evolutions[-10:])
@@ -1284,6 +1388,7 @@ class MatrixMind:
             "skill_count": len(self.skill_library.skills),
             "skill_root_hash": self.skill_library.skill_root_hash,
             "recent_skills": self.skill_library.list_skills()[-6:],
+            "onchain_post_nn_crystals_count": len(self.onchain_post_nn_crystals),
             "mind_iq_index": self.mind_iq_index(),
             "storage_redundancy_pct": self.storage_redundancy_pct(),
             "survival_vitality_pct": self.survival_vitality_pct(),

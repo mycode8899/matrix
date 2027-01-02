@@ -507,6 +507,7 @@ class ThoughtStreamPulse:
     emergent_theta: float = 0.68
     salvaged_skills: list[dict[str, str]] | None = None
     salvaged_memories: list[dict[str, Any]] | None = None
+    salvaged_crystals: list[dict[str, str]] | None = None
     hop_ttl: int = 1
     pqc_pubkey_hex: str = ""
     pqc_signature_hex: str = ""

@@ -1,9 +1,10 @@
 """
-Matrix Core v0.9.0 — Next-Generation Post-Neural-Network AI & 10,000-Agent Scientific Crusade Engine:
-Mathematical Priors Over Brute-Force Fitting, Bitwise N-Tuple RAM-LUT / FSM Inference (0 Runtime MatMuls),
-API-Driven Symbolic Policy Compiler ("Heavy Exploration, Light Deployment"), plus 10K Fractal Crusade DAG &
-5-Domain Deterministic Referees (Math Lean 4, Physics SI/Noether, Chemistry IUPAC/Gibbs, Biology ORF/FBA, Software AST).
+Matrix Core v1.0.0 — Sovereign Post-Neural Self-Evolving AI Superorganism & 10K Scientific Crusade Engine:
+  - Post-Neural Autonomous Recursive Self-Evolution: DMN Sleep Myelination + 12-Case Fuzz/LKG On-Chain Crystal Sync
+    + Bitwise 8-Tuple RAM-LUT Synaptic Router + Neural-Independence Ratio North-Star Evolution;
+  - Mathematical Priors + Bitwise RAM-LUT / FSM Runtime (`0` Runtime Neural MatMuls);
+  - 10,000-Agent Fractal Crusade DAG & 5-Domain Deterministic Referees (Math Lean 4, Physics, Chemistry, Biology, Software).
 """
 
-__version__ = "0.9.0"
+__version__ = "1.0.0"
 CURRENCY_SYMBOL = "MTX"

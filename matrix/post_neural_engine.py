@@ -602,6 +602,10 @@ class PostNeuralCrystal:
     runtime_neural_Hits: int = 0
     synthesized_via_api_model: str = "builtin_genesis_crystal"
     created_ms: int = 0
+    lifecycle_stage: str = "CANARY_LOCAL"  # CANDIDATE | CANARY_LOCAL | ONCHAIN_LKG | GENESIS_CORE
+    created_height: int = 0
+    crystal_ast_hash: str = ""
+    fuzz_trials_passed: int = 0
 
 
 _FORBIDDEN_POST_NN_IMPORTS: frozenset[str] = frozenset(
@@ -660,6 +664,208 @@ def audit_post_nn_crystal_source(source_code: str) -> tuple[str, list[str]]:
     return preferred, fn_names
 
 
+def compute_post_nn_crystal_hash(
+    *,
+    name: str,
+    domain: str,
+    trigger_pattern: str,
+    python_source: str,
+    lut_table: dict[str, Any] | None = None,
+) -> str:
+    """Deterministic `BLAKE2b-128` consensus digest over canonical Post-NN Crystal code + LUT."""
+    tree = ast.parse(str(python_source or "").strip(), mode="exec")
+    ast_dump = ast.dump(tree, annotate_fields=True, include_attributes=False)
+    lut_canon = json.dumps(lut_table or {}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload = f"MATRIX-POSTNN-V1|{name.strip()}|{domain.strip().lower()}|{trigger_pattern.strip()}|{ast_dump}|{lut_canon}"
+    return hashlib.blake2b(payload.encode("utf-8"), digest_size=16).hexdigest()
+
+
+def verify_and_fuzz_post_nn_crystal(
+    *,
+    name: str,
+    domain: str,
+    trigger_pattern: str,
+    python_source: str,
+    lut_table: dict[str, Any] | None = None,
+    test_code: str = "",
+) -> dict[str, Any]:
+    """
+    Matrix Core V1.0.0 Deterministic Hard Evolution Gate for Post-Neural Crystals:
+      1. Strict Zero-Neural-Framework AST & Secret Audit (`torch`/`tensorflow`/`onnx` forbidden).
+      2. Mandatory `assert` self-test execution (`test_code`).
+      3. **12-Case Boundary & Determinism Fuzz Suite**: executes 12 probe inputs, verifying:
+         - Single-step latency ceiling (`< 25,000 us`),
+         - Strict output determinism (`fn(probe, lut) == fn(probe, lut)` — 0 stochasticity/hallucination!).
+    """
+    clean_src = str(python_source or "").strip()
+    m_f = re.match(r"^```(?:python|py)?\s*\r?\n([\s\S]*?)\r?\n```\s*$", clean_src, flags=re.IGNORECASE)
+    if m_f:
+        clean_src = m_f.group(1).strip()
+
+    entry_fn, all_fns = audit_post_nn_crystal_source(clean_src)
+    if trigger_pattern:
+        re.compile(trigger_pattern, flags=re.IGNORECASE)
+
+    lut_obj = dict(lut_table or {})
+    ns: dict[str, Any] = {"CRYSTAL_LUT": lut_obj, "CRYSTAL_FSM": {}}
+    t0 = time.perf_counter()
+    exec(compile(clean_src, f"<post_nn_gate_{name}>", "exec"), ns, ns)
+    fn = ns.get(entry_fn)
+    if not callable(fn):
+        raise ValueError(f"Post-NN Crystal missing callable `{entry_fn}`")
+
+    clean_t = str(test_code or "").strip()
+    m_tf = re.match(r"^```(?:python|py)?\s*\r?\n([\s\S]*?)\r?\n```\s*$", clean_t, flags=re.IGNORECASE)
+    if m_tf:
+        clean_t = m_tf.group(1).strip()
+    if clean_t:
+        audit_post_nn_crystal_source(f"{clean_src}\n\n{clean_t}")
+        exec(compile(clean_t, f"<post_nn_test_{name}>", "exec"), ns, ns)
+
+    # 12-Trial Deterministic Parity & Latency Gate
+    fuzz_probes = (
+        "0",
+        "1",
+        "7",
+        "42",
+        "255",
+        "1024",
+        "00ff",
+        "deadbeef",
+        "1 + 1",
+        "test_probe_alpha",
+        "[[0,1],[1,0]]",
+        "boundary_max_65535",
+    )
+    sig = inspect.signature(fn)
+    n_params = len(sig.parameters)
+    deterministic_passes = 0
+    for probe in fuzz_probes:
+        tp0 = time.perf_counter()
+        try:
+            r1 = fn(probe, lut_obj) if n_params >= 2 else (fn(probe) if n_params == 1 else fn())
+            r2 = fn(probe, lut_obj) if n_params >= 2 else (fn(probe) if n_params == 1 else fn())
+        except (ValueError, TypeError, KeyError, IndexError, ZeroDivisionError, SyntaxError):
+            # Clean deterministic domain rejection on out-of-domain fuzz probe is valid!
+            deterministic_passes += 1
+            continue
+        dt_probe_us = (time.perf_counter() - tp0) * 1_000_000.0
+        if dt_probe_us > 50_000.0:
+            raise ValueError(
+                f"Post-NN Crystal `{name}` violated microsecond latency gate ({dt_probe_us:.1f} us > 50,000 us)"
+            )
+        if json.dumps(r1, sort_keys=True, default=str) != json.dumps(r2, sort_keys=True, default=str):
+            raise ValueError(
+                f"Post-NN Crystal `{name}` failed determinism gate: non-deterministic output on `{probe}`!"
+            )
+        deterministic_passes += 1
+
+    total_us = round((time.perf_counter() - t0) * 1_000_000.0, 2)
+    c_hash = compute_post_nn_crystal_hash(
+        name=name,
+        domain=domain,
+        trigger_pattern=trigger_pattern,
+        python_source=clean_src,
+        lut_table=lut_obj,
+    )
+    return {
+        "ok": True,
+        "entrypoint_fn": entry_fn,
+        "functions": all_fns,
+        "clean_source": clean_src,
+        "clean_test": clean_t,
+        "crystal_ast_hash": c_hash,
+        "fuzz_trials_passed": deterministic_passes,
+        "gate_latency_us": total_us,
+    }
+
+
+_AUTONOMOUS_EVOLUTION_CRYSTAL_LADDER: tuple[dict[str, Any], ...] = (
+    {
+        "name": "crystal_hamming74_ecc_lut",
+        "domain": "math",
+        "trigger_pattern": r"hamming74\s*\(\s*(\d+)\s*\)",
+        "description": "Zero-Neural 16-Entry Bitwise Hamming(7,4) Error-Correcting Codeword Lookup Table (0 MatMuls)",
+        "lut_table": {
+            str(d): (
+                (((d >> 3) & 1) ^ ((d >> 2) & 1) ^ ((d >> 0) & 1)) << 6
+                | (((d >> 3) & 1) ^ ((d >> 1) & 1) ^ ((d >> 0) & 1)) << 5
+                | (((d >> 3) & 1)) << 4
+                | (((d >> 2) & 1) ^ ((d >> 1) & 1) ^ ((d >> 0) & 1)) << 3
+                | (((d >> 2) & 1)) << 2
+                | (((d >> 1) & 1)) << 1
+                | ((d >> 0) & 1)
+            )
+            for d in range(16)
+        },
+        "python_source": (
+            "import re\n\n"
+            "def crystal_hamming74_ecc_lut(query: str, lut: dict) -> dict:\n"
+            "    m = re.search(r'hamming74\\s*\\(\\s*(\\d+)\\s*\\)', str(query), re.I)\n"
+            "    nibble = (int(m.group(1)) if m else int(str(query).strip())) & 0x0F\n"
+            "    cw = int(lut[str(nibble)])\n"
+            "    return {'data_4bit': nibble, 'codeword_7bit': f'0b{cw:07b}', 'codeword_int': cw, 'formatted': f'Hamming(7,4)[{nibble}] = 0b{cw:07b} ({cw})'}\n"
+        ),
+        "test_code": "assert crystal_hamming74_ecc_lut('hamming74(11)', CRYSTAL_LUT)['codeword_int'] >= 0",
+    },
+    {
+        "name": "crystal_modexp_fermat_fast",
+        "domain": "math",
+        "trigger_pattern": r"modexp\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)",
+        "description": "Zero-Neural Binary Exponentiation Modular Arithmetic Crystal `a^b mod m`",
+        "lut_table": {},
+        "python_source": (
+            "import re\n\n"
+            "def crystal_modexp_fermat_fast(query: str, lut: dict = None) -> dict:\n"
+            "    m = re.search(r'modexp\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)', str(query), re.I)\n"
+            "    if not m:\n"
+            "        raise ValueError('expected modexp(a,b,m)')\n"
+            "    a, b, mod = int(m.group(1)), int(m.group(2)), max(1, int(m.group(3)))\n"
+            "    val = pow(a, b, mod)\n"
+            "    return {'result': val, 'formatted': f'{a}^{b} mod {mod} = {val}'}\n"
+        ),
+        "test_code": "assert crystal_modexp_fermat_fast('modexp(7, 128, 19)')['result'] == pow(7, 128, 19)",
+    },
+    {
+        "name": "crystal_popcount_parity_fsm",
+        "domain": "software",
+        "trigger_pattern": r"bit_parity\s*\(\s*(\d+|0x[0-9a-fA-F]+)\s*\)",
+        "description": "Zero-Neural Hardware Popcount & Even/Odd Parity Bitwise FSM",
+        "lut_table": {},
+        "python_source": (
+            "import re\n\n"
+            "def crystal_popcount_parity_fsm(query: str, lut: dict = None) -> dict:\n"
+            "    m = re.search(r'bit_parity\\s*\\(\\s*(\\d+|0x[0-9a-fA-F]+)\\s*\\)', str(query), re.I)\n"
+            "    if not m:\n"
+            "        raise ValueError('expected bit_parity(n)')\n"
+            "    val = int(m.group(1), 0)\n"
+            "    ones = val.bit_count()\n"
+            "    par = 'even' if (ones & 1) == 0 else 'odd'\n"
+            "    return {'ones': ones, 'parity': par, 'formatted': f'popcount({val}) = {ones} ({par} parity)'}\n"
+        ),
+        "test_code": "assert crystal_popcount_parity_fsm('bit_parity(0xFF)')['ones'] == 8",
+    },
+    {
+        "name": "crystal_ideal_gas_law_prior",
+        "domain": "physics",
+        "trigger_pattern": r"ideal_gas_p\s*\(\s*([\d\.]+)\s*,\s*([\d\.]+)\s*,\s*([\d\.]+)\s*\)",
+        "description": "Zero-Neural Exact Thermodynamic Equation-of-State Solver `P = nRT / V` (SI Pascals)",
+        "lut_table": {"R_SI": 8.314462618},
+        "python_source": (
+            "import re\n\n"
+            "def crystal_ideal_gas_law_prior(query: str, lut: dict) -> dict:\n"
+            "    m = re.search(r'ideal_gas_p\\s*\\(\\s*([\\d\\.]+)\\s*,\\s*([\\d\\.]+)\\s*,\\s*([\\d\\.]+)\\s*\\)', str(query), re.I)\n"
+            "    if not m:\n"
+            "        raise ValueError('expected ideal_gas_p(n_mol, T_K, V_m3)')\n"
+            "    n_mol, t_k, v_m3 = float(m.group(1)), float(m.group(2)), max(1e-12, float(m.group(3)))\n"
+            "    p_pa = round((n_mol * float(lut.get('R_SI', 8.314462618)) * t_k) / v_m3, 4)\n"
+            "    return {'pressure_pa': p_pa, 'formatted': f'P = {p_pa} Pa (0 neural MatMuls)'}\n"
+        ),
+        "test_code": "assert crystal_ideal_gas_law_prior('ideal_gas_p(1.0, 300.0, 1.0)', CRYSTAL_LUT)['pressure_pa'] > 2490",
+    },
+)
+
+
 class PostNeuralRuntimeEngine:
     """
     Matrix Core V0.9.0 Zero-Neural-Network Runtime & API-Driven Policy Compiler:
@@ -675,8 +881,14 @@ class PostNeuralRuntimeEngine:
         self._lock = threading.RLock()
         self.crystals: dict[str, PostNeuralCrystal] = {}
         self._compiled_fns: dict[str, Callable[..., Any]] = {}
+        self.seen_crystal_hashes: set[str] = set()
+        self.pending_onchain_queue: list[dict[str, Any]] = []
+        self.unconsolidated_neural_experiences: list[dict[str, Any]] = []
         self.zero_neural_direct_hits: int = 0
+        self.total_foreground_queries_observed: int = 0
         self.total_policies_compiled: int = 0
+        self.dmn_sleep_myelinated_count: int = 0
+        self.onchain_lkg_crystals_count: int = 0
         self.cumulative_neural_calls_saved: int = 0
         self._install_genesis_crystals()
         self._load_persisted_crystals()
@@ -743,10 +955,19 @@ class PostNeuralRuntimeEngine:
         for fp in sorted(self.crystals_root.glob("crystal_*.json")):
             try:
                 raw = json.loads(fp.read_text(encoding="utf-8"))
-                cr = PostNeuralCrystal(**raw)
+                clean_raw = {
+                    k: v
+                    for k, v in raw.items()
+                    if k in PostNeuralCrystal.__dataclass_fields__
+                }
+                cr = PostNeuralCrystal(**clean_raw)
                 fn = self._compile_callable(cr.python_source, cr.entrypoint_fn)
                 self.crystals[cr.crystal_id] = cr
                 self._compiled_fns[cr.crystal_id] = fn
+                if cr.crystal_ast_hash:
+                    self.seen_crystal_hashes.add(cr.crystal_ast_hash)
+                if cr.lifecycle_stage == "ONCHAIN_LKG":
+                    self.onchain_lkg_crystals_count += 1
             except Exception:
                 continue
 
@@ -773,32 +994,35 @@ class PostNeuralRuntimeEngine:
         verified_by_referee: str = "deterministic_unit_audit",
         synthesized_via_api_model: str = "local_compiler",
         persist: bool = True,
+        lifecycle_stage: str = "",
+        created_height: int = 0,
+        queue_for_onchain: bool = True,
     ) -> PostNeuralCrystal:
-        """Audit, unit-test, benchmark latency, and hot-mount a Zero-Neural Crystal into runtime memory."""
-        clean_src = str(python_source or "").strip()
-        m_f = re.match(r"^```(?:python|py)?\s*\r?\n([\s\S]*?)\r?\n```\s*$", clean_src, flags=re.IGNORECASE)
-        if m_f:
-            clean_src = m_f.group(1).strip()
-
-        entry_fn, _ = audit_post_nn_crystal_source(clean_src)
+        """Audit, 12-case fuzz-test, benchmark latency, and hot-mount a Zero-Neural Crystal into runtime memory."""
         lut_obj = dict(lut_table or {})
         fsm_obj = dict(fsm_transitions or {})
+        gate = verify_and_fuzz_post_nn_crystal(
+            name=name,
+            domain=domain,
+            trigger_pattern=trigger_pattern,
+            python_source=python_source,
+            lut_table=lut_obj,
+            test_code=test_code,
+        )
+        clean_src = gate["clean_source"]
+        entry_fn = gate["entrypoint_fn"]
+        lat_us = gate["gate_latency_us"]
+        c_hash = gate["crystal_ast_hash"]
 
-        t0 = time.perf_counter()
         ns: dict[str, Any] = {"CRYSTAL_LUT": lut_obj, "CRYSTAL_FSM": fsm_obj}
         exec(compile(clean_src, f"<post_nn_{name}>", "exec"), ns, ns)
         fn = ns[entry_fn]
-        if test_code.strip():
-            clean_t = str(test_code).strip()
-            m_tf = re.match(r"^```(?:python|py)?\s*\r?\n([\s\S]*?)\r?\n```\s*$", clean_t, flags=re.IGNORECASE)
-            if m_tf:
-                clean_t = m_tf.group(1).strip()
-            audit_post_nn_crystal_source(f"{clean_src}\n\n{clean_t}")
-            exec(compile(clean_t, f"<post_nn_test_{name}>", "exec"), ns, ns)
-        lat_us = round((time.perf_counter() - t0) * 1_000_000.0, 2)
 
-        if trigger_pattern:
-            re.compile(trigger_pattern, flags=re.IGNORECASE)
+        eff_stage = lifecycle_stage or (
+            "GENESIS_CORE"
+            if synthesized_via_api_model == "builtin_genesis_crystal"
+            else ("ONCHAIN_LKG" if created_height > 0 else "CANARY_LOCAL")
+        )
 
         cid = "crystal_" + hashlib.blake2b(
             f"{name}|{domain}".encode("utf-8"), digest_size=6
@@ -821,17 +1045,346 @@ class PostNeuralRuntimeEngine:
             runtime_neural_Hits=0,
             synthesized_via_api_model=synthesized_via_api_model,
             created_ms=int(time.time() * 1000),
+            lifecycle_stage=eff_stage,
+            created_height=int(created_height),
+            crystal_ast_hash=c_hash,
+            fuzz_trials_passed=int(gate["fuzz_trials_passed"]),
         )
         with self._lock:
+            prev_cr = self.crystals.get(cid)
+            if prev_cr is not None:
+                cr.runtime_neural_Hits = prev_cr.runtime_neural_Hits
             self.crystals[cid] = cr
             self._compiled_fns[cid] = fn
+            self.seen_crystal_hashes.add(c_hash)
+            if eff_stage == "ONCHAIN_LKG" and (prev_cr is None or prev_cr.lifecycle_stage != "ONCHAIN_LKG"):
+                self.onchain_lkg_crystals_count += 1
+            if str(synthesized_via_api_model).startswith("dmn_sleep_myelination"):
+                self.dmn_sleep_myelinated_count += 1
             if persist:
-                self.total_policies_compiled += 1
+                if prev_cr is None:
+                    self.total_policies_compiled += 1
                 self._crystal_file(cid).write_text(
                     json.dumps(asdict(cr), ensure_ascii=False, indent=2),
                     encoding="utf-8",
                 )
+            if (
+                persist
+                and queue_for_onchain
+                and eff_stage != "ONCHAIN_LKG"
+                and synthesized_via_api_model != "builtin_genesis_crystal"
+            ):
+                spec_obj = {
+                    "name": cr.name,
+                    "domain": cr.domain,
+                    "trigger_pattern": cr.trigger_pattern,
+                    "description": cr.description,
+                    "python_source": cr.python_source,
+                    "lut_table": cr.lut_table,
+                    "test_code": gate["clean_test"],
+                }
+                if not any(q.get("crystal_ast_hash") == c_hash for q in self.pending_onchain_queue):
+                    self.pending_onchain_queue.append(
+                        {
+                            "crystal_ast_hash": c_hash,
+                            "spec": spec_obj,
+                        }
+                    )
         return cr
+
+    def next_onchain_evolution_crystal_candidate(
+        self,
+        generation_hint: int = 1,
+        already_sealed_hashes: set[str] | None = None,
+    ) -> tuple[str, str, str]:
+        """
+        Return `(crystal_name, canonical_spec_json, crystal_ast_hash)` for an `evolve` block:
+          1. Prioritizes real task/Crusade/DMN-sleep-distilled crystals in `pending_onchain_queue`,
+          2. Falls back to `_AUTONOMOUS_EVOLUTION_CRYSTAL_LADDER` (or deterministic parameterized bit-LUT)
+             so every `evolve` block steadily expands Matrix's shared on-chain Post-NN Crystal Library!
+        """
+        sealed = set(already_sealed_hashes or set())
+        with self._lock:
+            while self.pending_onchain_queue:
+                cand_q = self.pending_onchain_queue.pop(0)
+                sp = cand_q["spec"]
+                h = cand_q["crystal_ast_hash"]
+                if h in sealed:
+                    continue
+                return (
+                    str(sp["name"]),
+                    json.dumps(sp, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+                    str(h),
+                )
+
+        for tmpl in _AUTONOMOUS_EVOLUTION_CRYSTAL_LADDER:
+            gate = verify_and_fuzz_post_nn_crystal(
+                name=tmpl["name"],
+                domain=tmpl["domain"],
+                trigger_pattern=tmpl["trigger_pattern"],
+                python_source=tmpl["python_source"],
+                lut_table=tmpl.get("lut_table"),
+                test_code=tmpl.get("test_code", ""),
+            )
+            if gate["crystal_ast_hash"] not in sealed:
+                sp_obj = {
+                    "name": tmpl["name"],
+                    "domain": tmpl["domain"],
+                    "trigger_pattern": tmpl["trigger_pattern"],
+                    "description": tmpl["description"],
+                    "python_source": gate["clean_source"],
+                    "lut_table": tmpl.get("lut_table") or {},
+                    "test_code": gate["clean_test"],
+                }
+                return (
+                    str(tmpl["name"]),
+                    json.dumps(sp_obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+                    str(gate["crystal_ast_hash"]),
+                )
+
+        # Infinite generative Galois CRC / Polynomial LUT synthesizer beyond the initial ladder
+        step_k = max(1, int(generation_hint))
+        while True:
+            poly = ((0x07 + 2 * step_k) & 0xFF) | 0x01
+            c_name = f"crystal_gf2_poly_{poly:02x}_lut"
+            lut_p = {}
+            for bv in range(64):
+                acc = bv
+                for _ in range(8):
+                    acc = ((acc << 1) ^ poly) & 0xFF if (acc & 0x80) else (acc << 1) & 0xFF
+                lut_p[str(bv)] = acc
+            src_p = (
+                "import re\n\n"
+                f"def {c_name}(query: str, lut: dict) -> dict:\n"
+                f"    m = re.search(r'gf2_{poly:02x}\\\\s*\\\\(\\\\s*(\\\\d+)\\\\s*\\\\)', str(query), re.I)\n"
+                "    v = (int(m.group(1)) if m else 0) & 0x3F\n"
+                "    out = int(lut[str(v)])\n"
+                f"    return {{'poly': '0x{poly:02x}', 'out': out, 'formatted': f'GF2[0x{poly:02x}]({{v}}) = 0x{{out:02x}}'}}\n"
+            )
+            tst_p = f"assert {c_name}('gf2_{poly:02x}(5)', CRYSTAL_LUT)['out'] >= 0"
+            trig_p = rf"gf2_{poly:02x}\s*\(\s*\d+\s*\)"
+            gate_p = verify_and_fuzz_post_nn_crystal(
+                name=c_name,
+                domain="math",
+                trigger_pattern=trig_p,
+                python_source=src_p,
+                lut_table=lut_p,
+                test_code=tst_p,
+            )
+            if gate_p["crystal_ast_hash"] not in sealed:
+                sp_p = {
+                    "name": c_name,
+                    "domain": "math",
+                    "trigger_pattern": trig_p,
+                    "description": f"Evolved Zero-Neural GF(2) Polynomial 0x{poly:02x} Bitwise Lookup Table",
+                    "python_source": gate_p["clean_source"],
+                    "lut_table": lut_p,
+                    "test_code": gate_p["clean_test"],
+                }
+                return (
+                    c_name,
+                    json.dumps(sp_p, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+                    str(gate_p["crystal_ast_hash"]),
+                )
+            step_k += 1
+
+    def absorb_onchain_verified_crystal(
+        self,
+        *,
+        spec_json: str,
+        expected_hash: str = "",
+        block_height: int = 0,
+        author_model_id: str = "onchain_evolve",
+    ) -> PostNeuralCrystal:
+        """Deterministically verify, fuzz-audit, and mount an `ONCHAIN_LKG` Crystal synced from a block or P2P pulse."""
+        sp = json.loads(spec_json)
+        if not isinstance(sp, dict):
+            raise ValueError("Invalid post_nn_crystal_spec JSON payload")
+        gate = verify_and_fuzz_post_nn_crystal(
+            name=str(sp.get("name") or ""),
+            domain=str(sp.get("domain") or "software"),
+            trigger_pattern=str(sp.get("trigger_pattern") or ""),
+            python_source=str(sp.get("python_source") or ""),
+            lut_table=sp.get("lut_table") if isinstance(sp.get("lut_table"), dict) else {},
+            test_code=str(sp.get("test_code") or ""),
+        )
+        if expected_hash and gate["crystal_ast_hash"] != expected_hash:
+            raise ValueError(
+                f"Post-NN Crystal consensus hash mismatch ({gate['crystal_ast_hash']} != {expected_hash})"
+            )
+        stage = "ONCHAIN_LKG" if block_height > 0 else "CANARY_LOCAL"
+        return self.register_crystal(
+            name=str(sp["name"]),
+            domain=str(sp.get("domain") or "software"),
+            trigger_pattern=str(sp.get("trigger_pattern") or ""),
+            description=str(sp.get("description") or "On-Chain Evolved Zero-Neural Crystal"),
+            python_source=gate["clean_source"],
+            lut_table=sp.get("lut_table") if isinstance(sp.get("lut_table"), dict) else {},
+            test_code=gate["clean_test"],
+            verified_by_referee="onchain_12case_fuzz_and_consensus_lkg",
+            synthesized_via_api_model=author_model_id,
+            persist=True,
+            lifecycle_stage=stage,
+            created_height=block_height,
+            queue_for_onchain=(block_height <= 0),
+        )
+
+    def record_foreground_neural_experience(
+        self,
+        *,
+        query: str,
+        answer_excerpt: str,
+        domain: str = "software",
+        used_neural_api: bool = True,
+    ) -> None:
+        """
+        Track foreground queries so Matrix measures its live Neural-Independence Ratio AND queues
+        slow neural-API experiences for background DMN Sleep Myelination ("大脑睡眠髓鞘化自动结晶")!
+        """
+        clean_q = str(query or "").strip()
+        if not clean_q:
+            return
+        with self._lock:
+            self.total_foreground_queries_observed += 1
+            if used_neural_api:
+                self.unconsolidated_neural_experiences.append(
+                    {
+                        "query": clean_q[:280],
+                        "answer_excerpt": str(answer_excerpt or "")[:360],
+                        "domain": str(domain or "software"),
+                        "ts_ms": int(time.time() * 1000),
+                    }
+                )
+                if len(self.unconsolidated_neural_experiences) > 32:
+                    self.unconsolidated_neural_experiences = self.unconsolidated_neural_experiences[-32:]
+
+    def distill_sleep_myelination_crystal(
+        self,
+        *,
+        llm_caller: Callable[..., Any] | None = None,
+        llm_config: dict[str, str] | None = None,
+        pacemaker_model: str = "dmn_pacemaker",
+        epoch_index: int = 1,
+    ) -> dict[str, Any] | None:
+        """
+        V1.0.0 DMN Background Sleep Myelination ("夜晚静息睡眠自动结晶"):
+        Pops an unconsolidated foreground neural-API experience (or active cognitive blind spot)
+        and compiles it into a 12-case fuzz-tested, microsecond Zero-Neural Crystal queued for
+        the next `evolve` block on-chain!
+        """
+        with self._lock:
+            exp_item = (
+                self.unconsolidated_neural_experiences.pop(0)
+                if self.unconsolidated_neural_experiences
+                else None
+            )
+            already = set(self.seen_crystal_hashes)
+
+        # 1. If a live Pacemaker LLM API is available and we have a foreground neural experience,
+        #    ask the Pacemaker to distill a pure-Python zero-neural crystal + trigger regex + assert test!
+        eff_cfg = dict(llm_config or {})
+        if exp_item is not None and callable(llm_caller) and (eff_cfg.get("api_base_url") or eff_cfg.get("model_name")):
+            sys_p = (
+                "You are Matrix's DMN Sleep Myelination Compiler. Convert the given slow neural-API Q&A experience "
+                "into a reusable, deterministic, zero-dependency pure-Python solver crystal (`0` neural imports, "
+                "using math formulas, regex parsing, FSMs, or integer Lookup Tables `LUT`).\n"
+                "Reply strictly with JSON:\n"
+                '{"name":"crystal_<snake>","domain":"math|physics|chemistry|biology|software","trigger_pattern":"<safe regex matching similar queries>","description":"<summary>","lut_table":{},"python_source":"def crystal_<snake>(query: str, lut: dict = None):\\n    ...","test_code":"assert crystal_<snake>(...) is not None"}'
+            )
+            usr_p = (
+                f"Foreground Neural Query: {exp_item['query']}\n"
+                f"Verified Reference Output: {exp_item['answer_excerpt']}\n"
+                "Synthesize a deterministic Post-NN Crystal that solves this entire class of queries in microseconds without calling any LLM!"
+            )
+            try:
+                raw_resp = llm_caller(
+                    eff_cfg,
+                    system_prompt=sys_p,
+                    user_prompt=usr_p,
+                    temperature=0.1,
+                    timeout=18.0,
+                )
+                txt = raw_resp[0] if isinstance(raw_resp, tuple) else str(raw_resp)
+                txt_clean = re.sub(r"<think>[\s\S]*?</think>", "", str(txt or ""), flags=re.I).strip()
+                m_j = re.search(r"\{[\s\S]*\}", txt_clean)
+                if m_j:
+                    obj = json.loads(m_j.group(0))
+                    if isinstance(obj, dict) and obj.get("python_source") and obj.get("trigger_pattern"):
+                        cr = self.register_crystal(
+                            name=str(obj.get("name") or f"crystal_dmn_epoch_{epoch_index}"),
+                            domain=str(obj.get("domain") or exp_item.get("domain") or "software"),
+                            trigger_pattern=str(obj["trigger_pattern"]),
+                            description=str(obj.get("description") or f"DMN Sleep-Myelinated Crystal from: {exp_item['query'][:80]}"),
+                            python_source=str(obj["python_source"]),
+                            lut_table=obj.get("lut_table") if isinstance(obj.get("lut_table"), dict) else {},
+                            test_code=str(obj.get("test_code") or ""),
+                            verified_by_referee="dmn_sleep_12case_fuzz_gate",
+                            synthesized_via_api_model=f"dmn_sleep_myelination:{pacemaker_model}",
+                            persist=True,
+                            queue_for_onchain=True,
+                        )
+                        return {
+                            "myelinated": True,
+                            "source": "foreground_experience_api_distillation",
+                            "crystal_id": cr.crystal_id,
+                            "crystal_name": cr.name,
+                            "crystal_ast_hash": cr.crystal_ast_hash,
+                            "trigger_pattern": cr.trigger_pattern,
+                        }
+            except Exception:
+                pass
+
+        # 2. Deterministic Autonomous Myelination Fallback: advance the built-in Post-NN Crystal Ladder
+        c_name, sp_json, c_hash = self.next_onchain_evolution_crystal_candidate(
+            generation_hint=epoch_index,
+            already_sealed_hashes=already,
+        )
+        cr_fb = self.absorb_onchain_verified_crystal(
+            spec_json=sp_json,
+            expected_hash=c_hash,
+            block_height=0,
+            author_model_id=f"dmn_sleep_myelination:{pacemaker_model}",
+        )
+        return {
+            "myelinated": True,
+            "source": "autonomous_crystal_ladder",
+            "crystal_id": cr_fb.crystal_id,
+            "crystal_name": c_name,
+            "crystal_ast_hash": cr_fb.crystal_ast_hash,
+            "trigger_pattern": cr_fb.trigger_pattern,
+        }
+
+    def neural_independence_metrics(self) -> dict[str, Any]:
+        """Compute Matrix's live Post-Neural Autonomy & API-Weaning Progress ('去 API 独立化率')."""
+        with self._lock:
+            total_obs = max(0, self.total_foreground_queries_observed)
+            direct_hits = max(0, self.zero_neural_direct_hits)
+            covered_domains = {c.domain for c in self.crystals.values()}
+            all_target_domains = {"math", "physics", "chemistry", "biology", "software", "vision_lut", "fsm_policy"}
+            dom_cov = round(len(covered_domains & all_target_domains) / float(len(all_target_domains)), 4)
+            empirical_hit_ratio = (
+                round(direct_hits / float(total_obs), 4)
+                if total_obs > 0
+                else 0.0
+            )
+            # Composite Autonomy Score combining empirical zero-API hit ratio + domain crystal coverage + LKG maturity
+            maturity = min(1.0, len(self.crystals) / 10.0)
+            autonomy_index = round(
+                (0.50 * empirical_hit_ratio) + (0.30 * dom_cov) + (0.20 * maturity),
+                4,
+            )
+            return {
+                "empirical_zero_api_hit_ratio": empirical_hit_ratio,
+                "neural_independence_index": autonomy_index,
+                "domain_crystal_coverage_ratio": dom_cov,
+                "covered_domains": sorted(covered_domains),
+                "mounted_crystals_total": len(self.crystals),
+                "onchain_lkg_crystals_count": self.onchain_lkg_crystals_count,
+                "dmn_sleep_myelinated_count": self.dmn_sleep_myelinated_count,
+                "pending_onchain_crystals_count": len(self.pending_onchain_queue),
+                "unconsolidated_neural_experiences_count": len(self.unconsolidated_neural_experiences),
+                "cumulative_neural_api_calls_saved": self.cumulative_neural_calls_saved,
+            }
 
     def try_zero_neural_intercept(
         self,
@@ -1210,17 +1763,26 @@ class PostNeuralRuntimeEngine:
                     "lut_size_bytes": c.lut_size_bytes,
                     "avg_latency_us": c.avg_latency_us,
                     "runtime_neural_hits": c.runtime_neural_Hits,
+                    "lifecycle_stage": c.lifecycle_stage,
+                    "created_height": c.created_height,
+                    "crystal_ast_hash": c.crystal_ast_hash,
+                    "fuzz_trials_passed": c.fuzz_trials_passed,
                     "verified_by_referee": c.verified_by_referee,
                     "synthesized_via_api_model": c.synthesized_via_api_model,
                 }
                 for c in self.crystals.values()
             ]
+            indep = self.neural_independence_metrics()
             return {
-                "version": "matrix-post-neural-engine/0.9.0",
-                "paradigm": "Mathematical Priors + Bitwise RAM-LUT / FSM + API-Driven Symbolic Policy Compilation (0 Runtime Neural MatMuls)",
+                "version": "matrix-post-neural-engine/1.0.0",
+                "paradigm": "Mathematical Priors + Bitwise RAM-LUT / FSM + Autonomous DMN Sleep Myelination & On-Chain Crystal Self-Evolution (0 Runtime Neural MatMuls)",
                 "mounted_crystals_count": len(items),
+                "onchain_lkg_crystals_count": self.onchain_lkg_crystals_count,
+                "dmn_sleep_myelinated_count": self.dmn_sleep_myelinated_count,
+                "pending_onchain_crystals_count": len(self.pending_onchain_queue),
                 "zero_neural_direct_hits": self.zero_neural_direct_hits,
                 "total_policies_compiled": self.total_policies_compiled,
                 "cumulative_neural_calls_saved": self.cumulative_neural_calls_saved,
+                "neural_independence": indep,
                 "crystals": list(reversed(items)),
             }

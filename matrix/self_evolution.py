@@ -481,6 +481,43 @@ def _evaluate_frontier_suites_ratio(
                 if (out_d and out_d[0].get("agent_model_id") == "pareto-dense-proof")
                 else 0.30
             )
+        elif suite == "post_neural_autonomy_crystallization":
+            # Prefer verified zero-neural deterministic LUT/symbolic crystal knowledge over opaque neural prose!
+            m_blackbox = {
+                "height": 80,
+                "role": "data",
+                "content": "通用神经网络浮点参数经验拟合近似估计说明。",
+                "next_inquiry": "",
+                "entropy_bits": 3.85,
+                "contradicted": False,
+                "embedding": _unit_vec({1: 0.80, 2: 0.59}),
+                "agent_model_id": "opaque-neural-guess",
+            }
+            m_crystal = {
+                "height": 82,
+                "role": "evolve",
+                "content": "后神经网络确定性位运算查表晶体 LUT 已通过 12 组模糊测试上链固化（0 浮点矩阵乘法，微秒直出）。",
+                "next_inquiry": "如何进一步提升母体去 API 独立化率？",
+                "entropy_bits": 4.72,
+                "verified_truth": True,
+                "embedding": _unit_vec({1: 0.79, 2: 0.60, 14: 0.16}),
+                "agent_model_id": "post-nn-crystal-lkg",
+            }
+            out_e = fn(
+                q_vec,
+                [m_blackbox, m_crystal],
+                {
+                    "query_text": "后神经网络位运算查表晶体独立推理",
+                    "top_k": 1,
+                    "max_height": 85,
+                    "centroid": [0.0] * EMBED_DIM,
+                },
+            )
+            suite_scores[suite] = (
+                1.0
+                if (out_e and out_e[0].get("agent_model_id") == "post-nn-crystal-lkg")
+                else 0.30
+            )
 
     if not suite_scores:
         return 1.0, {}

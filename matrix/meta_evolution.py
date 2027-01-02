@@ -73,6 +73,7 @@ FRONTIER_CHALLENGE_CATALOG: tuple[str, ...] = (
     "multi_hop_inquiry_chain",
     "metacognitive_blindspot_focus",
     "pareto_signal_density",
+    "post_neural_autonomy_crystallization",
 )
 
 ARCHITECTURE_HOOK_SLOTS: tuple[str, ...] = (
