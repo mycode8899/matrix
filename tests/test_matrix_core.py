@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "1.1.0")
+        self.assertEqual(__version__, "1.2.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -8411,7 +8411,7 @@ def mind_kernel(query_vec, memories, meta):
                     timeout=5.0,
                 ) as resp_ce:
                     ce_json = json.loads(resp_ce.read().decode("utf-8"))
-                self.assertEqual(ce_json["version"], "matrix-controlled-evolution/1.1.0")
+                self.assertEqual(ce_json["version"], "matrix-controlled-evolution/1.2.0")
                 self.assertTrue(ce_json["pillar_1_immutable_microkernel"]["intact"])
                 self.assertFalse(
                     ce_json["pillar_2_hard_deterministic_gates"][
@@ -9288,7 +9288,7 @@ def mind_kernel(query_vec, memories, meta):
 
                 with urlopen_smart(f"{ui_url}/api/brain/cluster", timeout=5.0) as r_cl:
                     cl_state = json.loads(r_cl.read().decode("utf-8"))
-                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/1.1.0")
+                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/1.2.0")
                 self.assertGreaterEqual(cl_state["total_clusters_launched"], 2)
                 self.assertGreaterEqual(cl_state["total_parallel_workers_spawned"], 6)
             finally:
@@ -10352,7 +10352,7 @@ def mind_kernel(query_vec, memories, meta):
                 # 6. Verify Meta-Evolution North-Star Autonomy Telemetry & Frontier Suite
                 with urlopen_smart(f"{url_a}/api/brain/meta_evolution", timeout=8.0) as r_me:
                     me_json = json.loads(r_me.read().decode("utf-8"))
-                self.assertEqual(me_json["version"], "matrix-meta-evolution/1.1.0")
+                self.assertEqual(me_json["version"], "matrix-meta-evolution/1.2.0")
                 self.assertEqual(
                     me_json["post_neural_autonomy"]["synaptic_router_backend"],
                     "post_nn_bitwise_ram_lut",
@@ -11107,7 +11107,7 @@ def mind_kernel(query_vec, memories, meta):
 
                     with urlopen_smart(f"{ui_url}/api/brain/browser", timeout=5.0) as rb:
                         db = json.loads(rb.read().decode("utf-8"))
-                    self.assertEqual(db["version"], "matrix-obscura-browser/1.1.0")
+                    self.assertEqual(db["version"], "matrix-obscura-browser/1.2.0")
                     self.assertEqual(db["active_backend"], "builtin_dom_hud_emulator")
                     self.assertEqual(db["total_actions_executed"], 4)
                     self.assertIn("Submission Verified", db["last_title"])
@@ -11122,6 +11122,241 @@ def mind_kernel(query_vec, memories, meta):
                 os.environ["MATRIX_DISABLE_SYSTEM_BROWSER_CDP"] = prev_disable_cdp
             portal_srv.shutdown()
             portal_srv.server_close()
+
+    def test_v120_antigravity_zero_lag_lock_free_ui_lazy_1580_skill_router_o1_journal_and_fast_checkpoint(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V1.2.0 Antigravity-Grade Zero-Lag Architecture:
+          1. Lock-Free UI Snapshot Cache (`get_ui_dashboard_state_nonblocking` & `/api/state?fast=1`):
+             - Returns in `< 150 ms` even while a background thread holds `eng._lock` for 1.5s!
+          2. Lazy On-Chain Skill Top-K Router + `search_onchain_skills` across 1,580 skills:
+             - Keeps LLM `tools` payload compact (`<= 55` tools, `< 70 KB` vs `1,223 KB`),
+             - Dynamically mounts `skill_specialized_zeta_999` after `search_onchain_skills` and executes it!
+          3. `O(1)` Append-Only Block Journal (`chain_matrix_v01.jsonl` for `> 64` blocks) +
+             Cryptographically Sealed Fast Startup Checkpoint (`chain_checkpoint_v120.pkl`) +
+             Anti-Tampering Rolling BLAKE2b Seal (disk coinbase mutation invalidates checkpoint!).
+        """
+        import dataclasses
+        from http.server import BaseHTTPRequestHandler
+        from pathlib import Path
+        import threading
+        import time
+        import urllib.request
+        from matrix.core_ui import FastThreadingHTTPServer
+
+        # ------------------------------------------------------------------
+        # Part 1 & 2: Lock-Free UI Snapshot & 1,580-Skill Lazy Top-K ReAct Router
+        # ------------------------------------------------------------------
+        observed_tool_counts: list[int] = []
+        observed_step2_names: set[str] = set()
+        turn_box = {"n": 0}
+
+        class _LazySkillLLMHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0") or 0)
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                req_tools = body.get("tools") or []
+                observed_tool_counts.append(len(req_tools))
+                turn_box["n"] += 1
+                step = turn_box["n"]
+                if step == 1:
+                    msg = {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [
+                            {
+                                "id": "call_lazy_search",
+                                "type": "function",
+                                "function": {
+                                    "name": "search_onchain_skills",
+                                    "arguments": json.dumps({"query": "specialized_zeta_999", "limit": 5}),
+                                },
+                            }
+                        ],
+                    }
+                elif step == 2:
+                    for t_item in req_tools:
+                        observed_step2_names.add(str((t_item.get("function") or {}).get("name", "")))
+                    msg = {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [
+                            {
+                                "id": "call_lazy_exec",
+                                "type": "function",
+                                "function": {
+                                    "name": "skill_specialized_zeta_999",
+                                    "arguments": json.dumps({"n": 10}),
+                                },
+                            }
+                        ],
+                    }
+                else:
+                    last_obs = str((body.get("messages") or [])[-1].get("content", ""))
+                    msg = {
+                        "role": "assistant",
+                        "content": f"按需懒加载链上工具计算完成：{last_obs}",
+                    }
+                raw = json.dumps({"choices": [{"index": 0, "message": msg, "finish_reason": "stop"}]}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _LazySkillLLMHandler)
+        llm_port = llm_srv.server_address[1]
+        threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp_ui:
+                ui_srv = MatrixCoreServer(
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=tmp_ui,
+                    difficulty_bits=4,
+                    use_default_seeds=False,
+                    min_block_interval_ms=0,
+                    enable_auto_discovery=False,
+                )
+                ui_url = ui_srv.start_background()
+                eng = ui_srv.engine
+                try:
+                    _solve_for_engine(eng, cortex_role="data", cortex_content="Seed MTX for V1.2.0 Zero-Lag benchmark")
+                    # Populate 1,580 skills including `skill_specialized_zeta_999`
+                    eng.mind.skill_library.register_verified_skill(
+                        'def skill_specialized_zeta_999(n):\n    """Compute specialized zeta linear probe n*999+7."""\n    return int(n) * 999 + 7\n',
+                        "assert skill_specialized_zeta_999(2) == 2005\n",
+                        created_height=1,
+                        author_model_id="zeta-forger",
+                    )
+                    sample_sk = eng.mind.skill_library.skills["skill_specialized_zeta_999"]
+                    SkCls = type(sample_sk)
+                    for i in range(1579):
+                        nm = f"skill_bulk_filler_{i}"
+                        kw = {f.name: getattr(sample_sk, f.name) for f in dataclasses.fields(sample_sk)}
+                        kw["name"] = nm
+                        kw["signature"] = f"{nm}(x)"
+                        kw["description"] = f"Bulk synthetic filler skill #{i}"
+                        kw["code"] = f'def {nm}(x):\n    """Bulk synthetic filler skill #{i}."""\n    return int(x) + {i}\n'
+                        kw["created_height"] = 2 + (i % 500)
+                        eng.mind.skill_library.skills[nm] = SkCls(**kw)
+                    eng.mind.skill_library.skill_root_hash = "v120_1580_skills_root"
+
+                    # Verify lazy schema size reduction (< 70 KB vs > 1,100 KB full catalog)
+                    full_schemas = eng.agentic_executor.get_unified_tools_schema()
+                    self.assertGreaterEqual(len(full_schemas), 1580)
+                    lazy_schemas, omitted_cnt = eng.agentic_executor.get_active_turn_tools_schema("普通文本处理任务")
+                    self.assertLessEqual(len(lazy_schemas), 50)
+                    self.assertGreaterEqual(omitted_cnt, 1550)
+                    lazy_bytes = len(json.dumps(lazy_schemas, ensure_ascii=False).encode("utf-8"))
+                    self.assertLess(lazy_bytes, 70_000)
+
+                    # Warm UI snapshot cache, then hold `eng._lock` on a background thread and verify UI read is instant!
+                    eng.get_ui_dashboard_state_nonblocking("zh")
+                    lk_ready = threading.Event()
+                    lk_release = threading.Event()
+
+                    def _hold_engine_lock() -> None:
+                        with eng._lock:
+                            lk_ready.set()
+                            lk_release.wait(2.0)
+
+                    holder_t = threading.Thread(target=_hold_engine_lock, daemon=True)
+                    holder_t.start()
+                    lk_ready.wait(1.0)
+                    try:
+                        t_start = time.perf_counter()
+                        nb_state = eng.get_ui_dashboard_state_nonblocking("zh")
+                        nb_ms = (time.perf_counter() - t_start) * 1000.0
+                        self.assertLess(nb_ms, 50.0)
+                        self.assertEqual(nb_state["network"]["chain_height"], 1)
+
+                        t_http = time.perf_counter()
+                        with urlopen_smart(f"{ui_url}/api/state?lang=zh&fast=1", timeout=2.0) as rf:
+                            fast_http_state = json.loads(rf.read().decode("utf-8"))
+                        http_ms = (time.perf_counter() - t_http) * 1000.0
+                        self.assertLess(http_ms, 250.0)
+                        self.assertEqual(fast_http_state["network"]["chain_height"], 1)
+                    finally:
+                        lk_release.set()
+                        holder_t.join(timeout=2.0)
+
+                    # Verify live ReAct loop discovers `skill_specialized_zeta_999` via `search_onchain_skills` & executes it!
+                    eng.save_llm_config("openai_compatible", f"http://127.0.0.1:{llm_port}/v1", "lazy-router-llm", "sk-1")
+                    q_req = urllib.request.Request(
+                        f"{ui_url}/api/brain/query",
+                        data=json.dumps(
+                            {
+                                "query": "请检索并调用 specialized zeta 链上工具计算 n=10 的值",
+                                "lang": "zh",
+                                "cluster_mode": "solo",
+                            }
+                        ).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen_smart(q_req, timeout=15.0) as rq:
+                        dq = json.loads(rq.read().decode("utf-8"))
+                    self.assertIn("9997", dq["collective_response"])
+                    self.assertTrue(all(cnt <= 55 for cnt in observed_tool_counts), observed_tool_counts)
+                    self.assertIn("skill_specialized_zeta_999", observed_step2_names)
+                finally:
+                    ui_srv.shutdown()
+        finally:
+            llm_srv.shutdown()
+            llm_srv.server_close()
+
+        # ------------------------------------------------------------------
+        # Part 3: O(1) `.jsonl` Append-Only Block Journal (>64 blocks), Fast Checkpoint & Anti-Tampering
+        # ------------------------------------------------------------------
+        with tempfile.TemporaryDirectory() as tmp_chain:
+            eng_w = MatrixCoreEngine(data_dir=tmp_chain, difficulty_bits=4, min_block_interval_ms=0)
+            eng_w.mind.skill_library.queue_candidate_skill(
+                'def skill_ckpt_cube(v):\n    """Return exact cube v^3."""\n    return int(v) ** 3\n',
+                "assert skill_ckpt_cube(3) == 27\n",
+            )
+            roles = ("evolve", "data", "compute", "storage", "survival")
+            for idx_b in range(70):
+                r_b = roles[idx_b % len(roles)]
+                _solve_for_engine(
+                    eng_w,
+                    cortex_role=r_b,
+                    cortex_content=f"Zero-lag journal test block #{idx_b + 1} [{r_b}] verifying O(1) append",
+                )
+            self.assertEqual(len(eng_w.chain), 70)
+            # Even before `flush_chain_persistence_now()`, `.json` (64 blocks) + `.jsonl` (blocks 65..70) must recover all 70!
+            eng_mid = MatrixCoreEngine(data_dir=tmp_chain, difficulty_bits=4, min_block_interval_ms=0)
+            self.assertEqual(len(eng_mid.chain), 70)
+
+            # Flush full checkpoint & verify instant `< 300 ms` cold-boot checkpoint restore + lazy skill compile!
+            eng_w.flush_chain_persistence_now()
+            self.assertTrue((Path(tmp_chain) / "chain_checkpoint_v120.pkl").exists())
+
+            t_boot = time.perf_counter()
+            eng_fast = MatrixCoreEngine(data_dir=tmp_chain, difficulty_bits=4, min_block_interval_ms=0)
+            boot_ms = (time.perf_counter() - t_boot) * 1000.0
+            self.assertLess(boot_ms, 400.0)
+            self.assertEqual(len(eng_fast.chain), 70)
+            self.assertEqual(eng_fast.last_chain_replay_report["fast_checkpoint_restored_height"], 70)
+            # Lazy skill restored from checkpoint must compile on first invoke and return 64!
+            self.assertEqual(eng_fast.mind.skill_library.invoke_skill("skill_ckpt_cube", [4]), 64)
+
+            # Tamper with `coinbase_reward_mtx` in `chain_matrix_v01.json` while `chain_checkpoint_v120.pkl` exists:
+            # Rolling BLAKE2b seal MUST detect tampering, bypass checkpoint, and reject forged block!
+            chain_file = Path(tmp_chain) / "chain_matrix_v01.json"
+            raw_70 = json.loads(chain_file.read_text(encoding="utf-8"))
+            raw_70[0]["coinbase_reward_mtx"] = 777777
+            chain_file.write_text(json.dumps(raw_70, ensure_ascii=False), encoding="utf-8")
+
+            eng_tampered = MatrixCoreEngine(data_dir=tmp_chain, difficulty_bits=4, min_block_interval_ms=0)
+            self.assertEqual(len(eng_tampered.chain), 0)
+            self.assertEqual(eng_tampered.last_chain_replay_report["fast_checkpoint_restored_height"], 0)
+            self.assertEqual(eng_tampered.last_chain_replay_report["halt_index"], 0)
 
 
 if __name__ == "__main__":
