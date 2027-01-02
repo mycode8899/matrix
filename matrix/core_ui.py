@@ -271,6 +271,10 @@ class MatrixCoreServer:
         if self._udp_beacon is not None:
             self._udp_beacon.shutdown()
         self.engine.stop_autonomous_llm_worker()
+        try:
+            self.engine.flush_chain_persistence_now()
+        except Exception:
+            pass
         if self._thread is not None or self._serving:
             self._httpd.shutdown()
         self._httpd.server_close()
@@ -324,9 +328,13 @@ class MatrixCoreServer:
                     return
 
                 if route_path in ("/api/state", "/health"):
-                    self._send_json(
-                        HTTPStatus.OK, eng.full_dashboard_state(lang=req_lang)
+                    use_fast = qs.get("fast", [""])[0] in ("1", "true")
+                    state_payload = (
+                        eng.get_ui_dashboard_state_nonblocking(lang=req_lang)
+                        if use_fast
+                        else eng.full_dashboard_state(lang=req_lang)
                     )
+                    self._send_json(HTTPStatus.OK, state_payload)
                     return
 
                 if route_path == "/api/poia/challenge":
@@ -2135,7 +2143,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v1.1.0 — Antigravity-Style Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade (MTX)",
+    top_sub: "Core v1.2.0 — Zero-Lag Engine + Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -2186,7 +2194,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade (v1.1.0)",
+    brain_h3: "🧠 THE MATRIX — Zero-Lag Engine + Obscura Browser + Post-Neural Self-Evolving AI & 10K Crusade (v1.2.0)",
     brain_desc: "Next-Generation Post-Neural-Network AI + 10,000-Agent Scientific/Software Crusade: uses connected APIs strictly as an offline Policy Compiler to distill mathematical symmetries, Euler topology & bitwise RAM-LUTs into microsecond zero-neural pure-code crystals (`0` runtime MatMuls) alongside 5-Domain Deterministic Referees!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -2254,7 +2262,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v1.1.0 — Obscura 自主无头浏览器引擎 + 后神经网络递归进化母体 & 万人科研远征引擎 (MTX)",
+    top_sub: "Core v1.2.0 — 极速零卡顿架构 + Obscura 自主浏览器引擎 + 后神经网络递归进化母体 & 万人远征引擎 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2305,7 +2313,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — Obscura 自主浏览器操作引擎 + 后神经网络递归进化母体 + 万人远征引擎 (v1.1.0)",
+    brain_h3: "🧠 THE MATRIX — 极速零卡顿引擎 + Obscura 自主浏览器 + 后神经网络递归进化母体 + 万人远征引擎 (v1.2.0)",
     brain_desc: "融合“重探索、轻部署”后神经网络策略编译器与 V0.8.0 万人级数理化生软五大硬核裁判：利用接入的 API 离线挖掘几何/拓扑先验与编译零依赖纯代码/位运算查表晶体（运行时 0 浮点矩阵乘法 · 微秒级直出 · 一键下载纯代码交付包）！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2789,9 +2797,10 @@ async function selectOllamaModel(baseUrl, modelName) {
   await saveLlmConfig();
 }
 
-async function refreshState() {
+async function refreshState(nonblocking) {
   try {
-    const r = await fetch('/api/state?lang=' + currentLang);
+    const fastParam = nonblocking ? '&fast=1' : '';
+    const r = await fetch('/api/state?lang=' + currentLang + fastParam);
     const s = await r.json();
     const isZh = currentLang === 'zh';
 
@@ -3050,7 +3059,7 @@ async function togglePostNnBox() {
   const ni = d.neural_independence || {};
   const sr = d.synaptic_router || {};
   const lines = [
-    `=== ⚡ Matrix V1.1.0 Post-Neural Autonomous Self-Evolution & Crystal Library (${d.version || '1.1.0'}) ===`,
+    `=== ⚡ Matrix V1.2.0 Post-Neural Autonomous Self-Evolution & Crystal Library (${d.version || '1.2.0'}) ===`,
     `Paradigm: ${d.paradigm}`,
     `Neural-Independence Index (去API独立率): ${((ni.neural_independence_index || 0) * 100).toFixed(1)}% (Zero-API Hit Ratio=${((ni.empirical_zero_api_hit_ratio || 0) * 100).toFixed(1)}% · Domain Coverage=${((ni.domain_crystal_coverage_ratio || 0) * 100).toFixed(1)}%)`,
     `Synaptic Router Backend: ${sr.active_routing_backend || 'post_nn_bitwise_ram_lut'} (LUT Acc=${((sr.lut_synaptic_accuracy || 0) * 100).toFixed(1)}% · Footprint=${sr.lut_footprint_bytes || 0}B · 0-MatMul Routings=${sr.zero_matmul_lut_routings_count || 0})`,
@@ -3705,7 +3714,7 @@ async function toggleBackup() {
 applyStaticI18n();
 fetch('/api/ui/lang', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({lang: currentLang})}).catch(()=>{});
 refreshState();
-setInterval(refreshState, 1600);
+setInterval(() => refreshState(true), 1600);
 setTimeout(() => checkAndApplyWebUpdate(true), 3500);
 </script>
 </body>

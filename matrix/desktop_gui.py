@@ -3506,10 +3506,22 @@ def run_bitcoin_core_style_client(
             blk_tree.column(col, width=w_px, anchor=anc)
         blk_tree.pack(fill="both", expand=True)
 
-        def refresh_all() -> None:
+        last_tx_tree_sig: list[Any] = [None]
+        last_blk_tree_sig: list[Any] = [None]
+        last_worker_btn_active: list[bool | None] = [None]
+
+        def _set_var_if_changed(v: tk.StringVar, new_txt: str) -> None:
+            if v.get() != new_txt:
+                v.set(new_txt)
+
+        def refresh_all(*, nonblocking: bool = False) -> None:
             try:
                 is_zh = lang_state["lang"] == "zh"
-                st = eng.full_dashboard_state(lang=lang_state["lang"])
+                st = (
+                    eng.get_ui_dashboard_state_nonblocking(lang=lang_state["lang"])
+                    if nonblocking
+                    else eng.full_dashboard_state(lang=lang_state["lang"], lightweight_ui=True)
+                )
                 w = st["wallet"]
                 mx = st.get("matrix_mind") or {}
                 ag = st["ai_agent"]
@@ -3518,10 +3530,10 @@ def run_bitcoin_core_style_client(
 
                 local_v1_base = f"http://127.0.0.1:{srv_port}/v1"
                 local_v1_chat = f"http://127.0.0.1:{srv_port}/v1/chat/completions"
-                api_base_val_var.set(local_v1_base)
-                api_chat_val_var.set(local_v1_chat)
+                _set_var_if_changed(api_base_val_var, local_v1_base)
+                _set_var_if_changed(api_chat_val_var, local_v1_chat)
                 cur_wkey = str(gw.get("active_wallet_api_key") or "")
-                api_wallet_key_var.set(cur_wkey)
+                _set_var_if_changed(api_wallet_key_var, cur_wkey)
                 dyn_unit = "MTX (按难度)" if is_zh else "MTX (Dynamic)"
                 per_call_unit = "MTX / 次" if is_zh else "MTX / call"
                 for m_entry in gw.get("models") or []:
@@ -3530,12 +3542,13 @@ def run_bitcoin_core_style_client(
                         min_dv = m_entry.get("min_dynamic_fee_mtx")
                         max_dv = m_entry.get("max_dynamic_fee_mtx")
                         if min_dv is not None and max_dv is not None:
-                            model_rate_vars[mid].set(
-                                f"{format_mtx_display(min_dv)}~{format_mtx_display(max_dv)} {dyn_unit}"
+                            _set_var_if_changed(
+                                model_rate_vars[mid],
+                                f"{format_mtx_display(min_dv)}~{format_mtx_display(max_dv)} {dyn_unit}",
                             )
                         else:
                             p_val = format_mtx_display(m_entry.get("pricing_mtx", 0))
-                            model_rate_vars[mid].set(f"{p_val} {per_call_unit}")
+                            _set_var_if_changed(model_rate_vars[mid], f"{p_val} {per_call_unit}")
                 sdk_sig = (local_v1_base, cur_wkey)
                 if sdk_sig != last_sdk_sig[0]:
                     last_sdk_sig[0] = sdk_sig
@@ -3549,50 +3562,64 @@ def run_bitcoin_core_style_client(
                     return
 
                 if w.get("logged_in", True) and w.get("address"):
-                    bal_big_var.set(f"{format_mtx_display(w['balance_mtx'])} MTX")
-                    addr_val_var.set(w["address"])
+                    _set_var_if_changed(bal_big_var, f"{format_mtx_display(w['balance_mtx'])} MTX")
+                    _set_var_if_changed(addr_val_var, str(w["address"]))
                 else:
-                    bal_big_var.set("-- MTX")
-                    addr_val_var.set(T("logged_out"))
+                    _set_var_if_changed(bal_big_var, "-- MTX")
+                    _set_var_if_changed(addr_val_var, T("logged_out"))
 
-                ov_meta_var.set(
-                    f"{T('mined_lbl')} {w['blocks_mined']}   |   {T('mempool_lbl')} {net['tx_mempool_count']}"
+                _set_var_if_changed(
+                    ov_meta_var,
+                    f"{T('mined_lbl')} {w.get('blocks_mined', 0)}   |   {T('mempool_lbl')} {net.get('tx_mempool_count', 0)}",
                 )
-                mind_tele_var.set(
+                _set_var_if_changed(
+                    mind_tele_var,
                     f"{T('k_kernel')} v{mx.get('kernel_version', 1)} ({mx.get('active_kernel_fitness', 42)}/100) · Loss {mx.get('model_training_loss', 0)}\n"
                     f"{T('k_skills')} {mx.get('skill_count', 3)}   |   {T('k_scarce')} [{mx.get('recommended_scarce_role', 'data')}]\n"
-                    f"{T('k_treasury')} {format_mtx_display(mx.get('matrix_treasury_balance_mtx', 0))} MTX · {mx.get('survival_vitality_pct', 15)}%"
+                    f"{T('k_treasury')} {format_mtx_display(mx.get('matrix_treasury_balance_mtx', 0))} MTX · {mx.get('survival_vitality_pct', 15)}%",
                 )
-                desire_var.set(str(mx.get("autonomous_desire", "")))
+                _set_var_if_changed(desire_var, str(mx.get("autonomous_desire", "")))
 
-                for tree in (recent_tree, full_tx_tree):
-                    for old in tree.get_children():
-                        tree.delete(old)
-                for idx, h in enumerate(st.get("wallet_history") or []):
-                    sign = "-" if h["type"] == "SEND" else "+"
-                    amt_txt = f"{sign}{format_mtx_display(h['amount_mtx'])} MTX"
-                    if idx < 6:
-                        recent_tree.insert(
+                w_hist = st.get("wallet_history") or []
+                tx_sig = (
+                    lang_state["lang"],
+                    str(w.get("address", "")),
+                    len(w_hist),
+                    tuple(
+                        (str(h.get("hash", "")), int(h.get("height", 0)), str(h.get("type", "")))
+                        for h in w_hist[:8]
+                    ),
+                )
+                if tx_sig != last_tx_tree_sig[0]:
+                    last_tx_tree_sig[0] = tx_sig
+                    for tree in (recent_tree, full_tx_tree):
+                        for old in tree.get_children():
+                            tree.delete(old)
+                    for idx, h in enumerate(w_hist):
+                        sign = "-" if h["type"] == "SEND" else "+"
+                        amt_txt = f"{sign}{format_mtx_display(h['amount_mtx'])} MTX"
+                        if idx < 6:
+                            recent_tree.insert(
+                                "",
+                                "end",
+                                values=(
+                                    h["type"],
+                                    f"#{h['height']}",
+                                    amt_txt,
+                                    h["counterparty"][:38],
+                                ),
+                            )
+                        full_tx_tree.insert(
                             "",
                             "end",
                             values=(
                                 h["type"],
                                 f"#{h['height']}",
                                 amt_txt,
-                                h["counterparty"][:38],
+                                h["counterparty"],
+                                str(h.get("hash", ""))[:18],
                             ),
                         )
-                    full_tx_tree.insert(
-                        "",
-                        "end",
-                        values=(
-                            h["type"],
-                            f"#{h['height']}",
-                            amt_txt,
-                            h["counterparty"],
-                            str(h.get("hash", ""))[:18],
-                        ),
-                    )
 
                 saved_list = st.get("saved_wallets") or []
                 valid_addrs = [str(w_item.get("address", "")) for w_item in saved_list if w_item.get("address")]
@@ -3682,55 +3709,71 @@ def run_bitcoin_core_style_client(
                                 py=2,
                             ).pack(side="right", padx=(8, 0))
 
-                for old in blk_tree.get_children():
-                    blk_tree.delete(old)
-                for b in st.get("recent_blocks") or []:
-                    mc = b.get("mind_contribution") or {}
-                    pillar_en = str(
-                        b.get("explorer_pillar_en") or mc.get("role") or "POIA"
-                    ).upper()
-                    proof = str(
-                        b.get("explorer_proof_en")
-                        or mc.get("content")
-                        or b.get("reasoning_trace")
-                        or ""
-                    )[:108]
-                    blk_tree.insert(
-                        "",
-                        "end",
-                        values=(
-                            f"#{b['height']}",
-                            f"{b['block_hash'][:14]}..",
-                            b.get("agent_model_id", "poia-agent"),
-                            pillar_en,
-                            f"+{b['coinbase_reward_mtx']} MTX",
-                            proof,
-                        ),
-                    )
+                rec_blks = st.get("recent_blocks") or []
+                blk_sig = (
+                    lang_state["lang"],
+                    int(net.get("chain_height", 0)),
+                    str(net.get("tip_hash", "")),
+                    len(rec_blks),
+                )
+                if blk_sig != last_blk_tree_sig[0]:
+                    last_blk_tree_sig[0] = blk_sig
+                    for old in blk_tree.get_children():
+                        blk_tree.delete(old)
+                    for b in rec_blks:
+                        mc = b.get("mind_contribution") or {}
+                        pillar_en = str(
+                            b.get("explorer_pillar_en") or mc.get("role") or "POIA"
+                        ).upper()
+                        proof = str(
+                            b.get("explorer_proof_en")
+                            or mc.get("content")
+                            or b.get("reasoning_trace")
+                            or ""
+                        )[:108]
+                        blk_tree.insert(
+                            "",
+                            "end",
+                            values=(
+                                f"#{b['height']}",
+                                f"{b['block_hash'][:14]}..",
+                                b.get("agent_model_id", "poia-agent"),
+                                pillar_en,
+                                f"+{b['coinbase_reward_mtx']} MTX",
+                                proof,
+                            ),
+                        )
 
                 ka_info = ag.get("keep_awake") or {}
+                w_active = bool(ag.get("worker_active"))
                 ka_badge = (
                     ("  [🛡️ 黑屏不断网防休眠守护中]" if is_zh else "  [🛡️ Screen-Off Keep-Awake Active]")
-                    if ag.get("worker_active") and ka_info.get("active")
+                    if w_active and ka_info.get("active")
                     else ""
                 )
-                ai_worker_lbl_var.set(
-                    ("状态: " if is_zh else "Status: ") + str(ag.get("last_status", "")) + ka_badge
+                _set_var_if_changed(
+                    ai_worker_lbl_var,
+                    ("状态: " if is_zh else "Status: ") + str(ag.get("last_status", "")) + ka_badge,
                 )
-                if ag.get("worker_active"):
-                    btn_worker_var.set(T("btn_stop_worker"))
-                    btn_worker_widget.configure(bg=ROSE, fg="#ffffff")
+                if w_active:
+                    _set_var_if_changed(btn_worker_var, T("btn_stop_worker"))
+                    if last_worker_btn_active[0] is not True:
+                        last_worker_btn_active[0] = True
+                        btn_worker_widget.configure(bg=ROSE, fg="#ffffff")
                     ai_tag = f"🤖 Supplying ({ag.get('model_name')})"
                 else:
-                    btn_worker_var.set(T("btn_start_worker"))
-                    btn_worker_widget.configure(bg=EMERALD, fg="#03160d")
+                    _set_var_if_changed(btn_worker_var, T("btn_start_worker"))
+                    if last_worker_btn_active[0] is not False:
+                        last_worker_btn_active[0] = False
+                        btn_worker_widget.configure(bg=EMERALD, fg="#03160d")
                     m_lbl = ag.get("model_name") or ("未绑定" if is_zh else "No LLM")
                     ai_tag = f"🤖 {m_lbl}"
 
                 cd = ag.get("cooldown_remaining_sec", 0)
                 cd_txt = f"⏳ {cd}s" if cd > 0 else ("⚡ 就绪" if is_zh else "⚡ Ready")
-                sb_right_var.set(
-                    f"⛓️ #{net['chain_height']}   |   {cd_txt}   |   {ai_tag}"
+                _set_var_if_changed(
+                    sb_right_var,
+                    f"⛓️ #{net.get('chain_height', 0)}   |   {cd_txt}   |   {ai_tag}",
                 )
             except Exception:
                 pass
@@ -3738,7 +3781,7 @@ def run_bitcoin_core_style_client(
         def periodic_tick() -> None:
             if not root.winfo_exists():
                 return
-            refresh_all()
+            refresh_all(nonblocking=True)
             root.after(1500, periodic_tick)
 
         def toggle_language() -> None:

@@ -670,7 +670,7 @@ class FrontierCrusadeManager:
                     if len(cands) >= max(1, min(200, int(limit))):
                         break
             return {
-                "protocol": "matrix-frontier-crusade-p2p/1.1.0",
+                "protocol": "matrix-frontier-crusade-p2p/1.2.0",
                 "open_tasks_count": len(cands),
                 "tasks": cands,
             }
@@ -1319,7 +1319,7 @@ class FrontierCrusadeManager:
                 for c in list(self.campaigns.values())[-12:]
             ]
             return {
-                "version": "matrix-frontier-crusade-10k/1.1.0",
+                "version": "matrix-frontier-crusade-10k/1.2.0",
                 "supported_domains": list(SUPPORTED_CRUSADE_DOMAINS),
                 "total_campaigns": len(self.campaigns),
                 "active_campaign_id": eff_id,
