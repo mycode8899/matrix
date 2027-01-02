@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.6.0"
-description = "Matrix Core v0.6.0: Anthropic-Style AL4 Parallel Multi-Agent Cluster Workbench, Context Sharding & Controlled Evolution"
+version = "0.7.0"
+description = "Matrix Core v0.7.0: Lean 4 Formal Verification Kernel, Antigravity Software Engineering Toolkit, Deliverable ZIP Downloads & AL4 Agent Cluster"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
