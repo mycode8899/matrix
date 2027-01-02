@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "0.7.0"
-description = "Matrix Core v0.7.0: Lean 4 Formal Verification Kernel, Antigravity Software Engineering Toolkit, Deliverable ZIP Downloads & AL4 Agent Cluster"
+version = "0.8.0"
+description = "Matrix Core v0.8.0: 10,000-Agent Fractal Scientific & Software Crusade Engine (Math, Physics, Chemistry, Biology & Programming Referees + P2P MTX Bounties)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
