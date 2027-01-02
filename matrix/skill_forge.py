@@ -60,6 +60,7 @@ SKILL_ALLOWED_ATTR_METHODS: frozenset[str] = ALLOWED_ATTR_METHODS | frozenset(
         # V0.4.5 Host Browser/OS Actuators & Autonomous Research/SKILL.md Primitives:
         "open_browser",
         "open_browser_or_app",
+        "obscura_browser",
         "run_host_command",
         "research_external_knowledge",
         "install_learned_skill",
@@ -427,6 +428,18 @@ class DeterministicMockCapabilityCtx(BaseCapabilityCtx):
         if key not in self._vfs:
             return {"ok": False, "skill_name": slug, "error": "Skill not found"}
         return {"ok": True, "skill_name": slug, "content": self._vfs[key]}
+
+    def obscura_browser(self, action: str = "snapshot", **kwargs: Any) -> dict[str, Any]:
+        u = str(kwargs.get("url") or "https://example.org")
+        return {
+            "ok": True,
+            "backend": "deterministic_mock_obscura",
+            "action": str(action),
+            "url": u,
+            "title": "Mock Obscura HUD",
+            "elements": [{"ref": "e1", "role": "link", "tag": "a", "label": "More information", "href": u}],
+            "hud_text": f"[OBSCURA_BROWSER_HUD · backend=deterministic_mock_obscura]\nURL: {u}\n  - [e1] link \"More information\" -> {u}",
+        }
 
 
 class _BoundedLoopTransformer(ast.NodeTransformer):

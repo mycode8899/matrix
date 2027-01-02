@@ -1,10 +1,9 @@
 """
-Matrix Core v1.0.1 — Sovereign Post-Neural Self-Evolving AI Superorganism & 10K Scientific Crusade Engine:
-  - Soft-Fork Historical Blockchain Replay & Best-Backup Auto-Recovery (zero truncation across legacy versions);
-  - Post-Neural Autonomous Recursive Self-Evolution: DMN Sleep Myelination + 12-Case Fuzz/LKG On-Chain Crystal Sync
-    + Bitwise 8-Tuple RAM-LUT Synaptic Router + Neural-Independence Ratio North-Star Evolution;
-  - 10,000-Agent Fractal Crusade DAG & 5-Domain Deterministic Referees (Math Lean 4, Physics, Chemistry, Biology, Software).
+Matrix Core v1.1.0 — Sovereign Post-Neural Self-Evolving AI Superorganism, Antigravity-Style Obscura Browser & 10K Crusade Engine:
+  - Antigravity-Style Autonomous Browser Engine powered by Open-Source Obscura (`h4ckf0r0day/obscura` Rust+V8 Stealth CDP + `[ref=eN]` HUD + Pure-Python DOM Emulator);
+  - Permanent Windows UTF-8/Emoji Subprocess Guard (`launcher.py --agent-run-py` zero GBK crash dialog);
+  - Soft-Fork Historical Blockchain Replay & Best-Backup Auto-Recovery + Post-Neural Recursive Self-Evolution & 10K Scientific Crusade.
 """
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 CURRENCY_SYMBOL = "MTX"

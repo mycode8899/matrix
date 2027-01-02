@@ -1116,6 +1116,97 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "obscura_browser",
+            "description": (
+                "Antigravity + Obscura Autonomous Headless Browser Controller (`V1.1.0`, powered by GitHub open-source "
+                "`h4ckf0r0day/obscura` Rust+V8 Stealth CDP Engine with automatic local Chromium/DOM fallback): "
+                "Directly navigate live web pages & JS-rendered web apps, inspect `[OBSCURA_BROWSER_HUD]` interactive "
+                "`[ref=e1]`, `[ref=e2]` elements, click buttons/links, fill search boxes & forms, select dropdowns, "
+                "scroll, evaluate V8 JavaScript, and capture downloadable `.png` screenshots!\n"
+                "Workflow: 1) `action='goto', url='https://...'` -> inspect `[e1]`, `[e2]` in `hud_text`; "
+                "2) `action='fill', ref='e2', text='...', submit=True` or `action='click', ref='e1'`; "
+                "3) `action='screenshot'` when visual evidence or downloadable capture is useful; "
+                "4) `action='install_obscura'` to 1-click download official `h4ckf0r0day/obscura` binary into `~/.matrix/bin/`."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "goto",
+                            "snapshot",
+                            "click",
+                            "fill",
+                            "select",
+                            "press_key",
+                            "scroll",
+                            "eval_js",
+                            "screenshot",
+                            "back",
+                            "status",
+                            "install_obscura",
+                            "close",
+                        ],
+                        "description": "Browser operation to execute.",
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "Target http(s) URL for `action='goto'`.",
+                    },
+                    "ref": {
+                        "type": "string",
+                        "description": "Interactive HUD element handle from `[OBSCURA_BROWSER_HUD]` (e.g. 'e1', 'e2') for `click`, `fill`, or `select`.",
+                    },
+                    "selector": {
+                        "type": "string",
+                        "description": "Optional CSS selector fallback when `ref` is omitted.",
+                    },
+                    "text": {
+                        "type": "string",
+                        "description": "Text to type for `action='fill'`.",
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "Option value for `action='select'`.",
+                    },
+                    "submit": {
+                        "type": "boolean",
+                        "description": "If true on `action='fill'`, automatically submits the enclosing form after filling.",
+                    },
+                    "key": {
+                        "type": "string",
+                        "description": "Keyboard key name for `action='press_key'` (e.g. 'Enter', 'Escape').",
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": ["down", "up"],
+                        "description": "Scroll direction for `action='scroll'` (default 'down').",
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "description": "Scroll distance in pixels for `action='scroll'` (default 600).",
+                    },
+                    "script": {
+                        "type": "string",
+                        "description": "JavaScript expression to evaluate in page context for `action='eval_js'`.",
+                    },
+                    "filename": {
+                        "type": "string",
+                        "description": "Optional `.png` filename inside `browser_screenshots/` for `action='screenshot'`.",
+                    },
+                    "allow_loopback": {
+                        "type": "boolean",
+                        "description": "Permit `localhost`/`127.0.0.1` web apps (wallet/admin endpoints remain strictly blocked).",
+                    },
+                },
+                "required": ["action"],
+            },
+        },
+    },
 )
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
@@ -1295,6 +1386,13 @@ class LiveAgenticCapabilityCtx(BaseCapabilityCtx):
 
     def open_browser(self, url: str = "") -> dict[str, Any]:
         return self.open_browser_or_app(target=url)
+
+    def obscura_browser(self, action: str = "snapshot", **kwargs: Any) -> dict[str, Any]:
+        res = self._exec.tool_obscura_browser({"action": action, **kwargs})
+        for rp in res.get("workspace_artifacts") or []:
+            if rp not in self.written_artifacts:
+                self.written_artifacts.append(str(rp))
+        return res
 
     def run_host_command(
         self, command: str, timeout_sec: float = 15.0
@@ -1487,6 +1585,12 @@ class MatrixAgenticExecutor:
         self.recent_executions: list[dict[str, Any]] = []
         self._run_ctrl_lock = threading.Lock()
         self._active_run_handle: AgenticRunHandle | None = None
+        from matrix.obscura_browser import ObscuraBrowserEngine
+
+        self.obscura_browser = ObscuraBrowserEngine(
+            data_dir=self.workspace_root.parent,
+            workspace_root_getter=lambda: self.workspace_root,
+        )
 
     def begin_task_run(self, query: str = "") -> AgenticRunHandle:
         self.tool_lifecycle.advance_task_epoch()
@@ -2110,7 +2214,8 @@ class MatrixAgenticExecutor:
                 and "SECRET" not in k.upper()
                 and "TOKEN" not in k.upper()
             }
-            clean_env["PYTHONIOENCODING"] = "utf-8"
+            clean_env["PYTHONUTF8"] = "1"
+            clean_env["PYTHONIOENCODING"] = "utf-8:replace"
             clean_env["MPLBACKEND"] = "Agg"
             pkg_dir_str = str(self.host_tool_forge.py_packages_root)
             existing_pp = clean_env.get("PYTHONPATH", "")
@@ -3493,6 +3598,12 @@ class MatrixAgenticExecutor:
             "custom_image_classification": custom_pred,
         }
 
+    def tool_obscura_browser(self, args: dict[str, Any]) -> dict[str, Any]:
+        eff_args = dict(args or {})
+        if "allow_loopback" not in eff_args and self.allow_loopback_fetch:
+            eff_args["allow_loopback"] = True
+        return self.obscura_browser.execute_action(eff_args)
+
     def execute_tool(self, name: str, arguments: dict[str, Any] | str | None) -> dict[str, Any]:
         h_cur = self.current_run_handle()
         if h_cur is not None:
@@ -3544,6 +3655,7 @@ class MatrixAgenticExecutor:
             "launch_frontier_crusade": self.tool_launch_frontier_crusade,
             "compile_post_nn_crystal": self.tool_compile_post_nn_crystal,
             "run_post_nn_vision_lut_benchmark": self.tool_run_post_nn_vision_lut_benchmark,
+            "obscura_browser": self.tool_obscura_browser,
         }
         fn = dispatch.get(clean_name)
 
@@ -3707,7 +3819,8 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/1.0.0",
+            "version": "matrix-unified-tool-forge/1.1.0",
+            "obscura_browser": self.obscura_browser.snapshot(),
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),
@@ -4097,7 +4210,7 @@ def query_likely_needs_agentic_tools(
         r"(切换|改成|改为|换成).{0,8}(英文|英语|中文|语言)|\b(switch|change|set).{0,12}(language|english|chinese)\b",
         r"(检查|查看|检测).{0,8}(更新|新版本|升级)|打开.{0,8}工作区|(查看|内省|诊断).{0,10}(意识|元认知|心跳|内核|工具箱)|(开启|启动|暂停|停止).{0,10}(挖矿|供养)",
         r"\b(check.{0,8}update|open.{0,8}workspace|inspect.{0,12}(consciousness|gnw|metacognition|genome|skills)|control_matrix_self)\b",
-        r"(打开|启动|运行|调起).{0,12}(浏览器|网页|chrome|safari|edge|firefox|应用|程序|软件|终端|命令行)|\b(open|launch|start).{0,14}(browser|chrome|safari|edge|firefox|app|application)\b",
+        r"(打开|启动|运行|调起|访问|浏览|点击|填写|输入|截图).{0,14}(浏览器|网页|网站|页面|obscura|chrome|safari|edge|firefox|应用|程序|软件|终端|命令行)|\b(open|launch|start|browse|click|fill|screenshot|navigate).{0,16}(browser|obscura|webpage|website|page|chrome|safari|edge|firefox|app|application)\b",
         r"skill\.md|论文|arxiv|github|查文档|搜工具|执行命令|\b(run_host_command|open_browser_or_app|research_external_knowledge|install_learned_skill)\b",
         r"\blean\s*4?\b|形式化证明|形式化验证|定理证明|数学证明|\b(lean_verify|theorem|lemma|formal\s+proof|formal\s+verification)\b",
         r"物理|化学|生物|量纲|守恒|化学反应|配平|自由能|蛋白质|基因|代谢|远征|攻关|\b(verify_scientific_or_code_claim|launch_frontier_crusade|stoichiometry|dimensional|hamiltonian|codon|metabolic)\b",
@@ -4210,7 +4323,8 @@ def run_builtin_agentic_react_loop(
         f"{tools_catalog_txt}\n\n"
         "UNIVERSAL AUTONOMOUS PROBLEM-SOLVING, ANTIGRAVITY CODING & LEAN-4 FORMAL PROOF ARCHITECTURE:\n"
         "1. ZERO EXCUSES / ZERO HELPLESSNESS: NEVER stop and tell the user 'I cannot open/control that software', 'I lack permission/tools', 'As an AI I cannot operate your computer', or 'Please do it manually'!\n"
-        "2. ANTIGRAVITY SOFTWARE ENGINEERING & LEAN-4 FORMAL VERIFICATION WORKFLOW:\n"
+        "2. ANTIGRAVITY SOFTWARE ENGINEERING, OBSCURA AUTONOMOUS BROWSER & LEAN-4 FORMAL VERIFICATION WORKFLOW:\n"
+        "   - **Autonomous Interactive Web Browsing (`obscura_browser`)**: Whenever the user asks you to visit/operate a website or web app (navigate, click buttons/links, fill search boxes/forms, interact with JS-rendered pages, or take webpage screenshots), call `obscura_browser(action='goto', url=...)`, inspect the `[OBSCURA_BROWSER_HUD]` `[e1]`, `[e2]` interactive refs, and drive the page step-by-step with `action='fill'/'click'/'select'/'scroll'/'eval_js'/'screenshot'`! (Use `open_browser_or_app` ONLY when the user purely wants to pop open their desktop GUI browser window without automated page interaction. Never attempt to solve or bypass CAPTCHAs — stop and ask the user if gated by one.)\n"
         "   - **Formal Math / Logic / Invariant Proofs (`lean_verify`)**: Whenever the user asks for Lean / formal verification / mathematical theorem proving / critical protocol invariants, author valid Lean 4 code (`theorem`, `lemma`, `def`) WITHOUT `sorry`/`admit` and call `lean_verify(code=..., path='proofs/<name>.lean')`! If diagnostics or `omega` counterexamples report an error, fix the proof until `sound: true`!\n"
         "   - **Full-Stack Programming & Deliverable Packaging**: When building scripts, apps, web pages, or multi-file projects, explore with `project_tree` / `grep_search`, write/modify files cleanly in the workspace (`write_file`, `multi_edit_file`), verify with `run_test_and_lint` / `run_python_script`, and when the user wants downloadable code/project outputs (or you created a multi-file deliverable), call `package_deliverable` (every created workspace file & `.zip` bundle is automatically exposed as a 1-click download button in the user's UI!).\n"
         "3. GENERALIZED 4-STAGE AUTONOMOUS RESOLUTION LOOP FOR ANY TASK (launching ANY installed software like WeChat/Excel/VS Code/Steam/Calculator, controlling OS audio/clipboard/windows/screenshots/processes, organizing Desktop/Downloads files, converting media/documents, or solving novel engineering/scientific problems):\n"

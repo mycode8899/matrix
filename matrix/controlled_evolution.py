@@ -62,6 +62,7 @@ IMMUTABLE_MICROKERNEL_MODULES: tuple[str, ...] = (
     "scientific_verifiers.py",
     "frontier_crusade.py",
     "post_neural_engine.py",
+    "obscura_browser.py",
     "core_engine.py",
     "core_ui.py",
     "desktop_gui.py",
@@ -96,6 +97,7 @@ MICROKERNEL_FORBIDDEN_CODE_TARGETS: tuple[str, ...] = (
     "scientific_verifiers.py",
     "frontier_crusade.py",
     "post_neural_engine.py",
+    "obscura_browser.py",
 )
 
 
