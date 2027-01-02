@@ -1,9 +1,9 @@
 """
-Matrix Core v0.8.0 — Planet-Scale 10,000-Agent Fractal Scientific & Software Crusade Engine:
-Fractal Crusade DAG Blackboard, Dead-End Pheromone Immunity, 5-Domain Deterministic Referees
-(Math Lean 4, Physics SI/Noether, Chemistry IUPAC/Gibbs, Biology ORF/FBA, Software AST/Tests),
-P2P Subgoal `MTX` Bounty Market & 1-Click Monograph `.ZIP` Downloads.
+Matrix Core v0.9.0 — Next-Generation Post-Neural-Network AI & 10,000-Agent Scientific Crusade Engine:
+Mathematical Priors Over Brute-Force Fitting, Bitwise N-Tuple RAM-LUT / FSM Inference (0 Runtime MatMuls),
+API-Driven Symbolic Policy Compiler ("Heavy Exploration, Light Deployment"), plus 10K Fractal Crusade DAG &
+5-Domain Deterministic Referees (Math Lean 4, Physics SI/Noether, Chemistry IUPAC/Gibbs, Biology ORF/FBA, Software AST).
 """
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 CURRENCY_SYMBOL = "MTX"

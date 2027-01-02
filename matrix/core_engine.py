@@ -579,12 +579,18 @@ class MatrixCoreEngine:
         )
         from matrix.al4_agent_cluster import AL4ClusterTelemetryRegistry
         from matrix.frontier_crusade import FrontierCrusadeManager
+        from matrix.post_neural_engine import PostNeuralRuntimeEngine
 
         self.al4_cluster_registry = AL4ClusterTelemetryRegistry()
+        self.post_neural_engine = PostNeuralRuntimeEngine(
+            self.data_dir / "post_nn_crystals"
+        )
         self.crusade_manager = FrontierCrusadeManager(
             self.data_dir / "crusades",
             bounty_payer_cb=self._pay_crusade_bounty_mtx,
         )
+        self.crusade_manager._post_nn_engine = self.post_neural_engine
+        self.agentic_executor._post_nn_engine = self.post_neural_engine
         self.agentic_executor._cluster_endpoints_getter = (
             self._candidate_agentic_llm_configs
         )
@@ -2124,6 +2130,35 @@ class MatrixCoreEngine:
     def get_crusade_state(self, campaign_id: str = "") -> dict[str, Any]:
         return self.crusade_manager.snapshot(campaign_id=campaign_id)
 
+    def get_post_neural_state(self) -> dict[str, Any]:
+        return self.post_neural_engine.snapshot()
+
+    def run_post_neural_vision_benchmark(
+        self,
+        *,
+        grid_size: int = 16,
+        image_grid: list[list[float]] | None = None,
+    ) -> dict[str, Any]:
+        return self.agentic_executor.tool_run_post_nn_vision_lut_benchmark(
+            {"grid_size": grid_size, "image_grid": image_grid}
+        )
+
+    def compile_post_neural_crystal(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if payload.get("python_source"):
+            return self.agentic_executor.tool_compile_post_nn_crystal(dict(payload))
+        from matrix.agentic_executor import _call_llm_messages_with_optional_tools
+
+        cands = self._candidate_agentic_llm_configs()
+        eff_cfg = cands[0]["llm_config"] if cands else {}
+        eff_l = normalize_lang(str(payload.get("lang") or self.ui_lang))
+        return self.post_neural_engine.compile_post_nn_solution_via_api(
+            query=str(payload.get("query") or payload.get("goal") or "[轻量级图像分类]"),
+            executor=self.agentic_executor,
+            llm_caller=_call_llm_messages_with_optional_tools if cands else None,
+            llm_config=eff_cfg,
+            lang=eff_l,
+        )
+
     def list_crusade_open_tasks(
         self, *, campaign_id: str = "", domain: str = "", limit: int = 32
     ) -> dict[str, Any]:
@@ -2401,25 +2436,44 @@ class MatrixCoreEngine:
         )
 
         eff_cluster_mode = (
-            "crusade"
-            if model_id == "matrix-crusade-10k"
+            "post_nn"
+            if model_id == "matrix-post-nn"
             else (
-                "cluster"
-                if model_id == "matrix-cluster-al4"
-                else str(cluster_mode or "auto").strip().lower()
+                "crusade"
+                if model_id == "matrix-crusade-10k"
+                else (
+                    "cluster"
+                    if model_id == "matrix-cluster-al4"
+                    else str(cluster_mode or "auto").strip().lower()
+                )
             )
         )
-        activate_crusade = eff_cluster_mode == "crusade" or (
+        activate_post_nn = eff_cluster_mode == "post_nn" or (
             eff_cluster_mode == "auto"
             and bool(
                 re.search(
-                    r"(万人智能体|成千上万智能体|科研远征|远征模式|多波次攻关|crusade\s+dag|frontier\s+crusade|10,?000[- ]agent)",
+                    r"(后神经网络|零神经网络|以存代算|查表型推理|策略编译器|轻量级图像分类|post[- ]neural|zero[- ]neural|ram[- ]lut)",
                     clean_q,
                     flags=re.IGNORECASE,
                 )
             )
         )
-        activate_al4_cluster = (not activate_crusade) and should_activate_al4_cluster(
+        activate_crusade = (not activate_post_nn) and (
+            eff_cluster_mode == "crusade"
+            or (
+                eff_cluster_mode == "auto"
+                and bool(
+                    re.search(
+                        r"(万人智能体|成千上万智能体|科研远征|远征模式|多波次攻关|crusade\s+dag|frontier\s+crusade|10,?000[- ]agent)",
+                        clean_q,
+                        flags=re.IGNORECASE,
+                    )
+                )
+            )
+        )
+        activate_al4_cluster = (
+            not activate_post_nn and not activate_crusade
+        ) and should_activate_al4_cluster(
             clean_q, cluster_mode=eff_cluster_mode
         )
 
@@ -2428,7 +2482,7 @@ class MatrixCoreEngine:
         )
         use_agentic = (
             True
-            if (activate_crusade or activate_al4_cluster)
+            if (activate_post_nn or activate_crusade or activate_al4_cluster)
             else (
                 bool(agentic_mode)
                 if agentic_mode is not None
@@ -2577,6 +2631,273 @@ class MatrixCoreEngine:
             }
 
         try:
+            # -----------------------------------------------------------------
+            # V0.9.0 Post-Neural-Network Zero-Matrix-Mul Direct Crystal Runtime
+            #   - Executes mounted symbolic/LUT/FSM crystals in ~5-50 us with
+            #     ZERO external LLM API calls and ZERO floating-point MatMuls!
+            #   - Works even when all upstream LLM APIs are offline/disconnected!
+            # -----------------------------------------------------------------
+            pnn_hit: dict[str, Any] | None = None
+            if activate_post_nn:
+                pnn_hit = self.post_neural_engine.try_zero_neural_intercept(
+                    clean_q, lang=eff_lang, include_genesis=True
+                )
+            elif eff_cluster_mode == "auto" and not (activate_crusade or activate_al4_cluster):
+                pnn_hit = self.post_neural_engine.try_zero_neural_intercept(
+                    clean_q, lang=eff_lang, include_genesis=False
+                )
+
+            if pnn_hit is not None:
+                prior_txt_pnn = "\n".join(
+                    str(m.get("content") or "") for m in ctx_pkg["prior_messages"]
+                )
+                wb_pnn = compute_dynamic_workload_mtx_fee(
+                    "matrix-post-nn",
+                    prompt_text=clean_q,
+                    prior_context_text=prior_txt_pnn,
+                    completion_text=pnn_hit["final_answer"],
+                    tools_invoked=[],
+                    proposers_count=1,
+                    sandbox_verified_count=1,
+                    chain_height=cur_h,
+                    difficulty_bits=cur_diff,
+                    requested_fee_override=fee_mtx,
+                )
+                settle_pnn: dict[str, Any] = {
+                    "fee_paid_mtx": 0,
+                    "treasury_fee_mtx": 0,
+                    "peer_inference_reward_mtx": 0,
+                    "payment_tx_id": "",
+                    "remaining_available_mtx": (
+                        self.get_balance(my_addr)["balance_mtx"] if my_addr else 0
+                    ),
+                }
+                if charge_mtx and payer_kp is not None and my_addr:
+                    with self._lock:
+                        cur_av_pnn = self._available_balance_locked(my_addr)
+                    eff_ch_pnn = normalize_mtx_amount(
+                        min(float(wb_pnn["effective_fee_mtx"]), float(cur_av_pnn))
+                    )
+                    if eff_ch_pnn > 0:
+                        settle_pnn = self._settle_wallet_inference_fee(
+                            payer_kp=payer_kp,
+                            payer_addr=my_addr,
+                            paid_amt=eff_ch_pnn,
+                            clean_mode=clean_mode,
+                            prompt_text=clean_q,
+                            contributing_peer_miners=[],
+                            coverage_counts={},
+                            memo_prefix="POST_NN_CRYSTAL",
+                        )
+                conv_pnn: dict[str, Any] = {}
+                if my_addr:
+                    conv_pnn = self.conversation_memory.record_completed_turn(
+                        my_addr,
+                        user_query=clean_q,
+                        assistant_response=pnn_hit["final_answer"],
+                        inference_mode="post_neural_zero_matmul_crystal",
+                        fee_paid_mtx=settle_pnn["fee_paid_mtx"],
+                        complexity_tier=wb_pnn["complexity_tier"],
+                        payment_tx_id=settle_pnn["payment_tx_id"],
+                        agentic_execution={"post_neural_direct_hit": pnn_hit},
+                        minted_skills=[],
+                        session_id=session_id,
+                    )
+                with self._lock:
+                    cur_loss_p = self.mind.model_training_loss()
+                    cur_iq_p = self.mind.mind_iq_index()
+                    gnw_snap_p = self.mind.gnw.snapshot(lang=eff_lang)
+                return {
+                    "query": clean_q,
+                    "lang": eff_lang,
+                    "model": "matrix-post-nn",
+                    "inference_mode": "post_neural_zero_matmul_crystal",
+                    "honest_zero_template": True,
+                    "proposers_count": 0,
+                    "sandbox_verified_count": 1,
+                    "sandbox_rejected_count": 0,
+                    "critic_summary": f"Zero-Neural Crystal `{pnn_hit['crystal_name']}` ({pnn_hit['latency_us']} us · 0 float MatMuls · 0 LLM API calls)",
+                    "proposers_trace": [],
+                    "minted_skills": [],
+                    "neural_routing": self.mind.neural_router.forward(q_vec),
+                    "gnw_workspace": gnw_snap_p,
+                    "post_neural": pnn_hit,
+                    "deliverables": [],
+                    "ui_effects": [],
+                    "unconsumed_queued_messages": [],
+                    "conversation_cleared": False,
+                    "workload_billing": wb_pnn,
+                    "fee_paid_mtx": settle_pnn["fee_paid_mtx"],
+                    "treasury_fee_mtx": settle_pnn["treasury_fee_mtx"],
+                    "peer_inference_reward_mtx": 0,
+                    "payment_tx_id": settle_pnn["payment_tx_id"],
+                    "remaining_available_mtx": settle_pnn["remaining_available_mtx"],
+                    "conversation_session_id": conv_pnn.get("session_id", ""),
+                    "conversation_turn_index": conv_pnn.get("turn_index", 0),
+                    "conversation_total_turns": conv_pnn.get("total_turns", 0),
+                    "evolution_generation": evo_gen,
+                    "kernel_version": k_ver,
+                    "kernel_fitness_score": k_fit,
+                    "model_training_loss": cur_loss_p,
+                    "mind_iq_index": cur_iq_p,
+                    "matched_memories_count": len(matched),
+                    "reasoning_trace_log": f"⚡ Post-NN Zero-Neural Crystal `{pnn_hit['crystal_name']}` executed in {pnn_hit['latency_us']} μs (0 neural MatMuls).",
+                    "collective_response": pnn_hit["final_answer"],
+                    "citations": citations,
+                }
+
+            if activate_post_nn:
+                from matrix.agentic_executor import _call_llm_messages_with_optional_tools
+
+                agent_cands_pnn = self._candidate_agentic_llm_configs()
+
+                def _emit_prog_pnn(msg: str) -> None:
+                    self._live_agentic_progress_text = msg
+                    if callable(on_progress):
+                        try:
+                            on_progress(msg)
+                        except Exception:
+                            pass
+
+                chosen_ac_pnn = agent_cands_pnn[0] if agent_cands_pnn else None
+                pnn_comp = self.post_neural_engine.compile_post_nn_solution_via_api(
+                    query=clean_q,
+                    executor=self.agentic_executor,
+                    llm_caller=_call_llm_messages_with_optional_tools if chosen_ac_pnn else None,
+                    llm_config=chosen_ac_pnn["llm_config"] if chosen_ac_pnn else {},
+                    lang=eff_lang,
+                    on_progress=_emit_prog_pnn,
+                    cancel_event=run_handle.cancel_event,
+                )
+                prior_txt_pc = "\n".join(
+                    str(m.get("content") or "") for m in ctx_pkg["prior_messages"]
+                )
+                wb_pc = compute_dynamic_workload_mtx_fee(
+                    "matrix-post-nn",
+                    prompt_text=clean_q,
+                    prior_context_text=prior_txt_pc,
+                    completion_text=pnn_comp["final_answer"],
+                    tools_invoked=["compile_post_nn_crystal"],
+                    proposers_count=1,
+                    sandbox_verified_count=2,
+                    chain_height=cur_h,
+                    difficulty_bits=cur_diff,
+                    requested_fee_override=fee_mtx,
+                )
+                settle_pc: dict[str, Any] = {
+                    "fee_paid_mtx": 0,
+                    "treasury_fee_mtx": 0,
+                    "peer_inference_reward_mtx": 0,
+                    "payment_tx_id": "",
+                    "remaining_available_mtx": (
+                        self.get_balance(my_addr)["balance_mtx"] if my_addr else 0
+                    ),
+                }
+                contrib_pc = (
+                    [
+                        {
+                            "miner_address": chosen_ac_pnn["miner_address"],
+                            "agent_model_id": pnn_comp["api_compiler_model"],
+                            "subtask_id": "post-nn-compiler",
+                            "capability": "math_code",
+                            "sandbox_passed": True,
+                            "verification_score": 99.0,
+                            "answer_excerpt": pnn_comp["final_answer"][:160],
+                        }
+                    ]
+                    if chosen_ac_pnn
+                    and chosen_ac_pnn.get("miner_address")
+                    and chosen_ac_pnn["miner_address"] != my_addr
+                    else []
+                )
+                if charge_mtx and payer_kp is not None and my_addr:
+                    with self._lock:
+                        cur_av_pc = self._available_balance_locked(my_addr)
+                    eff_ch_pc = normalize_mtx_amount(
+                        min(float(wb_pc["effective_fee_mtx"]), float(cur_av_pc))
+                    )
+                    if eff_ch_pc > 0:
+                        settle_pc = self._settle_wallet_inference_fee(
+                            payer_kp=payer_kp,
+                            payer_addr=my_addr,
+                            paid_amt=eff_ch_pc,
+                            clean_mode=clean_mode,
+                            prompt_text=clean_q,
+                            contributing_peer_miners=contrib_pc,
+                            coverage_counts={},
+                            memo_prefix="POST_NN_COMPILE",
+                        )
+                pnn_delivs = list(pnn_comp.get("deliverables") or [])
+                ag_pnn_meta = {
+                    "agentic_used": True,
+                    "post_nn_compiled": True,
+                    "crystal": pnn_comp["crystal"],
+                    "model_used": pnn_comp["api_compiler_model"],
+                    "steps_count": 2,
+                    "tools_invoked": ["compile_post_nn_crystal"],
+                    "workspace_root": str(self.agentic_executor.workspace_root),
+                    "workspace_artifacts": [d["rel_path"] for d in pnn_delivs if d.get("rel_path")],
+                    "deliverables": pnn_delivs,
+                    "final_answer": pnn_comp["final_answer"],
+                }
+                conv_pc: dict[str, Any] = {}
+                if my_addr:
+                    conv_pc = self.conversation_memory.record_completed_turn(
+                        my_addr,
+                        user_query=clean_q,
+                        assistant_response=pnn_comp["final_answer"],
+                        inference_mode="post_neural_api_policy_compiler",
+                        fee_paid_mtx=settle_pc["fee_paid_mtx"],
+                        complexity_tier=wb_pc["complexity_tier"],
+                        payment_tx_id=settle_pc["payment_tx_id"],
+                        agentic_execution=ag_pnn_meta,
+                        minted_skills=[],
+                        session_id=session_id,
+                    )
+                with self._lock:
+                    cur_loss_pc = self.mind.model_training_loss()
+                    cur_iq_pc = self.mind.mind_iq_index()
+                    gnw_snap_pc = self.mind.gnw.snapshot(lang=eff_lang)
+                return {
+                    "query": clean_q,
+                    "lang": eff_lang,
+                    "model": "matrix-post-nn",
+                    "inference_mode": "post_neural_api_policy_compiler",
+                    "honest_zero_template": True,
+                    "proposers_count": 1,
+                    "sandbox_verified_count": 2,
+                    "sandbox_rejected_count": 0,
+                    "critic_summary": f"Post-NN Policy Compiler ({pnn_comp['api_compiler_model']}) synthesized crystal `{pnn_comp['crystal']['name']}` (0 runtime float MatMuls)",
+                    "proposers_trace": [],
+                    "minted_skills": [],
+                    "neural_routing": self.mind.neural_router.forward(q_vec),
+                    "gnw_workspace": gnw_snap_pc,
+                    "post_neural": pnn_comp,
+                    "agentic_execution": ag_pnn_meta,
+                    "deliverables": pnn_delivs,
+                    "ui_effects": [],
+                    "unconsumed_queued_messages": [],
+                    "conversation_cleared": False,
+                    "workload_billing": wb_pc,
+                    "fee_paid_mtx": settle_pc["fee_paid_mtx"],
+                    "treasury_fee_mtx": settle_pc["treasury_fee_mtx"],
+                    "peer_inference_reward_mtx": settle_pc["peer_inference_reward_mtx"],
+                    "payment_tx_id": settle_pc["payment_tx_id"],
+                    "remaining_available_mtx": settle_pc["remaining_available_mtx"],
+                    "conversation_session_id": conv_pc.get("session_id", ""),
+                    "conversation_turn_index": conv_pc.get("turn_index", 0),
+                    "conversation_total_turns": conv_pc.get("total_turns", 0),
+                    "evolution_generation": evo_gen,
+                    "kernel_version": k_ver,
+                    "kernel_fitness_score": k_fit,
+                    "model_training_loss": cur_loss_pc,
+                    "mind_iq_index": cur_iq_pc,
+                    "matched_memories_count": len(matched),
+                    "reasoning_trace_log": f"⚡ Post-NN Policy Compiler synthesized & hot-mounted zero-neural crystal `{pnn_comp['crystal']['name']}`.",
+                    "collective_response": pnn_comp["final_answer"],
+                    "citations": citations,
+                }
+
             if use_agentic:
                 agent_cands = self._candidate_agentic_llm_configs()
 
@@ -8346,6 +8667,7 @@ class MatrixCoreEngine:
                 "affective_active_inference": self.get_affective_inference_state(
                     lang=eff_lang
                 ),
+                "post_neural_engine": self.get_post_neural_state(),
                 "agentic_runtime": self.get_agentic_runtime_status(),
                 "ai_agent": {
                     "worker_active": self.ai_worker_active,

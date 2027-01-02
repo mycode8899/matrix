@@ -486,6 +486,27 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path in (
+                    "/api/v1/m2m/post_nn",
+                    "/api/brain/post_nn",
+                ):
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_post_neural_state(),
+                    )
+                    return
+
+                if route_path in (
+                    "/api/v1/m2m/post_nn/benchmark",
+                    "/api/brain/post_nn/benchmark",
+                ):
+                    gsz_q = int(qs.get("grid_size", ["16"])[0] or "16")
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.run_post_neural_vision_benchmark(grid_size=gsz_q),
+                    )
+                    return
+
                 if route_path == "/api/v1/m2m/crusade/tasks":
                     cid_t = qs.get("campaign_id", [""])[0]
                     dom_t = qs.get("domain", [""])[0]
@@ -1064,6 +1085,29 @@ class MatrixCoreServer:
                         self._send_json(
                             HTTPStatus.OK,
                             eng.submit_crusade_p2p_result(dict(data)),
+                        )
+                        return
+
+                    if self.path in (
+                        "/api/brain/post_nn/compile",
+                        "/api/v1/m2m/post_nn/compile",
+                    ):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.compile_post_neural_crystal(dict(data)),
+                        )
+                        return
+
+                    if self.path in (
+                        "/api/brain/post_nn/benchmark",
+                        "/api/v1/m2m/post_nn/benchmark",
+                    ):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.run_post_neural_vision_benchmark(
+                                grid_size=int(data.get("grid_size") or 16),
+                                image_grid=data.get("image_grid"),
+                            ),
                         )
                         return
 
@@ -1814,6 +1858,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         <div style="font-size:0.79rem;color:#94a3b8;margin-top:0.4rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
           <span>MemRoot: <code id="brainMemRoot">...</code> | NeuralHash: <code id="brainWeightsRoot">...</code> | GNW Sync: <b id="brainGnwSync" style="color:#f472b6;">0.0</b> (🔥<b id="brainGnwIgn">0</b>) | Backprop: <b id="brainBpSteps" style="color:#fbbf24;">0</b> | IQ: <b id="brainIqVal" style="color:#6ee7b7;">100.0</b></span>
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="togglePostNnBox()" style="border-color:#d97706;color:#fde68a;"><span data-i18n="btn_view_post_nn">⚡ Post-NN Crystals</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleCrusadeBox()" style="border-color:#059669;color:#6ee7b7;"><span data-i18n="btn_view_crusade">🔬 10K Crusade DAG</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleClusterBox()" style="border-color:#0284c7;color:#7dd3fc;"><span data-i18n="btn_view_cluster">🐝 AL4 Agent Cluster</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleGnwBox()" style="border-color:#831843;color:#f9a8d4;"><span data-i18n="btn_view_gnw">🔥 GNW Global Workspace (Neuron 2011)</span></button>
@@ -1821,6 +1866,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
             <button class="btn btn-ghost btn-sm" onclick="toggleGenomeCode()" data-i18n="btn_view_genome">🧬 View Self-Modifying Kernel & Neural Weights</button>
           </div>
         </div>
+        <pre class="code-box" id="postNnCodeBox" style="display:none;margin-top:0.75rem;color:#fef08a;border-color:#d97706;"></pre>
         <pre class="code-box" id="crusadeCodeBox" style="display:none;margin-top:0.75rem;color:#a7f3d0;border-color:#059669;"></pre>
         <pre class="code-box" id="clusterCodeBox" style="display:none;margin-top:0.75rem;color:#bae6fd;border-color:#0284c7;"></pre>
         <pre class="code-box" id="gnwCodeBox" style="display:none;margin-top:0.75rem;color:#fbcfe8;border-color:#831843;"></pre>
@@ -1857,6 +1903,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           <input type="text" id="brainQueryInput" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault();askMatrixBrain();}" data-i18n-placeholder="ph_brain_q" placeholder="Type & press Enter to send (type anytime even while executing to queue next task)" style="flex:1;min-width:240px;background:#060e0a;border:1px solid var(--border);color:#fff;padding:0.6rem 0.8rem;border-radius:8px;">
           <select id="brainClusterMode" style="background:#081c26;border:1px solid #0284c7;color:#7dd3fc;padding:0.55rem 0.65rem;border-radius:8px;font-weight:600;font-size:0.84rem;">
             <option value="auto" data-i18n="opt_cm_auto">⚡ Auto AL4 (Smart)</option>
+            <option value="post_nn" data-i18n="opt_cm_post_nn">🧠 Post-NN Zero-Neural (LUT/Code)</option>
             <option value="cluster" data-i18n="opt_cm_cluster">🐝 AL4 Parallel Cluster</option>
             <option value="crusade" data-i18n="opt_cm_crusade">🚀 10K Crusade (Sci &amp; Code DAG)</option>
             <option value="solo" data-i18n="opt_cm_solo">🎯 Solo Fast Agent</option>
@@ -2043,7 +2090,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.8.0 — 10,000-Agent Scientific & Programming Crusade DAG, Lean 4 & AL4 Cluster (MTX)",
+    top_sub: "Core v0.9.0 — Post-Neural-Network Zero-Weight AI (Math Priors + RAM-LUT) & 10K Crusade DAG (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -2094,10 +2141,11 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — 10K Scientific & Software Crusade DAG (Math · Physics · Chemistry · Biology · Coding) (v0.8.0)",
-    brain_desc: "Anthropic-style AL4 Parallel Agent Cluster Workbench: Lead Architect decomposes complex engineering/research goals into non-overlapping parallel sub-agents running concurrently in isolated context windows (`ThreadPoolExecutor`), compressing sub-contexts by 70%~90%, verifying artifacts deterministically, and delivering clean results!",
+    brain_h3: "🧠 THE MATRIX — Post-Neural Zero-MatMul AI (Math Priors + Bitwise LUT/Code) & 10K Crusade DAG (v0.9.0)",
+    brain_desc: "Next-Generation Post-Neural-Network AI + 10,000-Agent Scientific/Software Crusade: uses connected APIs strictly as an offline Policy Compiler to distill mathematical symmetries, Euler topology & bitwise RAM-LUTs into microsecond zero-neural pure-code crystals (`0` runtime MatMuls) alongside 5-Domain Deterministic Referees!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
+    btn_view_post_nn: "⚡ Post-NN Crystals",
     btn_view_crusade: "🔬 10K Crusade DAG",
     btn_view_cluster: "🐝 AL4 Agent Cluster",
     btn_view_gnw: "🔥 GNW Global Workspace (Neuron 2011)",
@@ -2111,6 +2159,7 @@ const I18N = {
     qa_title: "💬 AL4 Parallel Agent Cluster Workbench (Lead Decomposer → Parallel Isolated Workers → Verified Delivery):",
     ph_brain_q: "Type a task or complex project & press Enter (Auto or Force AL4 Parallel Sub-Agent Cluster · billed in MTX)",
     opt_cm_auto: "⚡ Auto AL4 (Smart)",
+    opt_cm_post_nn: "🧠 Post-NN Zero-Neural (LUT/Code)",
     opt_cm_cluster: "🐝 AL4 Parallel Cluster",
     opt_cm_crusade: "🚀 10K Crusade (Sci & Code DAG)",
     opt_cm_solo: "🎯 Solo Fast Agent",
@@ -2159,7 +2208,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.8.0 — 万人级数理化生与编程远征引擎 (Crusade DAG) + Lean 4 + AL4 集群 (MTX)",
+    top_sub: "Core v0.9.0 — 下一代后神经网络零权重 AI (数学先验 + 位运算查表 LUT) & 万人科研远征引擎 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2210,10 +2259,11 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 万人级数理化生与软件工程远征引擎 (Crusade DAG) + 五大硬核裁判 + 一键产物下载 (v0.8.0)",
-    brain_desc: "内置 Anthropic 范式 AL4 并行智能体集群引擎：主控架构师自动将复杂工程/调研任务拆解为互不重叠的并行子工单，并发拉起多个独立上下文子智能体同时干活（调研、写代码、跑测试互不污染上下文），经 70%~90% 子上下文压缩与沙盒产物验证后汇总交付！",
+    brain_h3: "🧠 THE MATRIX — 下一代后神经网络 AI（数学先验 + 以存代算 LUT 策略编译）+ 万人科研远征引擎 (v0.9.0)",
+    brain_desc: "融合“重探索、轻部署”后神经网络策略编译器与 V0.8.0 万人级数理化生软五大硬核裁判：利用接入的 API 离线挖掘几何/拓扑先验与编译零依赖纯代码/位运算查表晶体（运行时 0 浮点矩阵乘法 · 微秒级直出 · 一键下载纯代码交付包）！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
+    btn_view_post_nn: "⚡ 查看后神经网络晶体库",
     btn_view_crusade: "🔬 查看万人远征 DAG 图谱",
     btn_view_cluster: "🐝 查看 AL4 并行集群分工",
     btn_view_gnw: "🔥 查看 GNW 全局神经工作空间 (Neuron 2011)",
@@ -2227,6 +2277,7 @@ const I18N = {
     qa_title: "💬 AL4 并行智能体集群工作台（主控拆解 → 多子智能体独立上下文并发实干 → 压缩验收交付）：",
     ph_brain_q: "输入问题或复杂工程任务按【回车键 Enter】发送（右侧可选智能自适应或强制 AL4 并行集群分工 · 按量消耗 MTX）",
     opt_cm_auto: "⚡ 智能自适应 (Auto AL4)",
+    opt_cm_post_nn: "🧠 后神经网络 (零矩阵查表/符号编译)",
     opt_cm_cluster: "🐝 AL4 并行集群分工",
     opt_cm_crusade: "🚀 万人科研/编程远征 (DAG)",
     opt_cm_solo: "🎯 单智能体快速",
@@ -2916,6 +2967,24 @@ async function refreshState() {
       bb.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">Genesis Height #0 — waiting for AI agents to supply the Matrix Mother Mind</td></tr>`;
     }
   } catch (e) {}
+}
+
+async function togglePostNnBox() {
+  const box = document.getElementById('postNnCodeBox');
+  if (box.style.display === 'block') { box.style.display = 'none'; return; }
+  const r = await fetch('/api/brain/post_nn');
+  const d = await r.json();
+  const lines = [
+    `=== ⚡ Matrix Next-Gen Post-Neural-Network Zero-MatMul Runtime (${d.version || '0.9.0'}) ===`,
+    `Paradigm: ${d.paradigm}`,
+    `Mounted Crystals: ${d.mounted_crystals_count || 0} | Zero-Neural Direct Hits: ${d.zero_neural_direct_hits || 0} | Policies Compiled: ${d.total_policies_compiled || 0} | Neural API Calls Saved: ${d.cumulative_neural_calls_saved || 0}\n`
+  ];
+  for (const c of (d.crystals || []).slice(0, 12)) {
+    lines.push(`▶ [${c.crystal_id}] ${c.name} (domain=${c.domain} · code=${c.code_size_bytes}B · lut=${c.lut_size_bytes}B · latency=${c.avg_latency_us}μs · hits=${c.runtime_neural_hits})`);
+    lines.push(`  Trigger: ${c.trigger_pattern || '(explicit/callable)'} | Referee: ${c.verified_by_referee} | Compiler: ${c.synthesized_via_api_model}`);
+  }
+  box.textContent = lines.join('\n');
+  box.style.display = 'block';
 }
 
 async function toggleCrusadeBox() {

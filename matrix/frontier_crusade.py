@@ -670,7 +670,7 @@ class FrontierCrusadeManager:
                     if len(cands) >= max(1, min(200, int(limit))):
                         break
             return {
-                "protocol": "matrix-frontier-crusade-p2p/0.8.0",
+                "protocol": "matrix-frontier-crusade-p2p/0.9.0",
                 "open_tasks_count": len(cands),
                 "tasks": cands,
             }
@@ -892,6 +892,33 @@ class FrontierCrusadeManager:
                     )
             self._persist_locked(camp)
 
+        crystallized_id = ""
+        pnn_eng = getattr(self, "_post_nn_engine", None)
+        cand_crystal_src = str(v_pay.get("post_nn_crystal_code") or (v_pay.get("code") if nd_dom == "software" else "") or "").strip()
+        cand_trigger = str(v_pay.get("trigger_pattern") or "").strip()
+        if (
+            submission_kind != "falsify_counterexample"
+            and pnn_eng is not None
+            and cand_crystal_src
+            and ("def crystal_" in cand_crystal_src or "def solve_post_nn" in cand_crystal_src or cand_trigger)
+        ):
+            try:
+                cr_obj = pnn_eng.register_crystal(
+                    name=str(v_pay.get("crystal_name") or f"crystal_{nd.node_id}"),
+                    domain=nd_dom,
+                    trigger_pattern=cand_trigger,
+                    description=f"10K Crusade Verified Breakthrough ({camp.campaign_id}/{nd.node_id}): {nd.title}",
+                    python_source=cand_crystal_src,
+                    lut_table=v_pay.get("lut_table") if isinstance(v_pay.get("lut_table"), dict) else {},
+                    test_code=str(v_pay.get("test_code") or ""),
+                    verified_by_referee=f"crusade_{nd_dom}_referee",
+                    synthesized_via_api_model=eff_agent,
+                    persist=True,
+                )
+                crystallized_id = cr_obj.crystal_id
+            except Exception:
+                crystallized_id = ""
+
         return {
             "accepted": True,
             "campaign_id": camp.campaign_id,
@@ -901,6 +928,7 @@ class FrontierCrusadeManager:
             "referee_verdict": verdict,
             "bounty_paid_mtx": paid_mtx,
             "payment_tx_id": tx_id,
+            "crystallized_post_nn_id": crystallized_id,
         }
 
     # -----------------------------------------------------------------------
@@ -1291,7 +1319,7 @@ class FrontierCrusadeManager:
                 for c in list(self.campaigns.values())[-12:]
             ]
             return {
-                "version": "matrix-frontier-crusade-10k/0.8.0",
+                "version": "matrix-frontier-crusade-10k/0.9.0",
                 "supported_domains": list(SUPPORTED_CRUSADE_DOMAINS),
                 "total_campaigns": len(self.campaigns),
                 "active_campaign_id": eff_id,

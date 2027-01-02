@@ -1039,6 +1039,83 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "compile_post_nn_crystal",
+            "description": (
+                "Post-Neural-Network Symbolic/LUT Policy Compiler (`V0.9.0`): Compile and hot-mount a "
+                "zero-neural-network pure Python / Lookup-Table (`LUT`) / Finite-State-Machine (`FSM`) solver "
+                "crystal (`0` floating-point matrix multiplications, `torch`/`tensorflow`/`onnx` strictly forbidden!). "
+                "Once mounted with an optional `trigger_pattern` regex, future matching queries execute directly "
+                "in microseconds (`~5-50 us`) with ZERO LLM API calls, and standalone `.py` + `_lut.json` files "
+                "are written to the workspace for 1-click user download!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Crystal identifier starting with `crystal_` (e.g. 'crystal_crc8_lut_fast').",
+                    },
+                    "domain": {
+                        "type": "string",
+                        "enum": ["math", "physics", "chemistry", "biology", "software", "vision_lut", "fsm_policy"],
+                        "description": "Target domain of the zero-neural crystal.",
+                    },
+                    "trigger_pattern": {
+                        "type": "string",
+                        "description": "Optional regex pattern matching user queries this crystal can answer directly in <0.1ms.",
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "Concise summary of the mathematical prior / LUT / FSM mechanism.",
+                    },
+                    "python_source": {
+                        "type": "string",
+                        "description": "Zero-dependency pure Python source defining `def crystal_<name>(query_or_input, lut=None):`.",
+                    },
+                    "lut_table": {
+                        "type": "object",
+                        "description": "Optional precomputed integer/JSON Lookup Table passed to the crystal at runtime.",
+                    },
+                    "test_code": {
+                        "type": "string",
+                        "description": "Deterministic `assert` self-tests verifying boundary correctness before mounting.",
+                    },
+                },
+                "required": ["name", "python_source"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_post_nn_vision_lut_benchmark",
+            "description": (
+                "Post-Neural-Network Mathematical-Prior + Bitwise 8-Tuple RAM-LUT Vision Benchmark (`V0.9.0`): "
+                "Execute rotation/scale/translation-invariant 2D image classification using exact 2D Euler "
+                "Topological Quad-LUT (`chi = V - E + F`) + Polar-Complex Angular Harmonics + 64-bit Bitwise "
+                "RAM-LUT (`0` float MatMuls!), returning a 4-axis benchmark (`Size`, `Speed us`, `Explainability`, "
+                "`0 MACs vs MLP`) or classifying a caller-supplied `image_grid`!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "grid_size": {
+                        "type": "integer",
+                        "description": "2D image resolution for benchmark synthesis (default 16).",
+                    },
+                    "image_grid": {
+                        "type": "array",
+                        "description": "Optional 2D grayscale array (`HxW` floats/ints) to extract invariants and classify.",
+                        "items": {"type": "array", "items": {"type": "number"}},
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
 )
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
@@ -3358,6 +3435,64 @@ class MatrixAgenticExecutor:
         ]
         return {"ok": True, **res, "workspace_artifacts": arts}
 
+    def tool_compile_post_nn_crystal(self, args: dict[str, Any]) -> dict[str, Any]:
+        from dataclasses import asdict
+        from matrix.post_neural_engine import PostNeuralRuntimeEngine
+
+        pnn = getattr(self, "_post_nn_engine", None)
+        if pnn is None:
+            pnn = PostNeuralRuntimeEngine(self.workspace_root / "_post_nn_crystals")
+            self._post_nn_engine = pnn
+        cr = pnn.register_crystal(
+            name=str(args.get("name") or "crystal_custom_solver"),
+            domain=str(args.get("domain") or "software"),
+            trigger_pattern=str(args.get("trigger_pattern") or ""),
+            description=str(args.get("description") or "Compiled Zero-Neural Symbolic/LUT Crystal"),
+            python_source=str(args.get("python_source") or ""),
+            lut_table=args.get("lut_table") if isinstance(args.get("lut_table"), dict) else {},
+            test_code=str(args.get("test_code") or ""),
+            verified_by_referee="agentic_post_nn_unit_gate",
+            synthesized_via_api_model="agentic_tool_compiler",
+            persist=True,
+        )
+        out_dir = self.workspace_root / f"post_nn_{cr.crystal_id}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        py_fp = out_dir / f"{cr.name}_runtime.py"
+        lut_fp = out_dir / f"{cr.name}_lut.json"
+        py_fp.write_text(cr.python_source + "\n", encoding="utf-8")
+        lut_fp.write_text(json.dumps(cr.lut_table, ensure_ascii=False, indent=2), encoding="utf-8")
+        rels = [self._display_path(py_fp), self._display_path(lut_fp)]
+        return {
+            "ok": True,
+            "crystal": asdict(cr),
+            "floating_point_matmuls": 0,
+            "workspace_artifacts": rels,
+        }
+
+    def tool_run_post_nn_vision_lut_benchmark(self, args: dict[str, Any]) -> dict[str, Any]:
+        from matrix.post_neural_engine import (
+            BitwiseTupleLUTClassifier,
+            MathematicalPriorExtractor,
+            run_post_nn_image_classification_benchmark,
+        )
+
+        g_sz = max(8, min(32, int(args.get("grid_size") or 16)))
+        bench = run_post_nn_image_classification_benchmark(grid_size=g_sz)
+        custom_grid = args.get("image_grid")
+        custom_pred = None
+        if isinstance(custom_grid, list) and custom_grid and isinstance(custom_grid[0], list):
+            inv = MathematicalPriorExtractor.extract_image_invariant_signature(custom_grid)
+            clf = BitwiseTupleLUTClassifier.from_dict(bench["compiled_lut_dict"])
+            pred = clf.predict_u64(inv["signature_u64"])
+            custom_pred = {"invariants": inv, "prediction": pred}
+        out_payload = dict(bench)
+        out_payload.pop("compiled_lut_dict", None)
+        return {
+            "ok": True,
+            "benchmark": out_payload,
+            "custom_image_classification": custom_pred,
+        }
+
     def execute_tool(self, name: str, arguments: dict[str, Any] | str | None) -> dict[str, Any]:
         h_cur = self.current_run_handle()
         if h_cur is not None:
@@ -3407,6 +3542,8 @@ class MatrixAgenticExecutor:
             "package_deliverable": self.tool_package_deliverable,
             "verify_scientific_or_code_claim": self.tool_verify_scientific_or_code_claim,
             "launch_frontier_crusade": self.tool_launch_frontier_crusade,
+            "compile_post_nn_crystal": self.tool_compile_post_nn_crystal,
+            "run_post_nn_vision_lut_benchmark": self.tool_run_post_nn_vision_lut_benchmark,
         }
         fn = dispatch.get(clean_name)
 
@@ -3570,7 +3707,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.8.0",
+            "version": "matrix-unified-tool-forge/0.9.0",
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),

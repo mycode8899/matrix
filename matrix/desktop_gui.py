@@ -72,9 +72,11 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "thinking_gray_msg": "Reasoning & executing",
         "conv_empty_hint": "💬 AL4 Parallel Agent Cluster Workbench ready — choose [⚡ Auto AL4] or [🐝 AL4 Cluster] above, type a goal, and press Enter (complex tasks decompose into parallel context-isolated sub-agents!).",
         "cm_auto": "⚡ Auto AL4",
+        "cm_post_nn": "🧠 Post-NN Zero-Neural",
         "cm_cluster": "🐝 AL4 Cluster",
         "cm_crusade": "🚀 10K Crusade DAG",
         "cm_solo": "🎯 Solo Agent",
+        "btn_postnn_insp": "⚡ Post-NN Crystals",
         "btn_crusade_insp": "🔬 Inspect Crusade DAG",
         "btn_cluster_insp": "🐝 Inspect AL4 Cluster",
         "btn_ask": "🚀 Execute / Ask Matrix",
@@ -198,9 +200,11 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "thinking_gray_msg": "正在推理",
         "conv_empty_hint": "💬 AL4 并行分工智能体集群已就绪：在上方输入框右侧可选择【⚡ 智能自适应】或【🐝 AL4 并行集群】，输入复杂工程/调研目标按【回车键 Enter】即可自动拆解多子智能体并发执行！",
         "cm_auto": "⚡ 智能自适应",
+        "cm_post_nn": "🧠 后神经网络 (零矩阵查表)",
         "cm_cluster": "🐝 AL4 并行集群",
         "cm_crusade": "🚀 万人科研/编程远征",
         "cm_solo": "🎯 单智能体快速",
+        "btn_postnn_insp": "⚡ 后神经网络晶体",
         "btn_crusade_insp": "🔬 查看远征 DAG",
         "btn_cluster_insp": "🐝 查看 AL4 集群分工",
         "btn_ask": "🚀 执行任务 / 提问母体",
@@ -1272,16 +1276,32 @@ def run_bitcoin_core_style_client(
         )
 
         def sync_cluster_mode_combo_labels() -> None:
-            opts = [T("cm_auto"), T("cm_cluster"), T("cm_crusade"), T("cm_solo")]
+            opts = [
+                T("cm_auto"),
+                T("cm_post_nn"),
+                T("cm_cluster"),
+                T("cm_crusade"),
+                T("cm_solo"),
+            ]
             cm_combo["values"] = opts
-            idx_map = {"auto": 0, "cluster": 1, "crusade": 2, "solo": 3}
+            idx_map = {
+                "auto": 0,
+                "post_nn": 1,
+                "cluster": 2,
+                "crusade": 3,
+                "solo": 4,
+            }
             cm_combo.current(idx_map.get(cluster_mode_state["mode"], 0))
 
         def _on_cm_combo_selected(_ev: Any = None) -> None:
             idx_c = cm_combo.current()
-            cluster_mode_state["mode"] = ("auto", "cluster", "crusade", "solo")[
-                idx_c if 0 <= idx_c < 4 else 0
-            ]
+            cluster_mode_state["mode"] = (
+                "auto",
+                "post_nn",
+                "cluster",
+                "crusade",
+                "solo",
+            )[idx_c if 0 <= idx_c < 5 else 0]
 
         cm_combo.bind("<<ComboboxSelected>>", _on_cm_combo_selected)
         sync_cluster_mode_combo_labels()
@@ -1292,6 +1312,7 @@ def run_bitcoin_core_style_client(
         btn_preempt_q_var = tk.StringVar(value=T("btn_preempt_queue"))
         btn_clear_q_var = tk.StringVar(value=T("btn_clear_queue"))
         queue_info_var = tk.StringVar(value="")
+        btn_postnn_insp_var = tk.StringVar(value=T("btn_postnn_insp"))
         btn_crusade_insp_var = tk.StringVar(value=T("btn_crusade_insp"))
         btn_cluster_insp_var = tk.StringVar(value=T("btn_cluster_insp"))
         btn_gnw_var = tk.StringVar(value=T("btn_gnw"))
@@ -1837,6 +1858,19 @@ def run_bitcoin_core_style_client(
             except Exception as exc:
                 set_status(str(exc), is_error=True)
 
+        def on_inspect_post_nn() -> None:
+            d = eng.get_post_neural_state()
+            lines = [
+                f"=== ⚡ Matrix Next-Gen Post-Neural-Network Runtime (v{__version__}) ===",
+                f"Paradigm: {d.get('paradigm')}",
+                f"Mounted Crystals: {d.get('mounted_crystals_count', 0)} | Direct Zero-Neural Hits: {d.get('zero_neural_direct_hits', 0)} | Policies Compiled: {d.get('total_policies_compiled', 0)} | Neural Calls Saved: {d.get('cumulative_neural_calls_saved', 0)}\n",
+            ]
+            for c in (d.get("crystals") or [])[:12]:
+                lines.append(
+                    f"▶ [{c.get('crystal_id')}] {c.get('name')} (domain={c.get('domain')} · code={c.get('code_size_bytes')}B · lut={c.get('lut_size_bytes')}B · latency={c.get('avg_latency_us')}μs · hits={c.get('runtime_neural_hits')})"
+                )
+            write_console("\n".join(lines))
+
         def on_inspect_crusade() -> None:
             d = eng.get_crusade_state()
             ac = d.get("active_campaign")
@@ -2049,6 +2083,7 @@ def run_bitcoin_core_style_client(
         ).pack(side="right", padx=(6, 0))
         insp_row = tk.Frame(c_qa, bg=BG_CARD)
         insp_row.pack(fill="x", pady=(6, 0))
+        mk_btn(insp_row, btn_postnn_insp_var, on_inspect_post_nn, bg="#451a03", fg="#fde68a").pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_crusade_insp_var, on_inspect_crusade, bg="#064e3b", fg="#6ee7b7").pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_cluster_insp_var, on_inspect_cluster, bg="#082f49", fg="#7dd3fc").pack(side="left", padx=(0, 6))
         mk_btn(insp_row, btn_gnw_var, on_inspect_gnw).pack(side="left", padx=(0, 6))
@@ -3767,6 +3802,8 @@ def run_bitcoin_core_style_client(
             t_tx_tbl.set(T("tx_table_title"))
             t_blk_tbl.set(T("blk_table_title"))
             status_msg_var.set(T("status_ready"))
+            btn_postnn_insp_var.set(T("btn_postnn_insp"))
+            btn_crusade_insp_var.set(T("btn_crusade_insp"))
             btn_cluster_insp_var.set(T("btn_cluster_insp"))
             sync_cluster_mode_combo_labels()
             sync_role_dropdown_labels()

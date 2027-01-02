@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.8.0 (`MTX`).
+Command-Line Entrypoint for Matrix Core v0.9.0 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.8.0 — 10,000-Agent Fractal Scientific & Software Crusade Engine (Math, Physics, Chemistry, Biology & Programming)"
+        description="Matrix Core v0.9.0 — Next-Gen Post-Neural-Network AI (Math Priors + Bitwise RAM-LUT + API Policy Compiler) & 10,000-Agent Scientific Crusade Engine"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -60,6 +60,8 @@ def main(argv: list[str] | None = None) -> int:
             "empirical-benchmark",
             "cluster-status",
             "crusade-status",
+            "post-nn-status",
+            "post-nn-benchmark",
             "lean-status",
             "lean-verify",
             "hire-mind",
@@ -319,6 +321,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "crusade-status":
         print(json.dumps(eng.get_crusade_state(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "post-nn-status":
+        print(json.dumps(eng.get_post_neural_state(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "post-nn-benchmark":
+        print(json.dumps(eng.run_post_neural_vision_benchmark(), ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "lean-status":

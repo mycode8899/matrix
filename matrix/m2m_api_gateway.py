@@ -85,6 +85,13 @@ MATRIX_API_MODELS: dict[str, dict[str, Any]] = {
         "description_en": "Planet-Scale 10,000-Agent Fractal Crusade DAG: Multi-Wave Math/Physics/Chemistry/Biology/Software Referees + Dead-End Immunity (12 MTX)",
         "description_zh": "万人级分形科研与编程远征引擎 (Crusade DAG)：多波次数理化生软五大硬核裁判 + 死路信息素避坑 + P2P 悬赏协同 (12 MTX)",
     },
+    "matrix-post-nn": {
+        "id": "matrix-post-nn",
+        "task_type": "post_neural_synthesis",
+        "min_fee_mtx": 6,
+        "description_en": "Post-Neural-Network AI Engine: Mathematical Priors + Bitwise RAM-LUT/FSM + Zero-Matrix-Mul Symbolic Policy Compiler (6 MTX)",
+        "description_zh": "下一代后神经网络 AI 引擎：数学对称/拓扑先验 + 位运算查表型推理 (LUT/FSM) + API 离线策略编译与零权重纯代码直出 (6 MTX)",
+    },
 }
 
 TASK_TYPE_TO_MODEL_ID: dict[str, str] = {
@@ -93,6 +100,7 @@ TASK_TYPE_TO_MODEL_ID: dict[str, str] = {
     "fact_audit": "matrix-swarm-audit",
     "al4_parallel_cluster": "matrix-cluster-al4",
     "frontier_crusade_10k": "matrix-crusade-10k",
+    "post_neural_synthesis": "matrix-post-nn",
 }
 
 
@@ -136,6 +144,7 @@ GENESIS_DAO_SIGNAL_FEE_MTX: int = 1
 GENESIS_DYNAMIC_BASE_FEE_BY_MODEL: dict[str, float] = {
     "matrix-swarm-audit": 0.20,
     "matrix-swarm-deep": 0.25,
+    "matrix-post-nn": 0.30,
     "matrix-swarm-architect": 0.40,
     "matrix-cluster-al4": 0.45,
     "matrix-crusade-10k": 0.55,
