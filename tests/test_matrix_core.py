@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.7.0")
+        self.assertEqual(__version__, "0.8.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -9288,7 +9288,7 @@ def mind_kernel(query_vec, memories, meta):
 
                 with urlopen_smart(f"{ui_url}/api/brain/cluster", timeout=5.0) as r_cl:
                     cl_state = json.loads(r_cl.read().decode("utf-8"))
-                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.7.0")
+                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.8.0")
                 self.assertGreaterEqual(cl_state["total_clusters_launched"], 2)
                 self.assertGreaterEqual(cl_state["total_parallel_workers_spawned"], 6)
             finally:
@@ -9313,6 +9313,7 @@ def mind_kernel(query_vec, memories, meta):
         """
         import io
         import zipfile
+        from matrix.core_engine import pqc_id_to_address
 
         class _V070CodingAndLeanLLMHandler(BaseHTTPRequestHandler):
             def log_message(self, fmt: str, *args: Any) -> None:
@@ -9584,6 +9585,350 @@ def mind_kernel(query_vec, memories, meta):
                 ui_srv.shutdown()
                 llm_srv.shutdown()
                 llm_srv.server_close()
+
+    def test_v080_10k_fractal_crusade_five_domain_referees_p2p_bounties_and_zip_monograph(self) -> None:
+        """
+        Verify Matrix Core V0.8.0 Planet-Scale 10,000-Agent Fractal Scientific & Software Crusade Engine:
+          1. O(1) 1,000+ Node Fractal Crusade DAG creation, P2P Work-Stealing Lease isolation,
+             Dead-End Pheromone emission on falsified conjectures (preventing duplicate dead-ends),
+             and on-chain Post-Quantum `MTX` bounty payout to external P2P agents ONLY when their
+             submissions pass the 5-Domain Deterministic Referees (`math`, `physics`, `chemistry`,
+             `biology`, `software`)!
+          2. End-to-end `/api/brain/query` (`cluster_mode='crusade'`) multi-wave scientific &
+             programming crusade generating a downloadable `.ZIP` monograph containing
+             `CRUSADE_MONOGRAPH.md`, `crusade_dag.json`, verified Lean 4 lemma library, and
+             executable Python code modules!
+        """
+        import io
+        import zipfile
+        from matrix.core_engine import pqc_id_to_address
+
+        class _V080CrusadeLLMHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                msgs = body.get("messages") or []
+                full_prompt = "\n".join(str(m.get("content") or "") for m in msgs)
+                tool_msgs = [m for m in msgs if m.get("role") == "tool"]
+
+                # Director decomposition turn
+                if "Supreme Director of Matrix's 10,000-Agent" in full_prompt:
+                    is_wave2 = "Wave 2" in full_prompt
+                    if not is_wave2:
+                        plan = {
+                            "divisions": [
+                                {
+                                    "division": "Wave 1 Math & Software Foundation",
+                                    "subgoals": [
+                                        {
+                                            "domain": "math",
+                                            "role": "Lean 4 Number Theorist",
+                                            "title": "Parity Conservation Base Lemma",
+                                            "owned_files": ["crusade_w1/parity_base.lean"],
+                                            "objective": "Prove parity base lemma in Lean 4",
+                                        },
+                                        {
+                                            "domain": "software",
+                                            "role": "Algorithmic Simulator Engineer",
+                                            "title": "Prime Gap Sieve Module",
+                                            "owned_files": ["crusade_w1/sieve_mod.py"],
+                                            "objective": "Implement prime gap sieve module",
+                                        },
+                                    ],
+                                }
+                            ]
+                        }
+                    else:
+                        plan = {
+                            "divisions": [
+                                {
+                                    "division": "Wave 2 Physics & Biology Coupling",
+                                    "subgoals": [
+                                        {
+                                            "domain": "physics",
+                                            "role": "Spectral Hamiltonian Physicist",
+                                            "title": "Spectral Energy Dimensional Check",
+                                            "owned_files": ["crusade_w2/spectral_check.py"],
+                                            "objective": "Verify spectral energy SI dimensions",
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    out_txt = json.dumps(plan, ensure_ascii=False)
+                    resp = {"choices": [{"message": {"role": "assistant", "content": out_txt}}]}
+                elif "FRONTIER CRUSADE SUB-AGENT" in full_prompt and len(tool_msgs) == 0:
+                    if "DOMAIN: `math`" in full_prompt:
+                        tcs = [
+                            {
+                                "id": "tc_cr_math",
+                                "type": "function",
+                                "function": {
+                                    "name": "lean_verify",
+                                    "arguments": json.dumps(
+                                        {
+                                            "path": "crusade_w1/parity_base.lean",
+                                            "code": "def even_step (k : Nat) : Nat := 2 * k\ntheorem even_step_nonneg (k : Nat) : 0 <= even_step k := by omega\n",
+                                        }
+                                    ),
+                                },
+                            }
+                        ]
+                    elif "DOMAIN: `physics`" in full_prompt:
+                        tcs = [
+                            {
+                                "id": "tc_cr_phys",
+                                "type": "function",
+                                "function": {
+                                    "name": "verify_scientific_or_code_claim",
+                                    "arguments": json.dumps(
+                                        {
+                                            "domain": "physics",
+                                            "payload": {
+                                                "variables": {"E": "J", "omega_f": "Hz"},
+                                                "equations": ["E = hbar * omega_f"],
+                                                "conservation_series": {"energy": [1.0, 1.0000002, 0.9999999]},
+                                            },
+                                        }
+                                    ),
+                                },
+                            }
+                        ]
+                    else:
+                        tcs = [
+                            {
+                                "id": "tc_cr_sw",
+                                "type": "function",
+                                "function": {
+                                    "name": "write_file",
+                                    "arguments": json.dumps(
+                                        {
+                                            "path": "crusade_w1/sieve_mod.py",
+                                            "content": "def count_primes_upto(n: int) -> int:\n    if n < 2:\n        return 0\n    sieve = [True] * (n + 1)\n    sieve[0] = sieve[1] = False\n    for p in range(2, int(n ** 0.5) + 1):\n        if sieve[p]:\n            for m in range(p * p, n + 1, p):\n                sieve[m] = False\n    return sum(1 for x in sieve if x)\n",
+                                        }
+                                    ),
+                                },
+                            }
+                        ]
+                    resp = {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": tcs}}]}
+                else:
+                    resp = {
+                        "choices": [
+                            {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "已完成多波次分形远征验证：数学 Lean 4 引理、物理量纲守恒与软件筛法模块全部通过确定性裁判。",
+                                }
+                            }
+                        ]
+                    }
+
+                raw = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        cr_llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _V080CrusadeLLMHandler)
+        threading.Thread(target=cr_llm_srv.serve_forever, daemon=True).start()
+        cr_llm_url = f"http://127.0.0.1:{cr_llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ui_srv = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            ui_url = ui_srv.start_background()
+            eng = ui_srv.engine
+            try:
+                _solve_for_engine(
+                    eng,
+                    cortex_role="compute",
+                    cortex_content="Genesis MTX balance for V0.8.0 10,000-Agent Fractal Crusade & 5-Domain Referee test.",
+                )
+                eng.save_llm_config("openai_compatible", cr_llm_url, "crusade-director-pro", "sk-test")
+
+                # ---------------------------------------------------------------
+                # Part A: Test 1,200-Node P2P Work-Stealing Market + All 5 Hardcore Referees + On-Chain MTX Bounties!
+                # ---------------------------------------------------------------
+                ext_peer_kp = LatticePQCScheme.keygen()
+                ext_peer_addr = pqc_id_to_address(ext_peer_kp.agent_pqc_id.hex())
+
+                bulk_1200 = [
+                    {
+                        "domain": ("math", "physics", "chemistry", "biology", "software")[i % 5],
+                        "role": f"Swarm-Specialist-{i % 5}",
+                        "title": f"Frontier Subgoal #{i + 1}",
+                        "objective": f"Solve & deterministically prove subgoal #{i + 1}",
+                        "bounty_mtx": 0.5,
+                    }
+                    for i in range(1200)
+                ]
+                req_create = urllib.request.Request(
+                    f"{ui_url}/api/v1/m2m/crusade/create",
+                    data=json.dumps(
+                        {
+                            "goal": "Unified 5-Domain Scientific & Programming Frontier Benchmark",
+                            "domain": "math",
+                            "bounty_pool_mtx": 15.0,
+                            "bulk_subgoals": bulk_1200,
+                            "execute_now": False,
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_create, timeout=10.0) as rc:
+                    created_c = json.loads(rc.read().decode("utf-8"))["campaign"]
+                cid = created_c["campaign_id"]
+                self.assertEqual(created_c["leaf_subgoals_total"], 1200)
+
+                # 1) External P2P agent claims a MATH subgoal and submits a FALSE claim -> rejected + DeadEndPheromone emitted + 0 MTX paid!
+                def _p2p_post(path: str, obj: dict) -> dict:
+                    rq = urllib.request.Request(
+                        f"{ui_url}{path}",
+                        data=json.dumps(obj).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen_smart(rq, timeout=10.0) as rp:
+                        return json.loads(rp.read().decode("utf-8"))
+
+                cl_m_bad = _p2p_post(
+                    "/api/v1/m2m/crusade/claim",
+                    {"campaign_id": cid, "domain": "math", "agent_id": "p2p-math-1", "miner_address": ext_peer_addr},
+                )
+                self.assertTrue(cl_m_bad["claimed"])
+                sub_m_bad = _p2p_post(
+                    "/api/v1/m2m/crusade/submit",
+                    {
+                        "campaign_id": cid,
+                        "node_id": cl_m_bad["node_id"],
+                        "lease_token": cl_m_bad["lease_token"],
+                        "agent_id": "p2p-math-1",
+                        "miner_address": ext_peer_addr,
+                        "verification_payload": {"lean_code": "theorem wrong_ineq (n : Nat) : n + 5 <= n := by omega"},
+                    },
+                )
+                self.assertFalse(sub_m_bad["accepted"])
+                self.assertEqual(sub_m_bad["status"], "FALSIFIED_DEAD_END")
+                self.assertEqual(sub_m_bad["bounty_paid_mtx"], 0.0)
+
+                # Next math claim MUST inherit the Dead-End Avoidance Pheromone!
+                cl_m_ok = _p2p_post(
+                    "/api/v1/m2m/crusade/claim",
+                    {"campaign_id": cid, "domain": "math", "agent_id": "p2p-math-2", "miner_address": ext_peer_addr},
+                )
+                self.assertGreaterEqual(len(cl_m_ok["dead_end_avoidance_pheromones"]), 1)
+
+                # 2) Verify valid submissions across all 5 domains (`math`, `physics`, `chemistry`, `biology`, `software`) earn on-chain MTX bounties!
+                domain_valid_payloads = {
+                    "math": (cl_m_ok, {"lean_code": "theorem valid_shift (n : Nat) : n <= n + 5 := by omega"}),
+                    "physics": (
+                        None,
+                        {
+                            "variables": {"F": "N", "m": "kg", "a": "m/s^2"},
+                            "equations": ["F = m * a"],
+                            "conservation_series": {"momentum": [12.0, 12.000001, 11.999999]},
+                        },
+                    ),
+                    "chemistry": (
+                        None,
+                        {
+                            "reactions": ["CH4 + 2 O2 -> CO2 + 2 H2O"],
+                            "thermodynamics": {"delta_H_kJ": -890.3, "delta_S_J_per_K": -242.8, "T_K": 298.15, "delta_G_kJ": -817.9},
+                        },
+                    ),
+                    "biology": (
+                        None,
+                        {
+                            "dna_sequence": "ATGGCCCTGTGGATGCGCCTCCTGCCCCTGCTGGCGCTGCTGGCCCTCTGGGGACCTGACCCAGCCGCAGCCTTTGTGAACCAACACCTGTGCGGCTCACACCTGGTGGAAGCTCTCTACCTAGTGTGCGGGGAACGAGGCTTCTTCTACACACCCAAGACCCGCCGGGAGGCAGAGGACCTGCAGGTGGGGCAGGTGGAGCTGGGCGGGGGCCCTGGTGCAGGCAGCCTGCAGCCCTTGGCCCTGGAGGGGTCCCTGCAGAAGCGTGGCATTGTGGAACAATGCTGTACCAGCATCTGCTCCCTCTACCAGCTGGAGAACTACTGCAACTAG",
+                            "require_valid_orf": True,
+                            "stoichiometric_matrix": [[1, -1, 0], [0, 1, -1]],
+                            "flux_vector": [4.0, 4.0, 4.0],
+                        },
+                    ),
+                    "software": (
+                        None,
+                        {
+                            "code": "def binary_search_idx(arr: list[int], target: int) -> int:\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target:\n            return mid\n        if arr[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n",
+                            "test_code": "assert binary_search_idx([1, 3, 5, 9], 5) == 2\nassert binary_search_idx([1, 3, 5], 4) == -1",
+                            "expected_exports": ["binary_search_idx"],
+                        },
+                    ),
+                }
+                for dom_k, (pre_claim, v_pay) in domain_valid_payloads.items():
+                    cl_obj = pre_claim or _p2p_post(
+                        "/api/v1/m2m/crusade/claim",
+                        {"campaign_id": cid, "domain": dom_k, "agent_id": f"p2p-{dom_k}-pro", "miner_address": ext_peer_addr},
+                    )
+                    sub_ok = _p2p_post(
+                        "/api/v1/m2m/crusade/submit",
+                        {
+                            "campaign_id": cid,
+                            "node_id": cl_obj["node_id"],
+                            "lease_token": cl_obj["lease_token"],
+                            "agent_id": f"p2p-{dom_k}-pro",
+                            "miner_address": ext_peer_addr,
+                            "verification_payload": v_pay,
+                            "summary": f"Deterministically verified {dom_k} breakthrough",
+                        },
+                    )
+                    self.assertTrue(sub_ok["accepted"], f"Expected {dom_k} pass, got {sub_ok}")
+                    self.assertEqual(sub_ok["bounty_paid_mtx"], 0.5)
+                    self.assertTrue(sub_ok["payment_tx_id"])
+
+                # Mine 1 block to confirm all 5 P2P MTX bounty payouts on the Post-Quantum blockchain!
+                _solve_for_engine(eng, cortex_role="compute", cortex_content="Confirm 5-domain P2P Crusade MTX bounties")
+                self.assertAlmostEqual(eng.get_balance(ext_peer_addr)["balance_mtx"], 2.5, places=5)
+
+                # ---------------------------------------------------------------
+                # Part B: End-to-End Multi-Wave `cluster_mode='crusade'` via `/api/brain/query` + `.ZIP` Monograph Download!
+                # ---------------------------------------------------------------
+                req_cr_q = urllib.request.Request(
+                    f"{ui_url}/api/brain/query",
+                    data=json.dumps(
+                        {
+                            "query": "启动万人智能体科研与编程远征：攻克偶步算子下界引理、能谱量纲守恒校验并实现素数筛法模块",
+                            "lang": "zh",
+                            "cluster_mode": "crusade",
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_cr_q, timeout=20.0) as r_cq:
+                    res_cq = json.loads(r_cq.read().decode("utf-8"))
+
+                self.assertEqual(res_cq["inference_mode"], "frontier_10k_crusade_dag")
+                fc = res_cq["frontier_crusade"]
+                self.assertIsNotNone(fc)
+                self.assertEqual(fc["current_wave"], 2)
+                self.assertGreaterEqual(fc["verified_breakthroughs_count"], 3)
+
+                cr_delivs = res_cq.get("deliverables") or []
+                zip_deliv = [d for d in cr_delivs if d["kind"] == "zip_bundle"][0]
+                with urlopen_smart(f"{ui_url}{zip_deliv['download_url']}", timeout=8.0) as r_z:
+                    z_raw = r_z.read()
+                with zipfile.ZipFile(io.BytesIO(z_raw), "r") as zf:
+                    names = zf.namelist()
+                self.assertTrue(any(n.endswith("CRUSADE_MONOGRAPH.md") for n in names))
+                self.assertTrue(any(n.endswith("crusade_dag.json") for n in names))
+                self.assertTrue(any(n.endswith("verified_lemma_tree.lean") for n in names))
+                self.assertTrue(any(n.endswith("sieve_mod.py") for n in names))
+            finally:
+                ui_srv.shutdown()
+                cr_llm_srv.shutdown()
+                cr_llm_srv.server_close()
 
 
 if __name__ == "__main__":
