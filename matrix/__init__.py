@@ -1,8 +1,9 @@
 """
-Matrix Core v0.7.0 — Dual-Engine Lean 4 Formal Verification Kernel, Antigravity Full-Stack
-Software Engineering Toolkit, 1-Click Deliverable & Project `.ZIP` Downloads, and AL4 Parallel
-Multi-Agent Cluster Workbench Edition (`MTX`).
+Matrix Core v0.8.0 — Planet-Scale 10,000-Agent Fractal Scientific & Software Crusade Engine:
+Fractal Crusade DAG Blackboard, Dead-End Pheromone Immunity, 5-Domain Deterministic Referees
+(Math Lean 4, Physics SI/Noether, Chemistry IUPAC/Gibbs, Biology ORF/FBA, Software AST/Tests),
+P2P Subgoal `MTX` Bounty Market & 1-Click Monograph `.ZIP` Downloads.
 """
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 CURRENCY_SYMBOL = "MTX"

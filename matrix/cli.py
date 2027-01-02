@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.7.0 (`MTX`).
+Command-Line Entrypoint for Matrix Core v0.8.0 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.7.0 — Lean 4 Formal Verification Kernel, Antigravity Coding & AL4 Parallel Agent Cluster"
+        description="Matrix Core v0.8.0 — 10,000-Agent Fractal Scientific & Software Crusade Engine (Math, Physics, Chemistry, Biology & Programming)"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -59,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
             "mind-skills",
             "empirical-benchmark",
             "cluster-status",
+            "crusade-status",
             "lean-status",
             "lean-verify",
             "hire-mind",
@@ -314,6 +315,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "cluster-status":
         print(json.dumps(eng.get_al4_cluster_state(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "crusade-status":
+        print(json.dumps(eng.get_crusade_state(), ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "lean-status":

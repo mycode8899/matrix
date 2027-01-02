@@ -578,11 +578,17 @@ class MatrixCoreEngine:
             on_tool_forged=self._on_agentic_tool_forged,
         )
         from matrix.al4_agent_cluster import AL4ClusterTelemetryRegistry
+        from matrix.frontier_crusade import FrontierCrusadeManager
 
         self.al4_cluster_registry = AL4ClusterTelemetryRegistry()
+        self.crusade_manager = FrontierCrusadeManager(
+            self.data_dir / "crusades",
+            bounty_payer_cb=self._pay_crusade_bounty_mtx,
+        )
         self.agentic_executor._cluster_endpoints_getter = (
             self._candidate_agentic_llm_configs
         )
+        self.agentic_executor._crusade_launcher = self.create_and_launch_crusade
 
         self._load_chain_from_disk()
 
@@ -2090,6 +2096,112 @@ class MatrixCoreEngine:
         fn, _mime, raw = self.read_workspace_deliverable_bytes(str(res["bundle_rel_path"]))
         return fn, raw, res
 
+    def _pay_crusade_bounty_mtx(
+        self, recipient_address: str, amount_mtx: float, memo: str
+    ) -> str:
+        """Pay an on-chain Post-Quantum `MTX` subgoal bounty when an external P2P agent passes a hard scientific/code referee."""
+        norm_amt = normalize_mtx_amount(amount_mtx)
+        if float(norm_amt) <= 0:
+            return ""
+        with self._lock:
+            if not self.wallet_logged_in or self.keypair is None or not self.address:
+                return ""
+            if recipient_address == self.address:
+                return ""
+            if float(self._available_balance_locked(self.address)) + 1e-9 < float(norm_amt):
+                return ""
+            kp = self.keypair
+            my_addr = self.address
+        tx_res = self._create_and_submit_transfer_from_keypair(
+            sender_kp=kp,
+            sender_addr=my_addr,
+            recipient_address=recipient_address,
+            amount_mtx=norm_amt,
+            memo=memo[:180],
+        )
+        return str(tx_res.get("tx_id") or "")
+
+    def get_crusade_state(self, campaign_id: str = "") -> dict[str, Any]:
+        return self.crusade_manager.snapshot(campaign_id=campaign_id)
+
+    def list_crusade_open_tasks(
+        self, *, campaign_id: str = "", domain: str = "", limit: int = 32
+    ) -> dict[str, Any]:
+        return self.crusade_manager.list_open_p2p_tasks(
+            campaign_id=campaign_id, domain=domain, limit=limit
+        )
+
+    def claim_crusade_p2p_task(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self.crusade_manager.claim_p2p_task(
+            campaign_id=str(payload.get("campaign_id") or self.crusade_manager.active_campaign_id),
+            node_id=str(payload.get("node_id") or ""),
+            agent_id=str(payload.get("agent_id") or "external-p2p-agent"),
+            miner_address=str(payload.get("miner_address") or ""),
+            preferred_domain=str(payload.get("domain") or ""),
+            lease_sec=int(payload.get("lease_sec") or 180),
+        )
+
+    def submit_crusade_p2p_result(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self.crusade_manager.submit_p2p_task_result(
+            campaign_id=str(payload.get("campaign_id") or self.crusade_manager.active_campaign_id),
+            node_id=str(payload["node_id"]),
+            lease_token=str(payload.get("lease_token") or ""),
+            agent_id=str(payload.get("agent_id") or "external-p2p-agent"),
+            miner_address=str(payload.get("miner_address") or ""),
+            submission_kind=str(payload.get("submission_kind") or "verify_solution"),
+            verification_payload=dict(payload.get("verification_payload") or {}),
+            summary=str(payload.get("summary") or ""),
+            artifacts=list(payload.get("artifacts") or []),
+            workspace_root=self.agentic_executor.workspace_root,
+        )
+
+    def create_and_launch_crusade(
+        self,
+        *,
+        goal: str,
+        domain: str = "",
+        title: str = "",
+        bounty_pool_mtx: float = 0.0,
+        waves_to_run: int = 1,
+        max_waves: int = 5,
+        initial_subgoals: list[dict[str, Any]] | None = None,
+        bulk_subgoals: list[dict[str, Any]] | None = None,
+        execute_now: bool = True,
+        lang: str = "",
+    ) -> dict[str, Any]:
+        eff_lang = normalize_lang(lang or self.ui_lang)
+        creator = self.address if self.wallet_logged_in else ""
+        camp = self.crusade_manager.create_campaign(
+            goal=goal,
+            domain=domain,
+            title=title,
+            creator_wallet=creator,
+            bounty_pool_mtx=bounty_pool_mtx,
+            max_waves=max(max_waves, waves_to_run),
+            initial_subgoals=initial_subgoals,
+        )
+        if bulk_subgoals:
+            self.crusade_manager.inject_bulk_subgoals(camp.campaign_id, bulk_subgoals)
+        if not execute_now:
+            return {
+                "campaign": camp.to_dict(include_all_nodes=False),
+                "deliverables": [],
+            }
+        cands = self._candidate_agentic_llm_configs()
+        if not cands:
+            return {
+                "campaign": camp.to_dict(include_all_nodes=False),
+                "deliverables": [],
+                "note": "Campaign created on P2P board; awaiting connected LLM endpoints to execute waves.",
+            }
+        return self.crusade_manager.execute_crusade_waves(
+            campaign_id=camp.campaign_id,
+            executor=self.agentic_executor,
+            candidate_endpoints=cands,
+            waves_to_run=max(1, min(6, int(waves_to_run))),
+            lang=eff_lang,
+        )
+
     def _settle_wallet_inference_fee(
         self,
         *,
@@ -2289,11 +2401,25 @@ class MatrixCoreEngine:
         )
 
         eff_cluster_mode = (
-            "cluster"
-            if model_id == "matrix-cluster-al4"
-            else str(cluster_mode or "auto").strip().lower()
+            "crusade"
+            if model_id == "matrix-crusade-10k"
+            else (
+                "cluster"
+                if model_id == "matrix-cluster-al4"
+                else str(cluster_mode or "auto").strip().lower()
+            )
         )
-        activate_al4_cluster = should_activate_al4_cluster(
+        activate_crusade = eff_cluster_mode == "crusade" or (
+            eff_cluster_mode == "auto"
+            and bool(
+                re.search(
+                    r"(万人智能体|成千上万智能体|科研远征|远征模式|多波次攻关|crusade\s+dag|frontier\s+crusade|10,?000[- ]agent)",
+                    clean_q,
+                    flags=re.IGNORECASE,
+                )
+            )
+        )
+        activate_al4_cluster = (not activate_crusade) and should_activate_al4_cluster(
             clean_q, cluster_mode=eff_cluster_mode
         )
 
@@ -2302,7 +2428,7 @@ class MatrixCoreEngine:
         )
         use_agentic = (
             True
-            if activate_al4_cluster
+            if (activate_crusade or activate_al4_cluster)
             else (
                 bool(agentic_mode)
                 if agentic_mode is not None
@@ -2462,7 +2588,7 @@ class MatrixCoreEngine:
                         except Exception:
                             pass
 
-                if activate_al4_cluster and agent_cands:
+                if (activate_crusade or activate_al4_cluster) and agent_cands:
                     agent_iter_list = [agent_cands[0]]
                 else:
                     agent_iter_list = agent_cands
@@ -2477,7 +2603,43 @@ class MatrixCoreEngine:
                             mod_temp = float(
                                 self.mind.affective_inference.physics.effective_llm_temperature
                             )
-                        if activate_al4_cluster:
+                        if activate_crusade:
+                            camp_c = self.crusade_manager.create_campaign(
+                                goal=clean_q,
+                                creator_wallet=my_addr,
+                                max_waves=3,
+                            )
+                            cr_out = self.crusade_manager.execute_crusade_waves(
+                                campaign_id=camp_c.campaign_id,
+                                executor=self.agentic_executor,
+                                candidate_endpoints=agent_cands,
+                                waves_to_run=2,
+                                parallel_workers_per_wave=4,
+                                worker_max_steps=max(4, min(9, mod_steps)),
+                                lang=eff_lang,
+                                on_progress=_emit_prog,
+                                run_handle=run_handle,
+                            )
+                            c_snap = cr_out["campaign"]
+                            cr_delivs = list(cr_out.get("deliverables") or [])
+                            ag_out = {
+                                "agentic_used": True,
+                                "crusade_used": True,
+                                "crusade_report": c_snap,
+                                "model_used": cr_out.get("lead_model") or ac["llm_config"].get("model_name", ""),
+                                "steps_count": max(1, int(c_snap.get("verified_breakthroughs_count", 0)) + int(c_snap.get("current_wave", 1))),
+                                "inline_sandbox_verified_count": int(c_snap.get("verified_breakthroughs_count", 0)),
+                                "tools_invoked": ["launch_frontier_crusade", "verify_scientific_or_code_claim"],
+                                "forged_tools": [],
+                                "ui_effects": [],
+                                "unconsumed_steered_messages": [],
+                                "workspace_root": str(self.agentic_executor.workspace_root),
+                                "workspace_artifacts": [d["rel_path"] for d in cr_delivs if d.get("rel_path")],
+                                "deliverables": cr_delivs,
+                                "steps_trace": [],
+                                "final_answer": cr_out["executive_synthesis"],
+                            }
+                        elif activate_al4_cluster:
                             ag_out = run_al4_parallel_agent_cluster(
                                 executor=self.agentic_executor,
                                 candidate_endpoints=agent_cands,
@@ -2509,6 +2671,8 @@ class MatrixCoreEngine:
                                 on_progress=_emit_prog,
                                 run_handle=run_handle,
                             )
+                        is_crusade_run = bool(ag_out.get("crusade_used"))
+                        cr_rep = ag_out.get("crusade_report") or {}
                         is_cluster_run = bool(ag_out.get("al4_cluster_used"))
                         cl_rep = ag_out.get("cluster_report") or {}
                         if is_cluster_run:
@@ -2610,9 +2774,13 @@ class MatrixCoreEngine:
                         )
                         conv_rec: dict[str, Any] = {}
                         inf_mode_ag = (
-                            "al4_parallel_agent_cluster"
-                            if is_cluster_run
-                            else "agentic_multi_step_react_executor"
+                            "frontier_10k_crusade_dag"
+                            if is_crusade_run
+                            else (
+                                "al4_parallel_agent_cluster"
+                                if is_cluster_run
+                                else "agentic_multi_step_react_executor"
+                            )
                         )
                         if my_addr and not conv_cleared_ag:
                             conv_rec = self.conversation_memory.record_completed_turn(
@@ -2691,6 +2859,7 @@ class MatrixCoreEngine:
                             "gnw_workspace": gnw_snap,
                             "affective_active_inference": aff_snap_ag,
                             "al4_cluster": cl_rep if is_cluster_run else None,
+                            "frontier_crusade": cr_rep if is_crusade_run else None,
                             "agentic_execution": ag_out,
                             "deliverables": list(ag_out.get("deliverables") or []),
                             "ui_effects": ui_effects_ag,

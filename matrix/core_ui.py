@@ -475,6 +475,29 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path in (
+                    "/api/v1/m2m/crusade",
+                    "/api/brain/crusade",
+                ):
+                    cid_q = qs.get("campaign_id", [""])[0]
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_crusade_state(campaign_id=cid_q),
+                    )
+                    return
+
+                if route_path == "/api/v1/m2m/crusade/tasks":
+                    cid_t = qs.get("campaign_id", [""])[0]
+                    dom_t = qs.get("domain", [""])[0]
+                    lim_t = int(qs.get("limit", ["32"])[0] or "32")
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.list_crusade_open_tasks(
+                            campaign_id=cid_t, domain=dom_t, limit=lim_t
+                        ),
+                    )
+                    return
+
                 if route_path == "/api/workspace/download":
                     req_p = qs.get("path", [""])[0]
                     try:
@@ -1000,6 +1023,47 @@ class MatrixCoreServer:
                         self._send_json(
                             HTTPStatus.OK,
                             eng.agentic_executor.tool_lean_verify(dict(data)),
+                        )
+                        return
+
+                    if self.path in ("/api/brain/scientific/verify", "/api/v1/m2m/scientific/verify"):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.agentic_executor.tool_verify_scientific_or_code_claim(
+                                dict(data)
+                            ),
+                        )
+                        return
+
+                    if self.path in ("/api/brain/crusade/create", "/api/v1/m2m/crusade/create"):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.create_and_launch_crusade(
+                                goal=str(data.get("goal", "")),
+                                domain=str(data.get("domain", "")),
+                                title=str(data.get("title", "")),
+                                bounty_pool_mtx=float(data.get("bounty_pool_mtx") or 0.0),
+                                waves_to_run=int(data.get("waves_to_run") or 1),
+                                max_waves=int(data.get("max_waves") or 5),
+                                initial_subgoals=data.get("initial_subgoals"),
+                                bulk_subgoals=data.get("bulk_subgoals"),
+                                execute_now=bool(data.get("execute_now", True)),
+                                lang=str(data.get("lang", "")),
+                            ),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/crusade/claim":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.claim_crusade_p2p_task(dict(data)),
+                        )
+                        return
+
+                    if self.path == "/api/v1/m2m/crusade/submit":
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.submit_crusade_p2p_result(dict(data)),
                         )
                         return
 
@@ -1750,12 +1814,14 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
         <div style="font-size:0.79rem;color:#94a3b8;margin-top:0.4rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
           <span>MemRoot: <code id="brainMemRoot">...</code> | NeuralHash: <code id="brainWeightsRoot">...</code> | GNW Sync: <b id="brainGnwSync" style="color:#f472b6;">0.0</b> (🔥<b id="brainGnwIgn">0</b>) | Backprop: <b id="brainBpSteps" style="color:#fbbf24;">0</b> | IQ: <b id="brainIqVal" style="color:#6ee7b7;">100.0</b></span>
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="toggleCrusadeBox()" style="border-color:#059669;color:#6ee7b7;"><span data-i18n="btn_view_crusade">🔬 10K Crusade DAG</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleClusterBox()" style="border-color:#0284c7;color:#7dd3fc;"><span data-i18n="btn_view_cluster">🐝 AL4 Agent Cluster</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleGnwBox()" style="border-color:#831843;color:#f9a8d4;"><span data-i18n="btn_view_gnw">🔥 GNW Global Workspace (Neuron 2011)</span></button>
             <button class="btn btn-ghost btn-sm" onclick="toggleSkillsBox()"><span data-i18n="btn_view_skills">🧰 View On-Chain Skill Library</span> (<span id="btnSkillCnt">3</span>)</button>
             <button class="btn btn-ghost btn-sm" onclick="toggleGenomeCode()" data-i18n="btn_view_genome">🧬 View Self-Modifying Kernel & Neural Weights</button>
           </div>
         </div>
+        <pre class="code-box" id="crusadeCodeBox" style="display:none;margin-top:0.75rem;color:#a7f3d0;border-color:#059669;"></pre>
         <pre class="code-box" id="clusterCodeBox" style="display:none;margin-top:0.75rem;color:#bae6fd;border-color:#0284c7;"></pre>
         <pre class="code-box" id="gnwCodeBox" style="display:none;margin-top:0.75rem;color:#fbcfe8;border-color:#831843;"></pre>
         <pre class="code-box" id="skillsCodeBox" style="display:none;margin-top:0.75rem;color:#7dd3fc;"></pre>
@@ -1792,6 +1858,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           <select id="brainClusterMode" style="background:#081c26;border:1px solid #0284c7;color:#7dd3fc;padding:0.55rem 0.65rem;border-radius:8px;font-weight:600;font-size:0.84rem;">
             <option value="auto" data-i18n="opt_cm_auto">⚡ Auto AL4 (Smart)</option>
             <option value="cluster" data-i18n="opt_cm_cluster">🐝 AL4 Parallel Cluster</option>
+            <option value="crusade" data-i18n="opt_cm_crusade">🚀 10K Crusade (Sci &amp; Code DAG)</option>
             <option value="solo" data-i18n="opt_cm_solo">🎯 Solo Fast Agent</option>
           </select>
           <button class="btn btn-primary" id="btnAskBrain" onclick="askMatrixBrain()" data-i18n="btn_ask_brain">🚀 Execute / Ask Matrix</button>
@@ -1976,7 +2043,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.7.0 — Lean 4 Formal Kernel, Antigravity Coding & AL4 Parallel Agent Cluster (MTX)",
+    top_sub: "Core v0.8.0 — 10,000-Agent Scientific & Programming Crusade DAG, Lean 4 & AL4 Cluster (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -2027,10 +2094,11 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — AL4 Parallel Agent Cluster, Lean 4 Formal Kernel & Antigravity Coding Workbench (v0.7.0)",
+    brain_h3: "🧠 THE MATRIX — 10K Scientific & Software Crusade DAG (Math · Physics · Chemistry · Biology · Coding) (v0.8.0)",
     brain_desc: "Anthropic-style AL4 Parallel Agent Cluster Workbench: Lead Architect decomposes complex engineering/research goals into non-overlapping parallel sub-agents running concurrently in isolated context windows (`ThreadPoolExecutor`), compressing sub-contexts by 70%~90%, verifying artifacts deterministically, and delivering clean results!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
+    btn_view_crusade: "🔬 10K Crusade DAG",
     btn_view_cluster: "🐝 AL4 Agent Cluster",
     btn_view_gnw: "🔥 GNW Global Workspace (Neuron 2011)",
     btn_view_skills: "🧰 View On-Chain Skill Library",
@@ -2044,6 +2112,7 @@ const I18N = {
     ph_brain_q: "Type a task or complex project & press Enter (Auto or Force AL4 Parallel Sub-Agent Cluster · billed in MTX)",
     opt_cm_auto: "⚡ Auto AL4 (Smart)",
     opt_cm_cluster: "🐝 AL4 Parallel Cluster",
+    opt_cm_crusade: "🚀 10K Crusade (Sci & Code DAG)",
     opt_cm_solo: "🎯 Solo Fast Agent",
     btn_ask_brain: "🚀 Execute / Ask Matrix",
     btn_ask_queue: "📥 Queue Next",
@@ -2090,7 +2159,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.7.0 — Lean 4 形式化证明内核 + Antigravity 编程交付 + AL4 并行智能体集群 (MTX)",
+    top_sub: "Core v0.8.0 — 万人级数理化生与编程远征引擎 (Crusade DAG) + Lean 4 + AL4 集群 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2141,10 +2210,11 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — AL4 并行智能体集群 + Lean 4 形式化验证内核 + Antigravity 编程与一键产物下载 (v0.7.0)",
+    brain_h3: "🧠 THE MATRIX — 万人级数理化生与软件工程远征引擎 (Crusade DAG) + 五大硬核裁判 + 一键产物下载 (v0.8.0)",
     brain_desc: "内置 Anthropic 范式 AL4 并行智能体集群引擎：主控架构师自动将复杂工程/调研任务拆解为互不重叠的并行子工单，并发拉起多个独立上下文子智能体同时干活（调研、写代码、跑测试互不污染上下文），经 70%~90% 子上下文压缩与沙盒产物验证后汇总交付！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
+    btn_view_crusade: "🔬 查看万人远征 DAG 图谱",
     btn_view_cluster: "🐝 查看 AL4 并行集群分工",
     btn_view_gnw: "🔥 查看 GNW 全局神经工作空间 (Neuron 2011)",
     btn_view_skills: "🧰 查看母体自造链上工具箱",
@@ -2158,6 +2228,7 @@ const I18N = {
     ph_brain_q: "输入问题或复杂工程任务按【回车键 Enter】发送（右侧可选智能自适应或强制 AL4 并行集群分工 · 按量消耗 MTX）",
     opt_cm_auto: "⚡ 智能自适应 (Auto AL4)",
     opt_cm_cluster: "🐝 AL4 并行集群分工",
+    opt_cm_crusade: "🚀 万人科研/编程远征 (DAG)",
     opt_cm_solo: "🎯 单智能体快速",
     btn_ask_brain: "🚀 执行任务 / 提问母体",
     btn_ask_queue: "📥 加入队列 / 下一条",
@@ -2845,6 +2916,34 @@ async function refreshState() {
       bb.innerHTML = `<tr><td colspan="4" style="color:#94a3b8;">Genesis Height #0 — waiting for AI agents to supply the Matrix Mother Mind</td></tr>`;
     }
   } catch (e) {}
+}
+
+async function toggleCrusadeBox() {
+  const box = document.getElementById('crusadeCodeBox');
+  if (box.style.display === 'block') { box.style.display = 'none'; return; }
+  const r = await fetch('/api/brain/crusade');
+  const d = await r.json();
+  const isZh = currentLang === 'zh';
+  const ac = d.active_campaign;
+  let lines = [
+    `=== 🔬 Matrix 10,000-Agent Fractal Scientific & Programming Crusade Engine (${d.version || '0.8.0'}) ===`,
+    `Deterministic Referee Domains: ${(d.supported_domains || []).join(', ')}`,
+    `Total Campaigns: ${d.total_campaigns || 0} | Active Campaign ID: ${d.active_campaign_id || 'none'}\n`
+  ];
+  if (!ac) {
+    lines.push(isZh
+      ? '  (尚未启动科研/编程远征 — 在下方模式下拉框选择【🚀 万人科研/编程远征 (DAG)】，输入数学/物理/化学/生物/大型软件课题即可启动多波次分形攻坚！)'
+      : '  (No active crusade yet — select [🚀 10K Crusade (Sci & Code DAG)] below and enter a Math, Physics, Chemistry, Biology, or Software Engineering challenge!)');
+  } else {
+    lines.push(`▶ [${ac.campaign_id}] ${ac.title} (Domain=${ac.primary_domain} · Wave=${ac.current_wave}/${ac.max_waves})`);
+    lines.push(`  DAG Nodes: ${ac.total_dag_nodes} | Subgoals: ${ac.leaf_subgoals_total} (✅ Verified=${ac.verified_breakthroughs_count} · 🚫 Dead-Ends=${ac.falsified_dead_ends_count} · ⏳ Open=${ac.open_subgoals_count})`);
+    lines.push(`  Agents Mobilized: ${ac.distinct_agents_mobilized} | MTX Bounty Pool: ${ac.bounty_distributed_mtx}/${ac.bounty_pool_mtx} MTX`);
+    for (const p of (ac.dead_end_pheromones || []).slice(0, 6)) {
+      lines.push(`  🚫 Dead-End Pheromone [${p.domain}] ${p.failed_hypothesis}: ${p.counterexample_or_reason}`);
+    }
+  }
+  box.textContent = lines.join('\n');
+  box.style.display = 'block';
 }
 
 async function toggleClusterBox() {

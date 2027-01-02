@@ -59,6 +59,8 @@ IMMUTABLE_MICROKERNEL_MODULES: tuple[str, ...] = (
     "empirical_verification.py",
     "al4_agent_cluster.py",
     "lean_kernel.py",
+    "scientific_verifiers.py",
+    "frontier_crusade.py",
     "core_engine.py",
     "core_ui.py",
     "desktop_gui.py",
@@ -90,6 +92,8 @@ MICROKERNEL_FORBIDDEN_CODE_TARGETS: tuple[str, ...] = (
     "forgedtoollifecyclegovernor",
     "al4_agent_cluster.py",
     "lean_kernel.py",
+    "scientific_verifiers.py",
+    "frontier_crusade.py",
 )
 
 

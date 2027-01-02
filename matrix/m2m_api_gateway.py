@@ -78,6 +78,13 @@ MATRIX_API_MODELS: dict[str, dict[str, Any]] = {
         "description_en": "Anthropic-Style AL4 Parallel Sub-Agent Cluster: Lead Architect + Parallel Isolated Workers + Context Compression (10 MTX)",
         "description_zh": "Anthropic 范式 AL4 并行分工智能体集群：主控拆解 + 多子智能体独立上下文并发执行与压缩验收 (10 MTX)",
     },
+    "matrix-crusade-10k": {
+        "id": "matrix-crusade-10k",
+        "task_type": "frontier_crusade_10k",
+        "min_fee_mtx": 12,
+        "description_en": "Planet-Scale 10,000-Agent Fractal Crusade DAG: Multi-Wave Math/Physics/Chemistry/Biology/Software Referees + Dead-End Immunity (12 MTX)",
+        "description_zh": "万人级分形科研与编程远征引擎 (Crusade DAG)：多波次数理化生软五大硬核裁判 + 死路信息素避坑 + P2P 悬赏协同 (12 MTX)",
+    },
 }
 
 TASK_TYPE_TO_MODEL_ID: dict[str, str] = {
@@ -85,6 +92,7 @@ TASK_TYPE_TO_MODEL_ID: dict[str, str] = {
     "code_architect": "matrix-swarm-architect",
     "fact_audit": "matrix-swarm-audit",
     "al4_parallel_cluster": "matrix-cluster-al4",
+    "frontier_crusade_10k": "matrix-crusade-10k",
 }
 
 
@@ -130,6 +138,7 @@ GENESIS_DYNAMIC_BASE_FEE_BY_MODEL: dict[str, float] = {
     "matrix-swarm-deep": 0.25,
     "matrix-swarm-architect": 0.40,
     "matrix-cluster-al4": 0.45,
+    "matrix-crusade-10k": 0.55,
 }
 GENESIS_DYNAMIC_MAX_CAP_MTX: float = 15.0
 GENESIS_INPUT_TOKEN_RATE_MTX: float = 0.0005    # 0.50 MTX / 1K input & observation tokens

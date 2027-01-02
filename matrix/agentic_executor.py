@@ -974,6 +974,71 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "verify_scientific_or_code_claim",
+            "description": (
+                "5-Domain Hardcore Deterministic Scientific & Software Referee (`V0.8.0`): "
+                "Mechanically verify frontier claims so zero hallucinations slip through:\n"
+                "- `domain='math'`: Lean 4 Dependent-Type Kernel (`lean_code`, `prior_lemmas_lean_code`, `path`).\n"
+                "- `domain='physics'`: 7D SI Dimensional Homogeneity (`variables`, `equations`) + Noether `conservation_series` + ODE/PDE `residuals`.\n"
+                "- `domain='chemistry'`: 118-Element Mass & Ionic-Charge Reaction Balancer (`reactions`), `molecule_graph` valence check, and Gibbs/Hess `thermodynamics`.\n"
+                "- `domain='biology'`: DNA/RNA/Protein Codon ORF & Biophysical Auditor (`dna_sequence`, `protein_sequence`) + Metabolic Flux Balance `S * v = 0` (`stoichiometric_matrix`, `flux_vector`).\n"
+                "- `domain='software'`: Multi-file AST, anti-hollow-stub check, `expected_exports`, and isolated unit-test execution (`code`, `test_code`, `paths`, `test_path`)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "domain": {
+                        "type": "string",
+                        "enum": ["math", "physics", "chemistry", "biology", "software"],
+                        "description": "Scientific or engineering referee domain.",
+                    },
+                    "payload": {
+                        "type": "object",
+                        "description": "Domain-specific verification payload (equations/reactions/sequences/matrices/code).",
+                    },
+                },
+                "required": ["domain", "payload"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "launch_frontier_crusade",
+            "description": (
+                "Planet-Scale 10,000-Agent Fractal Crusade DAG Launcher (`V0.8.0`): Launch a multi-wave "
+                "scientific or large-scale programming crusade across Math, Physics, Chemistry, Biology, or "
+                "Software Engineering with Dead-End Pheromone immunity, P2P subgoal bounty distribution, and "
+                "a downloadable Research/Code Monograph `.ZIP`!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {
+                        "type": "string",
+                        "description": "Grand mathematical, physical, chemical, biological, or software engineering goal.",
+                    },
+                    "domain": {
+                        "type": "string",
+                        "enum": ["math", "physics", "chemistry", "biology", "software"],
+                        "description": "Primary crusade domain.",
+                    },
+                    "waves": {
+                        "type": "integer",
+                        "description": "Number of progressive waves to execute immediately (1 to 4, default 2).",
+                    },
+                    "bounty_pool_mtx": {
+                        "type": "number",
+                        "description": "Optional MTX bounty pool reserved for P2P external worker agents (default 0).",
+                    },
+                },
+                "required": ["goal"],
+            },
+        },
+    },
 )
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
@@ -1263,6 +1328,13 @@ class LiveAgenticCapabilityCtx(BaseCapabilityCtx):
             if b_rel not in self.written_artifacts:
                 self.written_artifacts.append(b_rel)
         return res
+
+    def verify_scientific_or_code_claim(
+        self, domain: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self._exec.tool_verify_scientific_or_code_claim(
+            {"domain": domain, "payload": payload}
+        )
 
 
 class MatrixAgenticExecutor:
@@ -3259,6 +3331,33 @@ class MatrixAgenticExecutor:
                     deliverables.append(meta)
         return deliverables
 
+    def tool_verify_scientific_or_code_claim(self, args: dict[str, Any]) -> dict[str, Any]:
+        from matrix.scientific_verifiers import verify_domain_submission
+
+        dom = str(args.get("domain") or "software").strip().lower()
+        pay = args.get("payload") if isinstance(args.get("payload"), dict) else dict(args)
+        res = verify_domain_submission(dom, pay, workspace_root=self.workspace_root)
+        if res.get("saved_path"):
+            res["workspace_artifacts"] = [str(res["saved_path"])]
+        return res
+
+    def tool_launch_frontier_crusade(self, args: dict[str, Any]) -> dict[str, Any]:
+        launcher = getattr(self, "_crusade_launcher", None)
+        if not callable(launcher):
+            return {"ok": False, "error": "Frontier Crusade Manager callback not attached"}
+        res = launcher(
+            goal=str(args.get("goal") or ""),
+            domain=str(args.get("domain") or ""),
+            waves_to_run=max(1, min(4, int(args.get("waves") or 2))),
+            bounty_pool_mtx=float(args.get("bounty_pool_mtx") or 0.0),
+        )
+        arts = [
+            str(d["rel_path"])
+            for d in (res.get("deliverables") or [])
+            if isinstance(d, dict) and d.get("rel_path")
+        ]
+        return {"ok": True, **res, "workspace_artifacts": arts}
+
     def execute_tool(self, name: str, arguments: dict[str, Any] | str | None) -> dict[str, Any]:
         h_cur = self.current_run_handle()
         if h_cur is not None:
@@ -3306,6 +3405,8 @@ class MatrixAgenticExecutor:
             "multi_edit_file": self.tool_multi_edit_file,
             "run_test_and_lint": self.tool_run_test_and_lint,
             "package_deliverable": self.tool_package_deliverable,
+            "verify_scientific_or_code_claim": self.tool_verify_scientific_or_code_claim,
+            "launch_frontier_crusade": self.tool_launch_frontier_crusade,
         }
         fn = dispatch.get(clean_name)
 
@@ -3469,7 +3570,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.7.0",
+            "version": "matrix-unified-tool-forge/0.8.0",
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),
@@ -3862,6 +3963,7 @@ def query_likely_needs_agentic_tools(
         r"(打开|启动|运行|调起).{0,12}(浏览器|网页|chrome|safari|edge|firefox|应用|程序|软件|终端|命令行)|\b(open|launch|start).{0,14}(browser|chrome|safari|edge|firefox|app|application)\b",
         r"skill\.md|论文|arxiv|github|查文档|搜工具|执行命令|\b(run_host_command|open_browser_or_app|research_external_knowledge|install_learned_skill)\b",
         r"\blean\s*4?\b|形式化证明|形式化验证|定理证明|数学证明|\b(lean_verify|theorem|lemma|formal\s+proof|formal\s+verification)\b",
+        r"物理|化学|生物|量纲|守恒|化学反应|配平|自由能|蛋白质|基因|代谢|远征|攻关|\b(verify_scientific_or_code_claim|launch_frontier_crusade|stoichiometry|dimensional|hamiltonian|codon|metabolic)\b",
         r"(开发|编写|实现|写个|写一个|生成|重构|打包|导出|下载).{0,20}(程序|项目|软件|网站|网页|应用|模块|代码|脚本|算法|工具|压缩包|zip)|"
         r"\b(grep_search|project_tree|multi_edit_file|run_test_and_lint|package_deliverable|downloadable|build\s+a\s+project|zip\s+bundle)\b",
     )
