@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "1.0.0"
-description = "Matrix Core v1.0.0: Post-Neural Autonomous Recursive Self-Evolving AI (DMN Sleep Myelination + On-Chain Zero-MatMul LUT Crystals + 10K Scientific Crusade)"
+version = "1.0.1"
+description = "Matrix Core v1.0.1: Post-Neural Autonomous Recursive Self-Evolving AI + Historical Soft-Fork Chain Auto-Recovery & 10K Scientific Crusade"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
