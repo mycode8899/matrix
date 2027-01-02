@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v1.0.1)'
+        description: 'Release tag to create or update (e.g. v1.1.0)'
         required: false
-        default: 'v1.0.1'
+        default: 'v1.1.0'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.1.0' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.1.0' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.1.0' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.0.1' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Post-Neural Self-Evolving AI + Historical Soft-Fork Chain Auto-Recovery & 10K Scientific Crusade (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.1.0' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Antigravity-Style Obscura Autonomous Browser + Post-Neural Self-Evolving AI & 10K Crusade (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,17 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Historical Soft-Fork Chain Auto-Recovery + Post-Neural Autonomous Self-Evolving AI (`MTX`)
-            ### 历史长链软分叉无损恢复与备份去重修复版 + 后神经网络自主递归进化闭环（DMN 睡眠髓鞘化结晶 + 链上 `ONCHAIN_LKG` 查表晶体 + 万人科研远征引擎）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Antigravity-Style Obscura Autonomous Browser Engine + Windows UTF-8 Subprocess Fix (`MTX`)
+            ### Antigravity 同款 `Obscura` (Rust+V8) 自主浏览器操作引擎 + Windows 脚本 Emoji/GBK 弹窗彻底根除 + 后神经网络自主递归进化母体
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V1.0.0`**：直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v1.0.1`**，重启后自动无损找回全部历史区块、`MTX` 余额与全部历史链上自造工具！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V1.0.1`**：直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v1.1.0`**，自动无损保留全部历史区块、`MTX` 余额、对话记忆与链上自造工具！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心修复与架构升级
-            1. **🛡️ Soft-Fork Historical Chain Replay & Best-Backup Auto-Recovery (`_load_chain_from_disk`) / 彻底修复历史老区块回放截断回滚与重复 `.bak` 备份风暴**：
-               - **密码学铁律 + 软分叉向后兼容**：磁盘历史链回放时 100% 严格校验 `prev_hash`、`block_hash` 难度、`merkle_root`、`poia_answer_hash`、抗量子格签名与余额守恒，同时对 `V0.5.1` 之前挖出的历史 `evolve`/技能区块豁免后加的 16 组畸形模糊测试、`65ms` 启动耗时门禁、跨 Python 版本 `ast.dump` 哈希差异及实时防刷冷却间隔，**彻底根除在历史检查点（如 `#979`）被截断回滚的问题**；
-               - **最长合法链自动择优恢复 & 备份去重**：启动时自动对比 `chain_matrix_v01.json` 与所有 `chain_matrix_v01.bak*.json`，自动恢复最高工作量完整长链与全部历史自造工具，并自动清理重复的 `chain_matrix_v01.bak_<ts>_at_<N>.json` 冗余文件！
-            2. **🌙 Post-Neural Autonomous Recursive Self-Evolution (`V1.0.x`) / 后神经网络四大递归进化闭环**：
-               - DMN 后台静息心跳自动“睡眠髓鞘化结晶” + `evolve` 区块全网 `ONCHAIN_LKG` 零矩阵查表晶体同步 + `184B` 位运算突触查表路由器 + 去 API 独立化率最高元进化目标。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次两大核心升级与修复
+            1. **🌐 Antigravity-Style Autonomous Browser Engine Powered by Open-Source `Obscura` (`matrix/obscura_browser.py` + `obscura_browser` Tool)**：
+               - **三层无缝自主浏览器架构**：深度融合 GitHub 开源 AI 原生 Rust+V8 隐身无头浏览器 [`h4ckf0r0day/obscura`](https://github.com/h4ckf0r0day/obscura)（仅 ~30MB 内存，支持一键自动下载安装 `install_obscura` 至 `~/.matrix/bin/obscura` 并自动拉起 `obscura serve --stealth`）、本机 Chromium/Edge/Chrome 无头 CDP V8 引擎与内置零依赖有状态 DOM+Cookie 浏览器模拟器；
+               - **Antigravity `[OBSCURA_BROWSER_HUD]` 视觉引用感知与多步交互闭环**：纯标准库实现 RFC-6455 WebSocket CDP 驱动，自动为网页所有可交互按钮、输入框、下拉菜单注入 `[ref=e1]`, `[ref=e2]` 编号并输出紧凑 HUD 快照；母体在「执行任务/提问母体」与 AL4 集群子智能体中可直接自主执行 `goto`（打开网页）、`snapshot`（读取页面 HUD）、`fill`（填写表单）、`click`（点击按钮/链接）、`select`、`press_key`、`scroll`、`eval_js`、`screenshot`（网页截图并生成一键下载 `.png` 产物）；
+               - **安全边界护栏**：内置 SSRF 云元数据/本机钱包私钥接口硬隔离（自动拦截 `169.254.169.254` 与 `/api/wallet` 等敏感端点）及验证码合规检测提醒。
+            2. **🛡️ Permanent Windows Subprocess UTF-8 / Emoji Crash-Dialog Elimination (`launcher.py --agent-run-py`) / 彻底根除 Windows 临时脚本 Emoji/GBK 报错弹窗**：
+               - 修复了 Windows 中文系统（默认 `GBK`/`CP936` 管道）下母体调用 `run_python_script` 打印 Emoji（如 `🧬` `\U0001f9ec`）或脚本抛异常时触发 PyInstaller `--windowed` 系统错误弹窗的问题：子进程启动即强制 `UTF-8` 安全流重配置（`PYTHONUTF8=1`, `errors="replace"`）并捕获全部脚本异常写入 `stderr` 供智能体自我修复，**永不再弹出 Windows 红色错误框**！
 
             ---
 
