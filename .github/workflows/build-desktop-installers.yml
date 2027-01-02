@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.7.0)'
+        description: 'Release tag to create or update (e.g. v0.8.0)'
         required: false
-        default: 'v0.7.0'
+        default: 'v0.8.0'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.8.0' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.8.0' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.8.0' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dual-Engine Lean 4 Formal Kernel, Antigravity Software Engineering & 1-Click Deliverable Downloads (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.8.0' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 10,000-Agent Fractal Scientific & Software Crusade Engine (Math · Physics · Chemistry · Biology · Coding + MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,20 +131,24 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dual-Engine Lean 4 Formal Kernel, Antigravity Software Engineering & 1-Click Deliverable Downloads (`MTX`)
-            ### 双引擎 Lean 4 形式化数学与代码证明内核 + Antigravity 全栈编程工具链 + 编程结果一键打包下载（`.ZIP` / 单文件直下）
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — 10,000-Agent Fractal Scientific & Software Crusade Engine (`MTX`)
+            ### 万人级分布式科研与大型软件工程远征引擎：分形有向图黑板（`Crusade DAG`）+ 死胡同负反馈信息素 + 数/理/化/生/软五大确定性硬核裁判 + P2P 子课题 `MTX` 悬赏抢单 + 一键导出成果包 `.ZIP`
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.6.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.7.0`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已晋升工具）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.7.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.8.0`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已晋升工具）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级亮点
-            1. **📐 Dual-Engine Lean 4 Formal Verification Kernel (`matrix/lean_kernel.py` · `lean_verify`) / 双引擎 Lean 4 形式化证明内核**：
-               - 当用户在【执行任务 / 提问母体】中涉及数学定理证明、算法不变量或协议安全性核验时，母体与 AL4 并行集群可直接调用 `lean_verify` 进行机械化依值类型检查；
-               - **开箱即用双引擎架构**：自动检测并桥接本机已安装的原生 `lean` / `lake` 编译器；即便用户电脑未安装 Lean 4，也内置零外部依赖的 **纯 Python 依值类型论（CiC）与策略证明微内核**（支持 `Prop`/`Type u`、`∀`/`->`/`∧`/`∨`/`↔`/`=`、`intro`/`rfl`/`exact`/`apply`/`constructor`/`cases`/`induction`/`rw`/`simp`/`decide` 以及带反例证伪的 `omega` 线性算术判定器），并严格拦截一切 `sorry` / `admit` / `axiom` 作弊证明！
-            2. **💻 Antigravity-Grade Full-Stack Software Engineering Toolkit / Antigravity 级全栈软件工程能力**：
-               - 为母体与 AL4 并行子智能体注入完整软件工程原语：`grep_search`（跨文件极速正则检索）、`project_tree`（项目目录树与函数/类/定理符号测绘）、`multi_edit_file`（多处非重叠原子手术修改 + 失败全量无损回滚 + Python/JSON/Lean 即时语法校验）、`run_test_and_lint`（多语言语法与 `unittest` 自动化测试自愈闭环）及 `package_deliverable`（项目压缩包生成）。
-            3. **📦 1-Click User Deliverable & Project `.ZIP` Download Bar / 编程与证明产物一键下载交付**：
-               - 在 Web 控制台与原生桌面客户端的【执行任务 / 提问母体】对话区下方新增 **📦 编程与 Lean 验证交付产物下载栏**；
-               - 单文件代码/证明（`.py` / `.lean` / `.html` / `.js` / `.md` / `.csv`）支持一键直下到本地，多文件完整软件工程自动打包并提供 **📦 一键打包下载项目 (`.ZIP`)** 按钮！
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次万人级科研与工程远征架构突破
+            1. **🌳 Fractal Crusade DAG Blackboard & Dead-End Pheromone Immunity (`matrix/frontier_crusade.py`) / 分形树状指挥 + 零爆窗万级子课题有向图黑板**：
+               - 突破传统多智能体 `1 -> N` 主控上下文雪崩瓶颈，采用 `1 → 分部 → 10,000+ 叶节点子课题` 的 **Crusade DAG 异步黑板**；下游节点仅继承直接前置节点的机器验真蒸馏结论与已证 Lean 4 引理；
+               - **死胡同信息素免疫（Negative-Result Stigmergy）**：任何子智能体一旦遇到硬核裁判反例或证伪某条路径，立刻向所在分支钉上 `DeadEndPheromone` 反例烙印，全网其余 9,999 个节点自动避坑、零算力重复浪费！
+            2. **🔬 Five-Domain Deterministic Scientific & Programming Referees (`matrix/scientific_verifiers.py`) / 数、理、化、生、软五大铁面裁判内核**：
+               - **📐 数学（`math`）**：双引擎 Lean 4 依值类型证明内核 + 跨波次引理树累积继承（严禁 `sorry` 作弊）；
+               - **⚛️ 物理（`physics`）**：SI 七维基本量纲有理数指数严格配平 + 诺特守恒律（能量/动量/幺正性漂移门禁）+ 微分方程数值残差检验；
+               - **🧪 化学（`chemistry`）**：IUPAC 118 元素质量与离子电荷化学计量严格配平 + 分子键图价键合法性 + 吉布斯自由能 $\Delta G = \Delta H - T\Delta S$ 与赫斯循环闭合审计；
+               - **🧬 生物（`biology`）**：DNA/RNA/蛋白质密码子开放阅读框（ORF）翻译与生物物理指标 + 代谢网络通量平衡矩阵稳态检验 $S \cdot v = 0$；
+               - **💻 软件编程（`software`）**：多文件 AST 审计、反空壳（拦截 `pass`/`NotImplementedError` 敷衍代码）、接口符号契约校验与隔离进程自动化单元测试。
+            3. **🌐 P2P Subgoal Work-Stealing Market & 1-Click Monograph `.ZIP` Export / 全网 P2P 子课题悬赏抢单与完整科研/代码包一键下载**：
+               - 新增 `/api/v1/m2m/crusade/{tasks,claim,submit}` P2P 租约抢单协议与 OpenAI 兼容模型 `matrix-crusade-10k`，外部智能体凭通过五大硬核裁判的证明/代码自动赢取链上 `MTX` 悬赏；
+               - 客户端【执行任务】下拉框新增 **`🚀 万人科研/编程远征 (DAG)`** 模式，每波次自动汇总生成含《远征论文报告 `CRUSADE_MONOGRAPH.md` + `crusade_dag.json` + Lean 引理树 + 完整工程代码》的 `.ZIP` 成果包供用户一键下载！
 
             ---
 
