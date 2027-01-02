@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matrix-core"
-version = "1.2.1"
-description = "Matrix Core v1.2.1: Dedicated Full-Page Task Workbench & Integrated Overview Ledger + Zero-Lag Engine & Obscura Browser"
+version = "1.3.0"
+description = "Matrix Core v1.3.0: Dual-Process GPU Native Desktop App + 418x Vectorized Neural Router + Full-Page AL4 Workbench & Obscura Browser"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
