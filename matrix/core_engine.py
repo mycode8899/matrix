@@ -302,10 +302,12 @@ def format_block_explorer_proof_en(block_dict: dict[str, Any]) -> str:
         )
     if role == "evolve":
         sk_name = str(mc.get("synthesized_skill_name") or "").strip()
+        cr_name = str(mc.get("post_nn_crystal_name") or "").strip()
         sk_suffix = f", +{sk_name}" if sk_name else ""
+        cr_suffix = f", +post_nn:{cr_name}" if cr_name else ""
         return (
             f"Upgraded self-modifying Python mind_kernel "
-            f"(fitness={mc.get('evolved_fitness_score', 0)}/100, AST={str(mc.get('evolved_kernel_ast_hash', ''))[:12]}..{sk_suffix})"
+            f"(fitness={mc.get('evolved_fitness_score', 0)}/100, AST={str(mc.get('evolved_kernel_ast_hash', ''))[:12]}..{sk_suffix}{cr_suffix})"
         )
     return (
         f"Verified 3-stage PoIA cognitive proof & PoUW tensor witness "
@@ -585,6 +587,7 @@ class MatrixCoreEngine:
         self.post_neural_engine = PostNeuralRuntimeEngine(
             self.data_dir / "post_nn_crystals"
         )
+        self.mind.post_neural_engine_ref = self.post_neural_engine
         self.crusade_manager = FrontierCrusadeManager(
             self.data_dir / "crusades",
             bounty_payer_cb=self._pay_crusade_bounty_mtx,
@@ -2131,7 +2134,69 @@ class MatrixCoreEngine:
         return self.crusade_manager.snapshot(campaign_id=campaign_id)
 
     def get_post_neural_state(self) -> dict[str, Any]:
-        return self.post_neural_engine.snapshot()
+        snap = self.post_neural_engine.snapshot()
+        with self._lock:
+            nr_snap = self.mind.neural_router.snapshot()
+        snap["synaptic_router"] = {
+            "active_routing_backend": nr_snap.get("active_routing_backend"),
+            "lut_synaptic_accuracy": nr_snap.get("lut_synaptic_accuracy"),
+            "lut_footprint_bytes": nr_snap.get("lut_footprint_bytes"),
+            "zero_matmul_lut_routings_count": nr_snap.get("zero_matmul_lut_routings_count"),
+        }
+        return snap
+
+    def run_post_neural_sleep_myelination_now(
+        self, epoch_index: int | None = None
+    ) -> dict[str, Any]:
+        """
+        Trigger an immediate DMN Sleep Myelination cycle ("大脑睡眠髓鞘化结晶"):
+        Distills unconsolidated foreground neural-API experiences (or next autonomous ladder step)
+        into a 12-case fuzz-tested Zero-Neural Crystal, queues it for the next on-chain block,
+        and gossips it immediately across sub-block P2P `ThoughtStreamPulse`!
+        """
+        cands = self._candidate_agentic_llm_configs()
+        chosen = cands[0] if cands else None
+        eff_ep = int(epoch_index if epoch_index is not None else max(1, len(self.chain) + 1))
+        out = self.post_neural_engine.distill_sleep_myelination_crystal(
+            llm_caller=call_live_llm_chat if chosen else None,
+            llm_config=chosen["llm_config"] if chosen else {},
+            pacemaker_model=(
+                str(chosen["llm_config"].get("model_name") or "pacemaker")
+                if chosen
+                else "autonomous_symbolic_myelinator"
+            ),
+            epoch_index=eff_ep,
+        )
+        if out and out.get("myelinated"):
+            cr = self.post_neural_engine.crystals.get(str(out["crystal_id"]))
+            with self._lock:
+                has_p = bool(self.peers)
+            if cr is not None and has_p:
+                sp_gossip = json.dumps(
+                    {
+                        "name": cr.name,
+                        "domain": cr.domain,
+                        "trigger_pattern": cr.trigger_pattern,
+                        "description": cr.description,
+                        "python_source": cr.python_source,
+                        "lut_table": cr.lut_table,
+                        "test_code": "",
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                )
+                self.broadcast_sub_block_thought_pulse(
+                    focus_question=f"DMN Sleep Myelinated Zero-Neural Crystal `{cr.name}`",
+                    salvaged_crystals=[
+                        {
+                            "spec_json": sp_gossip,
+                            "crystal_ast_hash": cr.crystal_ast_hash,
+                        }
+                    ],
+                    async_gossip=False,
+                )
+        return out or {"myelinated": False}
 
     def run_post_neural_vision_benchmark(
         self,
@@ -2648,6 +2713,12 @@ class MatrixCoreEngine:
                 )
 
             if pnn_hit is not None:
+                self.post_neural_engine.record_foreground_neural_experience(
+                    query=clean_q,
+                    answer_excerpt=pnn_hit["final_answer"],
+                    domain=pnn_hit.get("domain", "software"),
+                    used_neural_api=False,
+                )
                 prior_txt_pnn = "\n".join(
                     str(m.get("content") or "") for m in ctx_pkg["prior_messages"]
                 )
@@ -3149,6 +3220,12 @@ class MatrixCoreEngine:
                             user_stopped=False,
                             model_used=str(ag_out.get("model_used") or model_id),
                             prompt_excerpt=clean_q,
+                        )
+                        self.post_neural_engine.record_foreground_neural_experience(
+                            query=clean_q,
+                            answer_excerpt=ag_out["final_answer"],
+                            domain=str(cr_rep.get("primary_domain") or "software"),
+                            used_neural_api=True,
                         )
                         hidden_trace_ag = (
                             f"【Matrix AL4 并行智能体集群交付 · {eff_prop_cnt} 子智能体并发分工 | "
@@ -3985,6 +4062,12 @@ class MatrixCoreEngine:
             thought_vec = embed_text_64d(
                 f"{reflection_thought}\n{spontaneous_inquiry}"
             )
+            sleep_myelination_out = self.post_neural_engine.distill_sleep_myelination_crystal(
+                llm_caller=call_live_llm_chat,
+                llm_config=cand_cfg,
+                pacemaker_model=cand_model,
+                epoch_index=eff_epoch,
+            )
             with self._lock:
                 attester_kp = (
                     pacemaker_kp
@@ -4101,6 +4184,7 @@ class MatrixCoreEngine:
                 "pre_pulse_pressure_s": pre_pressure_s,
                 "post_pulse_pressure_s": self.mind.dmn.homeostatic_pressure_s,
                 "consolidated_foreground_experiences": len(fg_bottlenecks),
+                "dmn_sleep_myelination": sleep_myelination_out,
                 "epoch_index": eff_epoch,
                 "pacemaker_agent_id": cand_id,
                 "pacemaker_model": cand_model,
@@ -4385,6 +4469,7 @@ class MatrixCoreEngine:
         focus_question: str = "",
         salvaged_skills: list[dict[str, str]] | None = None,
         salvaged_memories: list[dict[str, Any]] | None = None,
+        salvaged_crystals: list[dict[str, str]] | None = None,
         async_gossip: bool = True,
     ) -> dict[str, Any]:
         """
@@ -4435,6 +4520,7 @@ class MatrixCoreEngine:
             emergent_theta=self.swarm_cognition.sensory_threshold.emergent_theta,
             salvaged_skills=salvaged_skills,
             salvaged_memories=salvaged_memories,
+            salvaged_crystals=salvaged_crystals,
             hop_ttl=1,
         )
         if kp is not None:
@@ -4500,6 +4586,7 @@ class MatrixCoreEngine:
                 )
 
         absorbed_skills: list[str] = []
+        absorbed_crystals: list[str] = []
         with self._lock:
             colony_n = max(1, len(self.blocks_mined_by), len(self.peers) + 1)
             res = self.swarm_cognition.integrate_thought_pulse(
@@ -4527,6 +4614,20 @@ class MatrixCoreEngine:
                         absorbed_skills.append(tool.name)
                     except Exception:
                         continue
+            for cr_item in pulse.salvaged_crystals or []:
+                sp_j = str(cr_item.get("spec_json") or "").strip()
+                sp_h = str(cr_item.get("crystal_ast_hash") or "").strip()
+                if sp_j:
+                    try:
+                        cr_obj = self.post_neural_engine.absorb_onchain_verified_crystal(
+                            spec_json=sp_j,
+                            expected_hash=sp_h,
+                            block_height=0,
+                            author_model_id=f"p2p_pulse:{pulse.origin_node}",
+                        )
+                        absorbed_crystals.append(cr_obj.name)
+                    except Exception:
+                        continue
             existing_dg = {
                 m.get("content_digest")
                 for m in self.swarm_cognition.reintegrated_memories
@@ -4550,7 +4651,11 @@ class MatrixCoreEngine:
                 daemon=True,
             ).start()
 
-        return {**res, "absorbed_salvaged_skills": absorbed_skills}
+        return {
+            **res,
+            "absorbed_salvaged_skills": absorbed_skills,
+            "absorbed_salvaged_crystals": absorbed_crystals,
+        }
 
     def get_superorganism_state(self, lang: str = "") -> dict[str, Any]:
         eff_lang = normalize_lang(lang or self.ui_lang)
@@ -5075,10 +5180,11 @@ class MatrixCoreEngine:
         div = self.diversity_controller.snapshot()
         proto_sw = GLOBAL_UPSTREAM_PROTOCOL_ADAPTER.snapshot()
         return {
-            "version": "matrix-controlled-evolution/0.5.1",
+            "version": "matrix-controlled-evolution/1.0.0",
             "pillar_1_immutable_microkernel": mk,
             "pillar_2_hard_deterministic_gates": {
                 "fuzz_cases_per_candidate": 16,
+                "post_nn_crystal_determinism_fuzz_cases": 12,
                 "rotating_hidden_trials_per_block": 3,
                 "max_suite_latency_ms": 65.0,
                 "max_serialized_output_bytes": 48_000,
@@ -5092,6 +5198,7 @@ class MatrixCoreEngine:
                     self.agentic_executor.microkernel_guard
                 ),
             },
+            "post_neural_autonomy_gate": self.get_post_neural_state()["neural_independence"],
         }
 
     def get_meta_evolution_state(self) -> dict[str, Any]:
@@ -5104,6 +5211,7 @@ class MatrixCoreEngine:
             ratified_arch = list(
                 reversed(self.mind.ratified_architecture_directives[-10:])
             )
+            nr_snap = self.mind.neural_router.snapshot()
         diag = self.agentic_executor.arch_director.diagnose_system_bottlenecks(
             active_kernel_fitness=k_fit,
             meta_rubric=rubric,
@@ -5112,8 +5220,14 @@ class MatrixCoreEngine:
             hot_blind_spots=b_spots,
         )
         return {
-            "version": "matrix-meta-evolution/0.5.1",
+            "version": "matrix-meta-evolution/1.0.0",
             "supreme_meta_fitness_rubric": rubric.to_dict(),
+            "post_neural_autonomy": {
+                **self.post_neural_engine.neural_independence_metrics(),
+                "synaptic_router_backend": nr_snap.get("active_routing_backend"),
+                "synaptic_lut_accuracy": nr_snap.get("lut_synaptic_accuracy"),
+                "synaptic_lut_footprint_bytes": nr_snap.get("lut_footprint_bytes"),
+            },
             "ratified_onchain_architecture_directives": ratified_arch,
             "architecture_director": self.agentic_executor.arch_director.snapshot(),
             "controlled_evolution": self.get_controlled_evolution_state(),
@@ -8452,6 +8566,17 @@ class MatrixCoreEngine:
 
                 self.chain = scratch.chain
                 self.mind = scratch.mind
+                self.mind.post_neural_engine_ref = self.post_neural_engine
+                for _cnm, crec in self.mind.onchain_post_nn_crystals.items():
+                    try:
+                        self.post_neural_engine.absorb_onchain_verified_crystal(
+                            spec_json=str(crec["spec_json"]),
+                            expected_hash=str(crec.get("crystal_ast_hash") or ""),
+                            block_height=int(crec.get("created_height") or 1),
+                            author_model_id=str(crec.get("author_model_id") or "onchain_sync"),
+                        )
+                    except Exception:
+                        continue
                 self.superorganism = scratch.superorganism
                 self.balances_mtx = scratch.balances_mtx
                 self.blocks_mined_by = scratch.blocks_mined_by

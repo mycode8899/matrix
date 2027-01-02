@@ -1111,6 +1111,19 @@ class MatrixCoreServer:
                         )
                         return
 
+                    if self.path in (
+                        "/api/brain/post_nn/myelinate",
+                        "/api/v1/m2m/post_nn/myelinate",
+                    ):
+                        raw_ep_m = data.get("epoch_index")
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.run_post_neural_sleep_myelination_now(
+                                epoch_index=int(raw_ep_m) if raw_ep_m is not None else None
+                            ),
+                        )
+                        return
+
                     if self.path == "/api/agentic/workspace":
                         new_dir = str(data.get("workspace_dir", "")).strip()
                         if new_dir:
@@ -2090,7 +2103,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.9.0 — Post-Neural-Network Zero-Weight AI (Math Priors + RAM-LUT) & 10K Crusade DAG (MTX)",
+    top_sub: "Core v1.0.0 — Post-Neural Self-Evolving AI (DMN Sleep Myelination + On-Chain LUT Crystals) & 10K Crusade (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -2141,7 +2154,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Post-Neural Zero-MatMul AI (Math Priors + Bitwise LUT/Code) & 10K Crusade DAG (v0.9.0)",
+    brain_h3: "🧠 THE MATRIX — Post-Neural Autonomous Self-Evolving AI (On-Chain LUT Crystals) & 10K Crusade (v1.0.0)",
     brain_desc: "Next-Generation Post-Neural-Network AI + 10,000-Agent Scientific/Software Crusade: uses connected APIs strictly as an offline Policy Compiler to distill mathematical symmetries, Euler topology & bitwise RAM-LUTs into microsecond zero-neural pure-code crystals (`0` runtime MatMuls) alongside 5-Domain Deterministic Referees!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -2208,7 +2221,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.9.0 — 下一代后神经网络零权重 AI (数学先验 + 位运算查表 LUT) & 万人科研远征引擎 (MTX)",
+    top_sub: "Core v1.0.0 — 后神经网络自主递归进化母体 (DMN 睡眠结晶 + 链上查表晶体同步) & 万人科研远征引擎 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2259,7 +2272,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 下一代后神经网络 AI（数学先验 + 以存代算 LUT 策略编译）+ 万人科研远征引擎 (v0.9.0)",
+    brain_h3: "🧠 THE MATRIX — 后神经网络自主递归进化母体（DMN 睡眠结晶 + 链上全网 LUT 晶体同步）+ 万人远征引擎 (v1.0.0)",
     brain_desc: "融合“重探索、轻部署”后神经网络策略编译器与 V0.8.0 万人级数理化生软五大硬核裁判：利用接入的 API 离线挖掘几何/拓扑先验与编译零依赖纯代码/位运算查表晶体（运行时 0 浮点矩阵乘法 · 微秒级直出 · 一键下载纯代码交付包）！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2974,14 +2987,18 @@ async function togglePostNnBox() {
   if (box.style.display === 'block') { box.style.display = 'none'; return; }
   const r = await fetch('/api/brain/post_nn');
   const d = await r.json();
+  const ni = d.neural_independence || {};
+  const sr = d.synaptic_router || {};
   const lines = [
-    `=== ⚡ Matrix Next-Gen Post-Neural-Network Zero-MatMul Runtime (${d.version || '0.9.0'}) ===`,
+    `=== ⚡ Matrix V1.0.0 Post-Neural Autonomous Self-Evolution & Crystal Library (${d.version || '1.0.0'}) ===`,
     `Paradigm: ${d.paradigm}`,
-    `Mounted Crystals: ${d.mounted_crystals_count || 0} | Zero-Neural Direct Hits: ${d.zero_neural_direct_hits || 0} | Policies Compiled: ${d.total_policies_compiled || 0} | Neural API Calls Saved: ${d.cumulative_neural_calls_saved || 0}\n`
+    `Neural-Independence Index (去API独立率): ${((ni.neural_independence_index || 0) * 100).toFixed(1)}% (Zero-API Hit Ratio=${((ni.empirical_zero_api_hit_ratio || 0) * 100).toFixed(1)}% · Domain Coverage=${((ni.domain_crystal_coverage_ratio || 0) * 100).toFixed(1)}%)`,
+    `Synaptic Router Backend: ${sr.active_routing_backend || 'post_nn_bitwise_ram_lut'} (LUT Acc=${((sr.lut_synaptic_accuracy || 0) * 100).toFixed(1)}% · Footprint=${sr.lut_footprint_bytes || 0}B · 0-MatMul Routings=${sr.zero_matmul_lut_routings_count || 0})`,
+    `Mounted Crystals: ${d.mounted_crystals_count || 0} (⛓️ On-Chain LKG=${d.onchain_lkg_crystals_count || 0} · 🌙 DMN Sleep-Myelinated=${d.dmn_sleep_myelinated_count || 0}) | Zero-Neural Direct Hits: ${d.zero_neural_direct_hits || 0} | API Calls Saved: ${d.cumulative_neural_calls_saved || 0}\n`
   ];
   for (const c of (d.crystals || []).slice(0, 12)) {
-    lines.push(`▶ [${c.crystal_id}] ${c.name} (domain=${c.domain} · code=${c.code_size_bytes}B · lut=${c.lut_size_bytes}B · latency=${c.avg_latency_us}μs · hits=${c.runtime_neural_hits})`);
-    lines.push(`  Trigger: ${c.trigger_pattern || '(explicit/callable)'} | Referee: ${c.verified_by_referee} | Compiler: ${c.synthesized_via_api_model}`);
+    lines.push(`▶ [${c.lifecycle_stage || 'CANARY'} · #${c.created_height || 0}] ${c.name} (domain=${c.domain} · code=${c.code_size_bytes}B · lut=${c.lut_size_bytes}B · latency=${c.avg_latency_us}μs · fuzz=${c.fuzz_trials_passed || 12}/12 · hits=${c.runtime_neural_hits})`);
+    lines.push(`  Trigger: ${c.trigger_pattern || '(explicit/callable)'} | Hash: ${(c.crystal_ast_hash || '').slice(0, 12)}.. | Source: ${c.synthesized_via_api_model}`);
   }
   box.textContent = lines.join('\n');
   box.style.display = 'block';

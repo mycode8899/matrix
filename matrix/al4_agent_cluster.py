@@ -171,7 +171,7 @@ class AL4ClusterTelemetryRegistry:
                 else 0.0
             )
             return {
-                "version": "matrix-al4-parallel-cluster/0.9.0",
+                "version": "matrix-al4-parallel-cluster/1.0.0",
                 "paradigm": "Anthropic AL4 Human-Directed Lead-Orchestrator + Parallel Context-Isolated Sub-Agent Cluster + Lean-4 Proof Gate",
                 "total_clusters_launched": self.total_clusters_launched,
                 "total_parallel_workers_spawned": self.total_parallel_workers_spawned,

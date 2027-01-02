@@ -3707,7 +3707,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.9.0",
+            "version": "matrix-unified-tool-forge/1.0.0",
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),

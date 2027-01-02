@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.9.0 (`MTX`).
+Command-Line Entrypoint for Matrix Core v1.0.0 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.9.0 — Next-Gen Post-Neural-Network AI (Math Priors + Bitwise RAM-LUT + API Policy Compiler) & 10,000-Agent Scientific Crusade Engine"
+        description="Matrix Core v1.0.0 — Post-Neural Autonomous Self-Evolving AI (DMN Sleep Myelination + On-Chain LUT Crystals) & 10K Scientific Crusade Engine"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -62,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
             "crusade-status",
             "post-nn-status",
             "post-nn-benchmark",
+            "post-nn-myelinate",
             "lean-status",
             "lean-verify",
             "hire-mind",
@@ -329,6 +330,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "post-nn-benchmark":
         print(json.dumps(eng.run_post_neural_vision_benchmark(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "post-nn-myelinate":
+        print(json.dumps(eng.run_post_neural_sleep_myelination_now(), ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "lean-status":

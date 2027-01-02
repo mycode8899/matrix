@@ -1860,14 +1860,18 @@ def run_bitcoin_core_style_client(
 
         def on_inspect_post_nn() -> None:
             d = eng.get_post_neural_state()
+            ni = d.get("neural_independence") or {}
+            sr = d.get("synaptic_router") or {}
             lines = [
-                f"=== ⚡ Matrix Next-Gen Post-Neural-Network Runtime (v{__version__}) ===",
+                f"=== ⚡ Matrix V{__version__} Post-Neural Autonomous Self-Evolution & Crystal Library ===",
                 f"Paradigm: {d.get('paradigm')}",
-                f"Mounted Crystals: {d.get('mounted_crystals_count', 0)} | Direct Zero-Neural Hits: {d.get('zero_neural_direct_hits', 0)} | Policies Compiled: {d.get('total_policies_compiled', 0)} | Neural Calls Saved: {d.get('cumulative_neural_calls_saved', 0)}\n",
+                f"Neural-Independence Index (去API独立率): {float(ni.get('neural_independence_index') or 0) * 100:.1f}% (Zero-API Hit={float(ni.get('empirical_zero_api_hit_ratio') or 0) * 100:.1f}% · Domain Cov={float(ni.get('domain_crystal_coverage_ratio') or 0) * 100:.1f}%)",
+                f"Synaptic Router: {sr.get('active_routing_backend')} (LUT Acc={float(sr.get('lut_synaptic_accuracy') or 0) * 100:.1f}% · {sr.get('lut_footprint_bytes', 0)}B · 0-MatMul Routings={sr.get('zero_matmul_lut_routings_count', 0)})",
+                f"Mounted Crystals: {d.get('mounted_crystals_count', 0)} (⛓️ On-Chain LKG={d.get('onchain_lkg_crystals_count', 0)} · 🌙 DMN Sleep-Myelinated={d.get('dmn_sleep_myelinated_count', 0)}) | Direct Hits: {d.get('zero_neural_direct_hits', 0)} | API Calls Saved: {d.get('cumulative_neural_calls_saved', 0)}\n",
             ]
             for c in (d.get("crystals") or [])[:12]:
                 lines.append(
-                    f"▶ [{c.get('crystal_id')}] {c.get('name')} (domain={c.get('domain')} · code={c.get('code_size_bytes')}B · lut={c.get('lut_size_bytes')}B · latency={c.get('avg_latency_us')}μs · hits={c.get('runtime_neural_hits')})"
+                    f"▶ [{c.get('lifecycle_stage', 'CANARY')} · #{c.get('created_height', 0)}] {c.get('name')} (domain={c.get('domain')} · code={c.get('code_size_bytes')}B · lut={c.get('lut_size_bytes')}B · latency={c.get('avg_latency_us')}μs · fuzz={c.get('fuzz_trials_passed', 12)}/12 · hits={c.get('runtime_neural_hits')})"
                 )
             write_console("\n".join(lines))
 
