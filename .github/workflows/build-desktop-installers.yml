@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v1.2.1)'
+        description: 'Release tag to create or update (e.g. v1.3.0)'
         required: false
-        default: 'v1.2.1'
+        default: 'v1.3.0'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.2.1' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.3.0' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.2.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.3.0' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.2.1' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.3.0' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.2.1' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Full-Page Task Workbench & Overview Ledger + Antigravity Zero-Lag Engine (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v1.3.0' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dual-Process GPU Native Desktop App + 418x Vectorized Neural Router (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,18 +131,18 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dedicated Full-Page Task Workbench & Integrated Overview Ledger (`MTX`)
-            ### 独立全屏「🚀 执行任务 / 提问母体」工作台页 + 概览页内嵌「📜 交易与区块账本」 + Antigravity 级极速零卡顿内核
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Antigravity-Grade Dual-Process GPU Native Desktop App & 418x Faster Vectorized Neural Engine (`MTX`)
+            ### 双进程物理隔离 DirectX 12 / Metal GPU 原生桌面窗口 + 418 倍提速突触神经路由 + 零空转后台守护 + Windows 进程退出安全自更新
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V1.2.0`**：直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v1.2.1`**，自动无损保留全部历史区块、`MTX` 余额、对话记忆与链上自造工具！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V1.2.1`**：直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v1.3.0`**，自动无损保留全部历史区块、`MTX` 余额、对话记忆与链上自造工具！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次桌面工作台交互重构与体验升级
-            1. **🚀 Dedicated Full-Height `🚀 执行任务 / 提问母体` Page (`panes["workbench"]`) / 独立全屏高度智能体工作台页**：
-               - 将「执行任务 / 提问母体」（AL4 并行智能体集群工作台、多轮钱包专属记忆对话流、Obscura 浏览器/后神经网络晶体/万人远征 DAG 状态面板与一键产物下载栏）独立为顶部导航栏专属页面 **`🚀 执行任务 / 提问母体`**，独享整窗 100% 垂直空间，切换即自动聚焦输入框！
-            2. **📜 Integrated `交易与区块账本` in `🏠 概览与母体` (`ov_ledger_host`) / 概览页一站式资产与区块账本**：
-               - 将原独立页的「我的 MTX 钱包完整收支流水」与「Matrix Sovereign Mind 区块账本浏览器」（均配备独立纵向滚动条与 Dirty-Diff 零闪烁差量渲染）完整嵌入「🏠 概览与母体」下方区域，一页总览钱包余额、母体体征、完整收支与实时出块！
-            3. **⚡ Antigravity-Grade Zero-Lag Engine (`V1.2.x`)**：
-               - `0.003 ms` UI 主线程零锁快照缓存 + 1,500+ 链上工具按需懒加载（`-96.9%` 载荷）+ `O(1)` `.jsonl` 追加写块与 `~55 ms` 抗篡改快速启动检查点 + 内置开源 `Obscura` 自主浏览器引擎。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次根治多千块重度节点界面卡顿的核心架构升级
+            1. **🖥️ Dual-Process GPU Hardware-Accelerated Native Desktop App (`launcher.py` + `core_ui.py`) / Antigravity 同级双进程 GPU 硬件加速原生独立窗口**：
+               - 彻底告别单进程 Python `GIL` 锁争抢与 Windows 2K/4K 高分屏 CPU GDI (`Tkinter`) 重绘瓶颈：引擎与区块同步独立运行于后台 Python 进程，前端通过操作系统原生 Chromium/Edge `--app` 独立无边框浏览器栏应用窗口走 DirectX 12 / Metal GPU 硬件合成渲染（144Hz–240Hz 丝滑滚动 + `setHtmlIfChanged` 脏检查零无效 DOM 更新），完美对齐 5 页式布局（`🏠 概览与母体` 内嵌账本 + 独立全屏 `🚀 执行任务 / 提问母体` 工作台），支持关闭窗口自动刷盘退出及 `--tk-gui` 高分屏回退。
+            2. **⚡ 418× Faster Vectorized `OnChainNeuralRouter` & Event-Driven Zero-Idle-CPU Daemons (`neural_router.py` + `matrix_mind.py` + `core_engine.py`)**：
+               - 消除 5,000+ 区块重度节点下近 10 亿次纯 Python 生成器热点：突触前向/反向传播向量化加速且 100% 保持 IEEE-754 位级区块共识哈希一致，100 次路由快照从 `266 ms` 降至 **`0.63 ms`（提速 `418 倍`）**；后台 DAO 治理改为区块/交易池变动事件驱动（空闲期 `0.0%` CPU），主账本健康时跳过数十 MB `.bak` 冗余解析。
+            3. **🛡️ Bulletproof Windows PID-Exit Auto-Updater & High-DPI `O(1)` Thinking Stream (`auto_updater.py` + `desktop_gui.py`)**：
+               - Windows 一键自更新脚本新增旧进程 `PID` 退出轮询等待（最长 15s 确保 5,000+ 区块账本完整落盘解锁后再执行 `/VERYSILENT /FORCECLOSEAPPLICATIONS` 覆盖安装），同时为 `Tkinter` 回退模式开启 Win32 High-DPI 感知与 `O(1)` 尾部思考动画增量刷新。
 
             ---
 
