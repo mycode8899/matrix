@@ -88,6 +88,9 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_genome": "🧬 Inspect Kernel & Weights",
         "btn_workspace": "📂 Open Agent Workspace",
         "btn_clear_ctx": "🧹 Clear Context",
+        "deliv_bar_fmt": "📦 Deliverables Ready ({cnt}):",
+        "btn_dl_zip": "📦 Download Project (.ZIP)",
+        "deliv_saved_fmt": "✅ Saved deliverable to: {path}",
         "llm_box_title": "[Method 1] 🤖 Connect Local Ollama or Cloud LLM API to Supply Matrix & Earn 50–65 MTX/Block",
         "f_provider": "LLM Protocol:",
         "f_base_url": "API Base URL:",
@@ -209,6 +212,9 @@ DESKTOP_I18N: dict[str, dict[str, str]] = {
         "btn_genome": "🧬 查看自修改内核与权重",
         "btn_workspace": "📂 打开母体工作区目录",
         "btn_clear_ctx": "🧹 清空记忆",
+        "deliv_bar_fmt": "📦 编程与验证交付产物 ({cnt})：",
+        "btn_dl_zip": "📦 一键打包下载 (.ZIP)",
+        "deliv_saved_fmt": "✅ 已将交付产物保存至：{path}",
         "llm_box_title": "【方法 1】🤖 接入本地 Ollama 或云端大模型 API 挖矿（每块赚取 50–65 MTX）",
         "f_provider": "大模型接口协议:",
         "f_base_url": "API 地址 (Base URL):",
@@ -1325,6 +1331,152 @@ def run_bitcoin_core_style_client(
         qa_text.pack(fill="both", expand=True)
         qa_scroll.config(command=qa_text.yview)
         attach_edit_context_menu(qa_text, readonly=True)
+
+        deliverables_bar_frame = tk.Frame(
+            c_qa,
+            bg="#071a13",
+            highlightthickness=1,
+            highlightbackground=EMERALD,
+            padx=8,
+            pady=6,
+        )
+        deliv_title_var = tk.StringVar(value="")
+        deliv_top_row = tk.Frame(deliverables_bar_frame, bg="#071a13")
+        deliv_top_row.pack(fill="x")
+        tk.Label(
+            deliv_top_row,
+            textvariable=deliv_title_var,
+            bg="#071a13",
+            fg=EMERALD_SOFT,
+            font=(FONT_FAMILY, 9, "bold"),
+            anchor="w",
+        ).pack(side="left")
+        deliv_files_row = tk.Frame(deliverables_bar_frame, bg="#071a13")
+        deliv_files_row.pack(fill="x", pady=(4, 0))
+        latest_deliverables_state: dict[str, list[dict[str, Any]]] = {"items": []}
+
+        def _default_downloads_dir() -> str:
+            dl = os.path.join(os.path.expanduser("~"), "Downloads")
+            return dl if os.path.isdir(dl) else os.path.expanduser("~")
+
+        def on_download_single_deliverable(rel_p: str, suggested_name: str) -> None:
+            from tkinter import filedialog
+
+            try:
+                fname, _mime, raw_b = eng.read_workspace_deliverable_bytes(rel_p)
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+                return
+            eff_name = suggested_name or fname
+            dest = filedialog.asksaveasfilename(
+                parent=root,
+                initialdir=_default_downloads_dir(),
+                initialfile=eff_name,
+                title=("保存编程/验证交付文件" if lang_state["lang"] == "zh" else "Save Deliverable File"),
+            )
+            if not dest:
+                return
+            try:
+                with open(dest, "wb") as f_out:
+                    f_out.write(raw_b)
+                set_status(T("deliv_saved_fmt").format(path=dest))
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        def on_download_all_deliverables_zip() -> None:
+            from tkinter import filedialog
+
+            items = latest_deliverables_state["items"]
+            if not items:
+                return
+            exp_zip = next(
+                (
+                    d
+                    for d in items
+                    if d.get("kind") == "zip_bundle"
+                    or str(d.get("filename", "")).lower().endswith(".zip")
+                ),
+                None,
+            )
+            try:
+                if exp_zip and exp_zip.get("rel_path"):
+                    z_name, _m, z_bytes = eng.read_workspace_deliverable_bytes(
+                        str(exp_zip["rel_path"])
+                    )
+                else:
+                    non_z = [
+                        str(d["rel_path"])
+                        for d in items
+                        if d.get("rel_path") and d.get("kind") != "zip_bundle"
+                    ]
+                    z_name, z_bytes, _meta = eng.package_workspace_deliverable_zip(
+                        paths=non_z,
+                        bundle_name="matrix_project_deliverables",
+                    )
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+                return
+            dest = filedialog.asksaveasfilename(
+                parent=root,
+                initialdir=_default_downloads_dir(),
+                initialfile=z_name,
+                defaultextension=".zip",
+                filetypes=[("ZIP Archive", "*.zip"), ("All Files", "*.*")],
+                title=("保存完整项目压缩包 (.ZIP)" if lang_state["lang"] == "zh" else "Save Project Bundle (.ZIP)"),
+            )
+            if not dest:
+                return
+            try:
+                with open(dest, "wb") as f_out:
+                    f_out.write(z_bytes)
+                set_status(T("deliv_saved_fmt").format(path=dest))
+            except Exception as exc:
+                set_status(str(exc), is_error=True)
+
+        btn_dl_zip_var = tk.StringVar(value=T("btn_dl_zip"))
+        mk_btn(
+            deliv_top_row,
+            btn_dl_zip_var,
+            on_download_all_deliverables_zip,
+            bg=EMERALD,
+            fg="#03160d",
+            bold=True,
+            px=10,
+            py=2,
+        ).pack(side="right")
+
+        def sync_deliverables_bar(deliverables: list[dict[str, Any]] | None = None) -> None:
+            items = [
+                dict(d)
+                for d in (deliverables or [])
+                if isinstance(d, dict) and d.get("rel_path")
+            ]
+            latest_deliverables_state["items"] = items
+            for ch in deliv_files_row.winfo_children():
+                ch.destroy()
+            if not items:
+                if deliverables_bar_frame.winfo_ismapped():
+                    deliverables_bar_frame.pack_forget()
+                return
+            btn_dl_zip_var.set(T("btn_dl_zip"))
+            deliv_title_var.set(T("deliv_bar_fmt").format(cnt=len(items)))
+            for d in items[:8]:
+                rp = str(d.get("rel_path", ""))
+                fn = str(d.get("filename") or os.path.basename(rp))
+                sz = int(d.get("size_bytes") or 0)
+                sz_lbl = f"{sz} B" if sz < 1024 else f"{sz / 1024.0:.1f} KB"
+                ic = "📐" if d.get("kind") == "lean_proof" else ("📦" if d.get("kind") == "zip_bundle" else "⬇")
+                mk_btn(
+                    deliv_files_row,
+                    f"{ic} {fn} ({sz_lbl})",
+                    lambda p=rp, n=fn: on_download_single_deliverable(p, n),
+                    bg="#0e291d",
+                    fg="#ecfdf5",
+                    px=8,
+                    py=2,
+                ).pack(side="left", padx=(0, 6), pady=2)
+            if not deliverables_bar_frame.winfo_ismapped():
+                deliverables_bar_frame.pack(fill="x", pady=(6, 0), after=qa_out_frame)
         qa_text.tag_configure("thinking_gray", foreground="#7d8da6")
         qa_text.tag_configure("final_answer", foreground=TEXT)
         qa_text.tag_configure(
@@ -1411,6 +1563,7 @@ def run_bitcoin_core_style_client(
             is_zh = lang_state["lang"] == "zh"
             snap = eng.get_active_wallet_conversation()
             turns = snap.get("turns") or []
+            sync_deliverables_bar(snap.get("latest_deliverables") or [])
             user_lbl = "👤 你" if is_zh else "👤 You"
             qa_text.configure(state="normal")
             qa_text.delete("1.0", "end")

@@ -171,8 +171,8 @@ class AL4ClusterTelemetryRegistry:
                 else 0.0
             )
             return {
-                "version": "matrix-al4-parallel-cluster/0.6.0",
-                "paradigm": "Anthropic AL4 Human-Directed Lead-Orchestrator + Parallel Context-Isolated Sub-Agent Cluster",
+                "version": "matrix-al4-parallel-cluster/0.7.0",
+                "paradigm": "Anthropic AL4 Human-Directed Lead-Orchestrator + Parallel Context-Isolated Sub-Agent Cluster + Lean-4 Proof Gate",
                 "total_clusters_launched": self.total_clusters_launched,
                 "total_parallel_workers_spawned": self.total_parallel_workers_spawned,
                 "average_team_size": avg_team_sz,
@@ -377,12 +377,21 @@ def _verify_worker_artifacts_deterministically(
             errors.append(f"{raw_p}:missing_on_disk")
             continue
         try:
-            if p.suffix.lower() == ".py":
+            ext = p.suffix.lower()
+            if ext == ".py":
                 src = p.read_text(encoding="utf-8", errors="replace")
                 ast.parse(src, filename=str(p), mode="exec")
-            elif p.suffix.lower() == ".json":
+            elif ext == ".json":
                 src = p.read_text(encoding="utf-8", errors="replace")
                 json.loads(src)
+            elif ext == ".lean":
+                from matrix.lean_kernel import verify_lean_proof
+
+                l_chk = verify_lean_proof(file_path=p, backend="auto")
+                if not (l_chk.get("ok") and l_chk.get("sound")):
+                    err_d = l_chk.get("error") or str(l_chk.get("diagnostics") or "unsound_or_sorry")
+                    errors.append(f"{raw_p}:LeanProofError({str(err_d)[:96]})")
+                    continue
             verified.append(str(raw_p))
         except Exception as exc:
             errors.append(f"{raw_p}:{type(exc).__name__}({str(exc)[:80]})")
@@ -432,6 +441,11 @@ def run_al4_parallel_agent_cluster(
 
     is_en = str(lang or "").lower().startswith("en")
     t_cluster_start = time.perf_counter()
+    pre_cluster_mtimes = (
+        executor.snapshot_workspace_mtimes()
+        if hasattr(executor, "snapshot_workspace_mtimes")
+        else None
+    )
     eff_handle = run_handle if run_handle is not None else executor.current_run_handle()
     c_ev = eff_handle.cancel_event if eff_handle is not None else None
 
@@ -587,7 +601,7 @@ def run_al4_parallel_agent_cluster(
                     on_progress=None,
                     run_handle=eff_handle,
                     role_system_preamble=worker_preamble,
-                    exclude_tools={"spawn_agent_cluster"},
+                    exclude_tools={"spawn_agent_cluster", "package_deliverable"},
                     consume_mid_run_steers=False,
                 )
                 ans_cand = str(cand_out.get("final_answer") or "").strip()
@@ -857,6 +871,18 @@ def run_al4_parallel_agent_cluster(
         "worker_handoffs": [asdict(h) for h in ordered_handoffs],
     }
 
+    cluster_deliverables: list[dict[str, Any]] = []
+    if hasattr(executor, "build_turn_deliverables"):
+        cluster_deliverables = executor.build_turn_deliverables(
+            all_artifacts,
+            pre_run_mtimes=pre_cluster_mtimes if all_tools_invoked else None,
+            auto_bundle_slug="matrix_al4_cluster_deliverable",
+        )
+        for cd in cluster_deliverables:
+            rp_cd = str(cd.get("rel_path") or "")
+            if rp_cd and rp_cd not in all_artifacts:
+                all_artifacts.append(rp_cd)
+
     return {
         "agentic_used": True,
         "al4_cluster_used": True,
@@ -873,6 +899,7 @@ def run_al4_parallel_agent_cluster(
         "workspace_root": str(executor.workspace_root),
         "workspace_artifacts": all_artifacts,
         "verified_workspace_artifacts": all_verified_artifacts,
+        "deliverables": cluster_deliverables,
         "steps_trace": combined_steps_trace,
         "final_answer": final_deliverable,
     }

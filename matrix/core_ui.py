@@ -465,6 +465,78 @@ class MatrixCoreServer:
                     )
                     return
 
+                if route_path in (
+                    "/api/v1/m2m/lean",
+                    "/api/brain/lean",
+                ):
+                    self._send_json(
+                        HTTPStatus.OK,
+                        eng.get_lean_kernel_status(),
+                    )
+                    return
+
+                if route_path == "/api/workspace/download":
+                    req_p = qs.get("path", [""])[0]
+                    try:
+                        fname, mime_t, raw_b = eng.read_workspace_deliverable_bytes(req_p)
+                    except PermissionError as p_exc:
+                        self._send_json(HTTPStatus.FORBIDDEN, {"error": str(p_exc)})
+                        return
+                    except FileNotFoundError as fnf_exc:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": str(fnf_exc)})
+                        return
+                    except ValueError as v_exc:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(v_exc)})
+                        return
+                    ascii_fn = "".join(
+                        ch if (32 <= ord(ch) < 127 and ch not in '"\\') else "_"
+                        for ch in fname
+                    ) or "deliverable.bin"
+                    quoted_fn = urllib.parse.quote(fname)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", mime_t)
+                    self.send_header(
+                        "Content-Disposition",
+                        f"attachment; filename=\"{ascii_fn}\"; filename*=UTF-8''{quoted_fn}",
+                    )
+                    self.send_header("Content-Length", str(len(raw_b)))
+                    self.end_headers()
+                    self.wfile.write(raw_b)
+                    return
+
+                if route_path == "/api/workspace/download_zip":
+                    raw_paths_q = qs.get("paths", [""])[0]
+                    src_dir_q = qs.get("source_dir", [""])[0]
+                    b_name_q = qs.get("bundle_name", ["matrix_project_deliverable"])[0]
+                    paths_list = [p.strip() for p in raw_paths_q.split(",") if p.strip()]
+                    try:
+                        z_fname, z_bytes, _z_meta = eng.package_workspace_deliverable_zip(
+                            paths=paths_list,
+                            source_dir=src_dir_q,
+                            bundle_name=b_name_q,
+                        )
+                    except PermissionError as p_exc:
+                        self._send_json(HTTPStatus.FORBIDDEN, {"error": str(p_exc)})
+                        return
+                    except Exception as z_exc:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(z_exc)})
+                        return
+                    ascii_z = "".join(
+                        ch if (32 <= ord(ch) < 127 and ch not in '"\\') else "_"
+                        for ch in z_fname
+                    ) or "matrix_deliverable.zip"
+                    quoted_z = urllib.parse.quote(z_fname)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header(
+                        "Content-Disposition",
+                        f"attachment; filename=\"{ascii_z}\"; filename*=UTF-8''{quoted_z}",
+                    )
+                    self.send_header("Content-Length", str(len(z_bytes)))
+                    self.end_headers()
+                    self.wfile.write(z_bytes)
+                    return
+
                 if route_path == "/core/capabilities":
                     self._send_json(
                         HTTPStatus.OK, eng.get_node_capability_manifest()
@@ -921,6 +993,13 @@ class MatrixCoreServer:
                         self._send_json(
                             HTTPStatus.OK,
                             eng.clear_active_wallet_conversation(),
+                        )
+                        return
+
+                    if self.path in ("/api/brain/lean/verify", "/api/v1/m2m/lean/verify"):
+                        self._send_json(
+                            HTTPStatus.OK,
+                            eng.agentic_executor.tool_lean_verify(dict(data)),
                         )
                         return
 
@@ -1727,6 +1806,13 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
         <pre class="code-box" id="brainAnswerBox" style="display:none;margin-top:0.8rem;color:#e2e8f0;max-height:420px;overflow-y:auto;"></pre>
+        <div id="brainDeliverablesBar" style="display:none;margin-top:0.75rem;background:#071914;border:1px solid #10b981;border-radius:10px;padding:0.75rem 0.95rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+            <span id="brainDeliverablesTitle" style="color:#6ee7b7;font-size:0.86rem;font-weight:700;">📦 Programming &amp; Proof Deliverables (Click to Download):</span>
+            <a id="btnDownloadAllZip" class="btn btn-primary btn-sm" href="#" download style="text-decoration:none;">📦 Download All (.ZIP)</a>
+          </div>
+          <div id="brainDeliverablesList" style="display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -1890,7 +1976,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v0.6.0 — Anthropic-Style AL4 Parallel Agent Cluster Workbench & Post-Quantum Wallet (MTX)",
+    top_sub: "Core v0.7.0 — Lean 4 Formal Kernel, Antigravity Coding & AL4 Parallel Agent Cluster (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -1941,7 +2027,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — AL4 Parallel Agent Cluster Workbench, Context Sharding & Controlled Evolution (v0.6.0)",
+    brain_h3: "🧠 THE MATRIX — AL4 Parallel Agent Cluster, Lean 4 Formal Kernel & Antigravity Coding Workbench (v0.7.0)",
     brain_desc: "Anthropic-style AL4 Parallel Agent Cluster Workbench: Lead Architect decomposes complex engineering/research goals into non-overlapping parallel sub-agents running concurrently in isolated context windows (`ThreadPoolExecutor`), compressing sub-contexts by 70%~90%, verifying artifacts deterministically, and delivering clean results!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -2004,7 +2090,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v0.6.0 — Anthropic 范式 AL4 并行分工智能体集群工作台与抗量子钱包 (MTX)",
+    top_sub: "Core v0.7.0 — Lean 4 形式化证明内核 + Antigravity 编程交付 + AL4 并行智能体集群 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2055,7 +2141,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — AL4 并行分工智能体集群工作台 + 独立子上下文压缩 + 五重受控演化 (v0.6.0)",
+    brain_h3: "🧠 THE MATRIX — AL4 并行智能体集群 + Lean 4 形式化验证内核 + Antigravity 编程与一键产物下载 (v0.7.0)",
     brain_desc: "内置 Anthropic 范式 AL4 并行智能体集群引擎：主控架构师自动将复杂工程/调研任务拆解为互不重叠的并行子工单，并发拉起多个独立上下文子智能体同时干活（调研、写代码、跑测试互不污染上下文），经 70%~90% 子上下文压缩与沙盒产物验证后汇总交付！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
@@ -2907,6 +2993,65 @@ function formatConversationTurnsText(turns, pendingQuery, thinkingLine) {
 }
 
 let _cachedWalletTurns = [];
+let _cachedDeliverables = [];
+
+function _fmtDeliverableBytes(b) {
+  const n = Number(b || 0);
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function renderBrainDeliverablesBar(deliverables) {
+  const bar = document.getElementById('brainDeliverablesBar');
+  const titleEl = document.getElementById('brainDeliverablesTitle');
+  const listEl = document.getElementById('brainDeliverablesList');
+  const zipBtn = document.getElementById('btnDownloadAllZip');
+  if (!bar || !listEl) return;
+  const items = Array.isArray(deliverables) ? deliverables.filter(d => d && d.rel_path) : [];
+  _cachedDeliverables = items;
+  if (items.length === 0) {
+    bar.style.display = 'none';
+    listEl.innerHTML = '';
+    return;
+  }
+  const isZh = currentLang === 'zh';
+  if (titleEl) {
+    titleEl.textContent = isZh
+      ? `📦 编程与 Lean 验证交付产物（共 ${items.length} 项 · 点击直接下载到本地）：`
+      : `📦 Programming & Lean Proof Deliverables (${items.length} ready · Click to Download):`;
+  }
+  const explicitZip = items.find(d => d.kind === 'zip_bundle' || String(d.filename || '').toLowerCase().endsWith('.zip'));
+  const nonZipPaths = items.filter(d => d.kind !== 'zip_bundle').map(d => d.rel_path);
+  if (zipBtn) {
+    zipBtn.textContent = isZh ? '📦 一键打包下载项目 (.ZIP)' : '📦 Download Project (.ZIP)';
+    if (explicitZip && explicitZip.download_url) {
+      zipBtn.href = explicitZip.download_url;
+      zipBtn.style.display = 'inline-flex';
+    } else if (nonZipPaths.length > 0) {
+      zipBtn.href = '/api/workspace/download_zip?paths=' + encodeURIComponent(nonZipPaths.join(',')) + '&bundle_name=matrix_deliverables';
+      zipBtn.style.display = 'inline-flex';
+    } else {
+      zipBtn.style.display = 'none';
+    }
+  }
+  const iconMap = {
+    zip_bundle: '📦',
+    lean_proof: '📐',
+    web_app: '🌐',
+    source_code: '💻',
+    document: '📄',
+    data: '📊'
+  };
+  listEl.innerHTML = items.map(d => {
+    const ic = iconMap[d.kind] || '⬇';
+    const url = d.download_url || ('/api/workspace/download?path=' + encodeURIComponent(d.rel_path));
+    const sz = _fmtDeliverableBytes(d.size_bytes);
+    const badge = d.kind === 'lean_proof' ? (isZh ? ' · Lean形式化' : ' · Lean4') : '';
+    return `<a class="btn btn-ghost btn-sm" href="${escapeHtml(url)}" download="${escapeHtml(d.filename || 'file')}" style="text-decoration:none;border-color:#1f5138;color:#ecfdf5;" title="${escapeHtml(d.rel_path)} (SHA256: ${escapeHtml(d.sha256 || '')})">${ic} ⬇ ${escapeHtml(d.filename || d.rel_path)} <span style="color:#86efac;font-weight:400;">(${sz}${badge})</span></a>`;
+  }).join('');
+  bar.style.display = 'block';
+}
 
 async function syncWalletConversationBox() {
   const box = document.getElementById('brainAnswerBox');
@@ -2916,6 +3061,7 @@ async function syncWalletConversationBox() {
     if (!r.ok) return;
     const d = await r.json();
     _cachedWalletTurns = d.turns || [];
+    renderBrainDeliverablesBar(d.latest_deliverables || []);
     if (_cachedWalletTurns.length > 0) {
       box.style.display = 'block';
       box.style.color = '#e2e8f0';
@@ -2933,6 +3079,7 @@ async function clearWalletConversation() {
   const r = await fetch('/api/brain/conversation/clear', {method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}'});
   if (r.ok) {
     _cachedWalletTurns = [];
+    renderBrainDeliverablesBar([]);
     const box = document.getElementById('brainAnswerBox');
     if (box) { box.textContent = ''; box.style.display = 'none'; }
     showToast(currentLang === 'zh' ? '🧹 已清空当前钱包的上下文记忆' : '🧹 Cleared active wallet conversation memory');
@@ -3085,11 +3232,15 @@ async function runSingleBrainQuery(q) {
         box.textContent = d.collective_response;
       } else if (wasCleared) {
         _cachedWalletTurns = [];
+        renderBrainDeliverablesBar([]);
         box.textContent = '';
         box.style.display = 'none';
         showToast('🧹 ' + (d.collective_response || (currentLang === 'zh' ? '已清空当前对话记忆' : 'Conversation cleared')));
       } else {
         await syncWalletConversationBox();
+        if (Array.isArray(d.deliverables) && d.deliverables.length > 0) {
+          renderBrainDeliverablesBar(d.deliverables);
+        }
       }
       box.scrollTop = box.scrollHeight;
       refreshState();

@@ -24,7 +24,10 @@ Built-In Sandboxed Real-World Agent Tools (9 Tools):
 
 from __future__ import annotations
 
+import datetime as _dt_mod  # noqa: F401
 from datetime import datetime, timedelta, timezone
+import fnmatch
+import hashlib
 import html
 import json
 import os
@@ -42,6 +45,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+import zipfile
 
 from matrix.controlled_evolution import (
     ImmutableKernelViolationError,
@@ -776,6 +780,200 @@ BUILTIN_AGENT_TOOLS_SCHEMA: tuple[dict[str, Any], ...] = (
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "lean_verify",
+            "description": (
+                "Dual-Engine Lean 4 Formal Verification Kernel (`V0.7.0`): Mechanically type-check and verify "
+                "Lean 4 mathematical proofs (`theorem`, `lemma`, `def`, `example`, `#check`, `#eval`), algorithm "
+                "invariants, and formal logic specifications! Uses Native Lean 4 (`lean`) when installed on the host, "
+                "or Matrix's built-in zero-dependency Lean-CiC Dependent Type & `omega` Micro-Kernel out-of-the-box. "
+                "Strictly rejects `sorry` / `admit` / unsound `axiom`s and reports counterexamples on false arithmetic claims. "
+                "Pass `path` (e.g. 'proofs/theorem.lean') to save the verified `.lean` file for user download!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "Lean 4 source code containing `theorem`, `lemma`, `def`, `example`, `#eval`, or `#check`.",
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Optional relative `.lean` file path inside workspace to save/verify (e.g. 'proofs/invariant.lean').",
+                    },
+                    "backend": {
+                        "type": "string",
+                        "enum": ["auto", "builtin_cic", "native_lean4"],
+                        "description": "Verification engine ('auto' uses native Lean 4 if installed, else built-in Lean-CiC micro-kernel).",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grep_search",
+            "description": (
+                "Antigravity Codebase Search (`V0.7.0`): Fast cross-file regex or literal code search across the "
+                "workspace directory with line numbers and file glob filtering."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Regex pattern or literal text to search for.",
+                    },
+                    "subpath": {
+                        "type": "string",
+                        "description": "Relative directory or file path inside workspace (default '.').",
+                    },
+                    "is_regex": {
+                        "type": "boolean",
+                        "description": "Treat `query` as a regular expression (default false = literal match).",
+                    },
+                    "case_insensitive": {
+                        "type": "boolean",
+                        "description": "Case-insensitive matching (default false).",
+                    },
+                    "include_glob": {
+                        "type": "string",
+                        "description": "Optional filename glob filter (e.g. '*.py', '*.lean', '*.js', '*.html').",
+                    },
+                    "max_matches": {
+                        "type": "integer",
+                        "description": "Maximum matching lines to return (default 60).",
+                    },
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "project_tree",
+            "description": (
+                "Antigravity Project Structure & Symbol Mapper (`V0.7.0`): Recursively map workspace project "
+                "directories, file sizes, line counts, and top-level code symbols (`class`/`def` in Python, "
+                "`theorem`/`lemma`/`def` in Lean, `function`/`class` in JS/TS)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "subpath": {
+                        "type": "string",
+                        "description": "Relative directory inside workspace to inspect (default '.').",
+                    },
+                    "max_depth": {
+                        "type": "integer",
+                        "description": "Maximum directory recursion depth (1 to 6, default 4).",
+                    },
+                    "include_symbols": {
+                        "type": "boolean",
+                        "description": "Extract top-level code/proof symbol names per file (default true).",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "multi_edit_file",
+            "description": (
+                "Antigravity Atomic Multi-Hunk File Editor (`V0.7.0`): Apply multiple non-overlapping "
+                "`{target, replacement}` edits to an existing workspace file in one atomic transaction "
+                "(rolls back cleanly if any target fails to match) and automatically validates Python/JSON/Lean syntax!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Relative file path inside workspace.",
+                    },
+                    "edits": {
+                        "type": "array",
+                        "description": "List of non-overlapping `{target, replacement}` hunk objects.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "target": {"type": "string"},
+                                "replacement": {"type": "string"},
+                            },
+                            "required": ["target", "replacement"],
+                        },
+                    },
+                },
+                "required": ["path", "edits"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_test_and_lint",
+            "description": (
+                "Antigravity Polyglot Verification & Test Runner (`V0.7.0`): Check syntax & formal soundness across "
+                "`.py`, `.json`, and `.lean` files in `target_path` AND run automated `unittest` discovery or test scripts "
+                "so you can verify and self-fix code before delivering to the user!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target_path": {
+                        "type": "string",
+                        "description": "Relative project directory or test file path inside workspace (default '.').",
+                    },
+                    "timeout_sec": {
+                        "type": "number",
+                        "description": "Test execution timeout in seconds (1 to 25, default 15).",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "package_deliverable",
+            "description": (
+                "Antigravity Deliverable & Project `.ZIP` Packager (`V0.7.0`): Package generated code files, "
+                "verified `.lean` proofs, web apps, reports, or an entire multi-file project folder into a clean "
+                "downloadable `.zip` bundle so the user can download the programming result in 1 click!"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "source_dir": {
+                        "type": "string",
+                        "description": "Optional relative project folder inside workspace to bundle into a `.zip`.",
+                    },
+                    "paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional explicit list of relative file/folder paths inside workspace to bundle.",
+                    },
+                    "bundle_name": {
+                        "type": "string",
+                        "description": "Clean output archive name without extension (e.g. 'lean_verified_raft_engine').",
+                    },
+                    "readme_notes": {
+                        "type": "string",
+                        "description": "Optional usage/build instructions included as `README_DELIVERABLE.md` inside the archive.",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
 )
 
 BUILTIN_TOOL_NAMES: frozenset[str] = frozenset(
@@ -988,6 +1186,83 @@ class LiveAgenticCapabilityCtx(BaseCapabilityCtx):
 
     def read_learned_skill(self, name: str) -> dict[str, Any]:
         return self._exec.tool_read_learned_skill({"name": name})
+
+    def lean_verify(
+        self, code: str = "", path: str = "", backend: str = "auto"
+    ) -> dict[str, Any]:
+        res = self._exec.tool_lean_verify(
+            {"code": code, "path": path, "backend": backend}
+        )
+        if res.get("ok") and res.get("path"):
+            p_rel = str(res["path"])
+            if p_rel not in self.written_artifacts:
+                self.written_artifacts.append(p_rel)
+        return res
+
+    def grep_search(
+        self,
+        query: str,
+        subpath: str = ".",
+        is_regex: bool = False,
+        include_glob: str = "",
+    ) -> dict[str, Any]:
+        return self._exec.tool_grep_search(
+            {
+                "query": query,
+                "subpath": subpath,
+                "is_regex": is_regex,
+                "include_glob": include_glob,
+            }
+        )
+
+    def project_tree(
+        self, subpath: str = ".", max_depth: int = 4, include_symbols: bool = True
+    ) -> dict[str, Any]:
+        return self._exec.tool_project_tree(
+            {
+                "subpath": subpath,
+                "max_depth": max_depth,
+                "include_symbols": include_symbols,
+            }
+        )
+
+    def multi_edit_file(
+        self, path: str, edits: list[dict[str, str]]
+    ) -> dict[str, Any]:
+        res = self._exec.tool_multi_edit_file({"path": path, "edits": edits})
+        if res.get("ok") and res.get("path"):
+            p_rel = str(res["path"])
+            if p_rel not in self.written_artifacts:
+                self.written_artifacts.append(p_rel)
+        return res
+
+    def run_test_and_lint(
+        self, target_path: str = ".", timeout_sec: float = 15.0
+    ) -> dict[str, Any]:
+        return self._exec.tool_run_test_and_lint(
+            {"target_path": target_path, "timeout_sec": timeout_sec}
+        )
+
+    def package_deliverable(
+        self,
+        source_dir: str = "",
+        paths: list[str] | None = None,
+        bundle_name: str = "",
+        readme_notes: str = "",
+    ) -> dict[str, Any]:
+        res = self._exec.tool_package_deliverable(
+            {
+                "source_dir": source_dir,
+                "paths": paths or [],
+                "bundle_name": bundle_name,
+                "readme_notes": readme_notes,
+            }
+        )
+        if res.get("ok") and res.get("bundle_rel_path"):
+            b_rel = str(res["bundle_rel_path"])
+            if b_rel not in self.written_artifacts:
+                self.written_artifacts.append(b_rel)
+        return res
 
 
 class MatrixAgenticExecutor:
@@ -2343,6 +2618,647 @@ class MatrixAgenticExecutor:
             "hint": f"Full-Python host tool `{host_meta.name}` is persisted & hot-mounted! Invoke `{host_meta.name}` directly on your next step.",
         }
 
+    # -----------------------------------------------------------------------
+    # V0.7.0 Lean 4 Formal Kernel + Antigravity Software Engineering & Deliverable Packager
+    # -----------------------------------------------------------------------
+
+    def _quick_syntax_audit_file(self, fp: Path) -> dict[str, Any]:
+        """Immediate deterministic syntax / proof check after writing or editing `.py`, `.json`, or `.lean`."""
+        import ast
+        from matrix.lean_kernel import verify_lean_proof
+
+        ext = fp.suffix.lower()
+        if ext == ".py":
+            try:
+                src = fp.read_text(encoding="utf-8", errors="replace")
+                ast.parse(src, filename=str(fp), mode="exec")
+                return {"checked": True, "language": "python", "valid": True}
+            except SyntaxError as exc:
+                return {
+                    "checked": True,
+                    "language": "python",
+                    "valid": False,
+                    "line": exc.lineno,
+                    "error": f"SyntaxError at line {exc.lineno}: {exc.msg}",
+                }
+        if ext == ".json":
+            try:
+                json.loads(fp.read_text(encoding="utf-8", errors="replace"))
+                return {"checked": True, "language": "json", "valid": True}
+            except Exception as exc:
+                return {
+                    "checked": True,
+                    "language": "json",
+                    "valid": False,
+                    "error": str(exc),
+                }
+        if ext == ".lean":
+            l_res = verify_lean_proof(
+                file_path=fp,
+                backend="auto",
+                run_handle=self.current_run_handle(),
+            )
+            return {
+                "checked": True,
+                "language": "lean4",
+                "valid": bool(l_res.get("ok") and l_res.get("sound")),
+                "engine": l_res.get("engine", ""),
+                "has_sorry": bool(l_res.get("has_sorry")),
+                "theorems_verified_count": l_res.get("theorems_verified_count", 0),
+                "diagnostics": l_res.get("diagnostics", []),
+            }
+        return {"checked": False, "valid": True}
+
+    def tool_lean_verify(self, args: dict[str, Any]) -> dict[str, Any]:
+        from matrix.lean_kernel import verify_lean_proof
+
+        raw_code = str(args.get("code") or "").strip()
+        rel_path = str(args.get("path") or "").strip()
+        backend = str(args.get("backend") or "auto").strip().lower()
+        fp: Path | None = None
+        rel_norm = ""
+        if rel_path:
+            if not rel_path.lower().endswith(".lean"):
+                rel_path = f"{rel_path}.lean"
+            fp = self._resolve_workspace_path(rel_path)
+            try:
+                self.microkernel_guard.assert_path_writable(fp)
+            except ImmutableKernelViolationError as mk_exc:
+                return {"ok": False, "security_boundary": True, "error": str(mk_exc)}
+
+        with self._workspace_io_lock:
+            res = verify_lean_proof(
+                code=raw_code,
+                file_path=fp,
+                backend=backend,
+                timeout_sec=float(args.get("timeout_sec") or 20.0),
+                run_handle=self.current_run_handle(),
+            )
+            if fp is not None and fp.exists():
+                rel_norm = self._display_path(fp)
+                res["path"] = rel_norm
+                res["workspace_artifacts"] = [rel_norm]
+        return res
+
+    def tool_grep_search(self, args: dict[str, Any]) -> dict[str, Any]:
+        query = str(args.get("query") or "")
+        if not query:
+            return {"ok": False, "error": "Non-empty `query` is required for `grep_search`"}
+        sub = str(args.get("subpath") or ".").strip() or "."
+        target = self._resolve_workspace_path(sub)
+        if not target.exists():
+            return {"ok": False, "error": f"Path `{sub}` does not exist in workspace"}
+
+        is_regex = bool(args.get("is_regex", False))
+        case_ins = bool(args.get("case_insensitive", False))
+        inc_glob = str(args.get("include_glob") or "").strip()
+        max_matches = max(1, min(200, int(args.get("max_matches") or 60)))
+
+        flags = re.IGNORECASE if case_ins else 0
+        try:
+            pattern = re.compile(query if is_regex else re.escape(query), flags=flags)
+        except re.error as r_exc:
+            return {"ok": False, "error": f"Invalid regular expression `{query}`: {r_exc}"}
+
+        skip_dirs = {"__pycache__", ".git", "node_modules", ".venv", "venv", "_deliverables"}
+        files_to_scan: list[Path] = []
+        if target.is_file():
+            files_to_scan = [target]
+        else:
+            for root, dirs, files in os.walk(target):
+                dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
+                for fn in sorted(files):
+                    if fn.startswith(".DS_Store") or fn.endswith((".pyc", ".zip", ".png", ".jpg", ".exe", ".dmg")):
+                        continue
+                    if inc_glob and not fnmatch.fnmatch(fn, inc_glob):
+                        continue
+                    files_to_scan.append(Path(root) / fn)
+                    if len(files_to_scan) >= 400:
+                        break
+                if len(files_to_scan) >= 400:
+                    break
+
+        matches: list[dict[str, Any]] = []
+        for fp in files_to_scan:
+            try:
+                if fp.stat().st_size > 1_500_000:
+                    continue
+                txt = fp.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                continue
+            rel_p = self._display_path(fp)
+            for ln_no, ln_txt in enumerate(txt.splitlines(), start=1):
+                if pattern.search(ln_txt):
+                    matches.append(
+                        {
+                            "path": rel_p,
+                            "line": ln_no,
+                            "content": ln_txt[:260],
+                        }
+                    )
+                    if len(matches) >= max_matches:
+                        break
+            if len(matches) >= max_matches:
+                break
+
+        return {
+            "ok": True,
+            "query": query,
+            "subpath": sub,
+            "files_scanned": len(files_to_scan),
+            "matches_count": len(matches),
+            "truncated": len(matches) >= max_matches,
+            "matches": matches,
+        }
+
+    @staticmethod
+    def _extract_file_symbols(fp: Path, raw_text: str) -> list[str]:
+        ext = fp.suffix.lower()
+        syms: list[str] = []
+        if ext == ".py":
+            import ast
+
+            try:
+                tree = ast.parse(raw_text)
+                for node in tree.body:
+                    if isinstance(node, ast.ClassDef):
+                        syms.append(f"class {node.name}")
+                    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        syms.append(f"def {node.name}")
+            except Exception:
+                pass
+        elif ext == ".lean":
+            for m in re.finditer(
+                r"^\s*(theorem|lemma|def|abbrev|inductive|structure)\s+([A-Za-z_][A-Za-z0-9_'.]*)",
+                raw_text,
+                flags=re.MULTILINE,
+            ):
+                syms.append(f"{m.group(1)} {m.group(2)}")
+        elif ext in (".js", ".ts", ".jsx", ".tsx"):
+            for m in re.finditer(
+                r"^\s*(?:export\s+)?(?:async\s+)?(function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)",
+                raw_text,
+                flags=re.MULTILINE,
+            ):
+                syms.append(f"{m.group(1)} {m.group(2)}")
+        return syms[:24]
+
+    def tool_project_tree(self, args: dict[str, Any]) -> dict[str, Any]:
+        sub = str(args.get("subpath") or ".").strip() or "."
+        target = self._resolve_workspace_path(sub)
+        if not target.exists():
+            return {"ok": False, "error": f"Path `{sub}` does not exist in workspace"}
+        max_depth = max(1, min(6, int(args.get("max_depth") or 4)))
+        inc_syms = bool(args.get("include_symbols", True))
+        skip_dirs = {"__pycache__", ".git", "node_modules", ".venv"}
+
+        items: list[dict[str, Any]] = []
+        tree_lines: list[str] = []
+
+        def _walk(cur: Path, depth: int, prefix: str) -> None:
+            if depth > max_depth or len(items) >= 200:
+                return
+            try:
+                children = [
+                    c
+                    for c in sorted(cur.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+                    if c.name not in skip_dirs
+                    and not c.name.startswith(".DS_Store")
+                    and not c.name.startswith("_matrix_agent_exec_")
+                ]
+            except Exception:
+                return
+            for idx, child in enumerate(children):
+                if len(items) >= 200:
+                    break
+                is_last = idx == len(children) - 1
+                branch = "└── " if is_last else "├── "
+                rel_p = self._display_path(child)
+                if child.is_dir():
+                    tree_lines.append(f"{prefix}{branch}{child.name}/")
+                    items.append({"path": rel_p, "type": "dir"})
+                    _walk(child, depth + 1, prefix + ("    " if is_last else "│   "))
+                else:
+                    sz = child.stat().st_size
+                    syms: list[str] = []
+                    lines_cnt = 0
+                    if sz <= 600_000 and child.suffix.lower() in (
+                        ".py", ".lean", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".json", ".md", ".toml", ".sql"
+                    ):
+                        try:
+                            txt = child.read_text(encoding="utf-8", errors="replace")
+                            lines_cnt = len(txt.splitlines())
+                            if inc_syms:
+                                syms = self._extract_file_symbols(child, txt)
+                        except Exception:
+                            pass
+                    sym_tag = f"  [{', '.join(syms[:6])}]" if syms else ""
+                    tree_lines.append(f"{prefix}{branch}{child.name} ({sz} B){sym_tag}")
+                    items.append(
+                        {
+                            "path": rel_p,
+                            "type": "file",
+                            "size_bytes": sz,
+                            "lines": lines_cnt,
+                            "symbols": syms,
+                        }
+                    )
+
+        if target.is_file():
+            sz_f = target.stat().st_size
+            txt_f = target.read_text(encoding="utf-8", errors="replace") if sz_f <= 600_000 else ""
+            items.append(
+                {
+                    "path": self._display_path(target),
+                    "type": "file",
+                    "size_bytes": sz_f,
+                    "lines": len(txt_f.splitlines()),
+                    "symbols": self._extract_file_symbols(target, txt_f) if inc_syms else [],
+                }
+            )
+            tree_lines.append(target.name)
+        else:
+            tree_lines.append(f"{self._display_path(target)}/")
+            _walk(target, 1, "")
+
+        return {
+            "ok": True,
+            "subpath": sub,
+            "entries_count": len(items),
+            "tree_view": "\n".join(tree_lines)[:10_000],
+            "entries": items,
+        }
+
+    def tool_multi_edit_file(self, args: dict[str, Any]) -> dict[str, Any]:
+        rel = str(args.get("path") or "").strip()
+        raw_edits = args.get("edits")
+        if not rel or not isinstance(raw_edits, list) or not raw_edits:
+            return {
+                "ok": False,
+                "error": "Both `path` and non-empty `edits` (`[{target, replacement}, ...]`) are required",
+            }
+        fp = self._resolve_workspace_path(rel)
+        try:
+            self.microkernel_guard.assert_path_writable(fp)
+        except ImmutableKernelViolationError as mk_exc:
+            return {"ok": False, "security_boundary": True, "error": str(mk_exc)}
+
+        with self._workspace_io_lock:
+            if not fp.exists() or not fp.is_file():
+                return {"ok": False, "error": f"File `{rel}` does not exist in workspace"}
+            original = fp.read_text(encoding="utf-8", errors="replace")
+
+            spans: list[tuple[int, int, str, int]] = []
+            failures: list[str] = []
+            for idx, ed in enumerate(raw_edits):
+                if not isinstance(ed, dict) or not str(ed.get("target") or ""):
+                    failures.append(f"edit[{idx}]: empty `target`")
+                    continue
+                tgt = str(ed["target"])
+                rep = str(ed.get("replacement") if ed.get("replacement") is not None else "")
+                pos = original.find(tgt)
+                if pos < 0:
+                    failures.append(f"edit[{idx}]: target `{tgt[:60]}` not found in `{rel}`")
+                    continue
+                while pos >= 0:
+                    spans.append((pos, pos + len(tgt), rep, idx))
+                    pos = original.find(tgt, pos + len(tgt))
+
+            if failures:
+                return {
+                    "ok": False,
+                    "path": rel,
+                    "atomic_rolled_back": True,
+                    "failing_edits": failures,
+                    "error": f"Atomic multi_edit_file aborted ({len(failures)} failing edit(s)); no changes written.",
+                }
+
+            spans.sort(key=lambda x: (x[0], x[1]))
+            for i in range(1, len(spans)):
+                if spans[i][0] < spans[i - 1][1]:
+                    return {
+                        "ok": False,
+                        "path": rel,
+                        "atomic_rolled_back": True,
+                        "error": f"Overlapping edits detected between edit[{spans[i - 1][3]}] and edit[{spans[i][3]}]; combine neighboring edits into one hunk.",
+                    }
+
+            parts_out: list[str] = []
+            cursor = 0
+            for s_pos, e_pos, rep_txt, _eidx in spans:
+                parts_out.append(original[cursor:s_pos])
+                parts_out.append(rep_txt)
+                cursor = e_pos
+            parts_out.append(original[cursor:])
+            updated = "".join(parts_out)
+            fp.write_text(updated, encoding="utf-8")
+            syn = self._quick_syntax_audit_file(fp)
+
+        old_lines = len(original.splitlines())
+        new_lines = len(updated.splitlines())
+        rel_norm = self._display_path(fp)
+        return {
+            "ok": True,
+            "action": "multi_edited",
+            "path": rel_norm,
+            "absolute_path": str(fp),
+            "hunks_applied": len(spans),
+            "old_lines": old_lines,
+            "new_lines": new_lines,
+            "line_delta": new_lines - old_lines,
+            "syntax_audit": syn,
+            "workspace_artifacts": [rel_norm],
+        }
+
+    def tool_run_test_and_lint(self, args: dict[str, Any]) -> dict[str, Any]:
+        sub = str(args.get("target_path") or ".").strip() or "."
+        target = self._resolve_workspace_path(sub)
+        if not target.exists():
+            return {"ok": False, "error": f"Target path `{sub}` does not exist in workspace"}
+        timeout_s = max(2.0, min(25.0, float(args.get("timeout_sec") or 15.0)))
+
+        candidates: list[Path] = []
+        if target.is_file():
+            candidates = [target]
+        else:
+            for root, dirs, files in os.walk(target):
+                dirs[:] = [
+                    d
+                    for d in dirs
+                    if d not in ("__pycache__", ".git", "node_modules", "_deliverables")
+                ]
+                for fn in sorted(files):
+                    if fn.startswith("_matrix_agent_exec_"):
+                        continue
+                    if fn.endswith((".py", ".json", ".lean")):
+                        candidates.append(Path(root) / fn)
+
+        syntax_errors: list[dict[str, Any]] = []
+        lean_reports: list[dict[str, Any]] = []
+        py_test_files: list[Path] = []
+
+        for fp in candidates[:120]:
+            rel_p = self._display_path(fp)
+            audit = self._quick_syntax_audit_file(fp)
+            if fp.suffix.lower() == ".lean":
+                lean_reports.append({"path": rel_p, **audit})
+                if not audit.get("valid"):
+                    syntax_errors.append(
+                        {
+                            "path": rel_p,
+                            "language": "lean4",
+                            "diagnostics": audit.get("diagnostics", []),
+                        }
+                    )
+            elif audit.get("checked") and not audit.get("valid"):
+                syntax_errors.append({"path": rel_p, **audit})
+            if fp.suffix.lower() == ".py" and (
+                fp.name.startswith("test_")
+                or fp.name.endswith("_test.py")
+                or fp.name == "tests.py"
+                or target.is_file()
+            ):
+                py_test_files.append(fp)
+
+        test_exec: dict[str, Any] = {"ran": False, "exit_code": 0, "stdout": "", "stderr": ""}
+        if not syntax_errors and py_test_files:
+            if target.is_file() and target.suffix.lower() == ".py" and not (
+                target.name.startswith("test_") or target.name.endswith("_test.py")
+            ):
+                py_res = self.tool_run_python_script(
+                    {
+                        "script_path": self._display_path(target),
+                        "timeout_sec": timeout_s,
+                    }
+                )
+            else:
+                disc_dir = self._display_path(target if target.is_dir() else target.parent) or "."
+                pat_arg = target.name if target.is_file() else "test*.py"
+                runner_code = (
+                    "import sys, unittest\n"
+                    f"sys.path.insert(0, {str(self.workspace_root)!r})\n"
+                    f"sys.path.insert(0, {str((target if target.is_dir() else target.parent).resolve())!r})\n"
+                    f"suite = unittest.defaultTestLoader.discover({str((self.workspace_root / disc_dir).resolve())!r}, pattern={pat_arg!r})\n"
+                    "res = unittest.TextTestRunner(verbosity=2).run(suite)\n"
+                    "raise SystemExit(0 if res.wasSuccessful() else 1)\n"
+                )
+                py_res = self.tool_run_python_script(
+                    {"code": runner_code, "timeout_sec": timeout_s}
+                )
+            test_exec = {
+                "ran": True,
+                "exit_code": py_res.get("exit_code", -1),
+                "passed": bool(py_res.get("ok")),
+                "stdout": py_res.get("stdout", ""),
+                "stderr": py_res.get("stderr", ""),
+            }
+
+        all_ok = (len(syntax_errors) == 0) and (
+            (not test_exec["ran"]) or bool(test_exec.get("passed"))
+        )
+        return {
+            "ok": all_ok,
+            "all_passed": all_ok,
+            "target_path": sub,
+            "checked_files_count": len(candidates),
+            "syntax_errors_count": len(syntax_errors),
+            "syntax_errors": syntax_errors,
+            "lean_proofs_checked": lean_reports,
+            "test_execution": test_exec,
+        }
+
+    @staticmethod
+    def _classify_deliverable_kind(fp: Path) -> str:
+        ext = fp.suffix.lower()
+        if ext == ".zip":
+            return "zip_bundle"
+        if ext == ".lean":
+            return "lean_proof"
+        if ext in (".html", ".htm", ".css", ".js", ".ts", ".tsx", ".jsx"):
+            return "web_app"
+        if ext in (".py", ".rs", ".go", ".c", ".cpp", ".h", ".java", ".sh", ".sql", ".toml", ".yaml", ".yml"):
+            return "source_code"
+        if ext in (".md", ".txt", ".pdf", ".rst"):
+            return "document"
+        return "data"
+
+    def _describe_deliverable_file(self, fp: Path) -> dict[str, Any]:
+        rel_p = self._display_path(fp)
+        raw_bytes = fp.read_bytes()
+        sha_hex = hashlib.sha256(raw_bytes).hexdigest()
+        return {
+            "rel_path": rel_p,
+            "filename": fp.name,
+            "kind": self._classify_deliverable_kind(fp),
+            "size_bytes": len(raw_bytes),
+            "sha256": sha_hex[:16],
+            "download_url": f"/api/workspace/download?path={urllib.parse.quote(rel_p)}",
+        }
+
+    def tool_package_deliverable(self, args: dict[str, Any]) -> dict[str, Any]:
+        source_dir_s = str(args.get("source_dir") or "").strip()
+        raw_paths = args.get("paths") if isinstance(args.get("paths"), list) else []
+        bundle_raw = str(args.get("bundle_name") or "").strip()
+        readme_notes = str(args.get("readme_notes") or "").strip()
+
+        collected: list[tuple[Path, str]] = []
+        skip_dirs = {"__pycache__", ".git", "node_modules", ".venv", "_deliverables"}
+
+        with self._workspace_io_lock:
+            if source_dir_s:
+                src_p = self._resolve_workspace_path(source_dir_s)
+                if not src_p.exists():
+                    return {"ok": False, "error": f"`source_dir` `{source_dir_s}` does not exist in workspace"}
+                if src_p.is_file():
+                    collected.append((src_p, src_p.name))
+                else:
+                    for root, dirs, files in os.walk(src_p):
+                        dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
+                        for fn in sorted(files):
+                            if fn.startswith((".DS_Store", "_matrix_agent_exec_")) or fn.endswith(".pyc"):
+                                continue
+                            fp = Path(root) / fn
+                            arc = str(fp.relative_to(src_p)).replace("\\", "/")
+                            collected.append((fp, arc))
+
+            for rp in raw_paths:
+                rp_s = str(rp or "").strip()
+                if not rp_s:
+                    continue
+                item_p = self._resolve_workspace_path(rp_s)
+                if not item_p.exists():
+                    return {"ok": False, "error": f"Path `{rp_s}` does not exist in workspace"}
+                if item_p.is_file():
+                    arc = self._display_path(item_p)
+                    collected.append((item_p, arc))
+                else:
+                    for root, dirs, files in os.walk(item_p):
+                        dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
+                        for fn in sorted(files):
+                            if fn.startswith((".DS_Store", "_matrix_agent_exec_")) or fn.endswith(".pyc"):
+                                continue
+                            fp = Path(root) / fn
+                            arc = self._display_path(fp)
+                            collected.append((fp, arc))
+
+            if not collected:
+                for root, dirs, files in os.walk(self.workspace_root):
+                    dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
+                    for fn in sorted(files):
+                        if fn.startswith((".DS_Store", "_matrix_agent_exec_")) or fn.endswith(".pyc"):
+                            continue
+                        fp = Path(root) / fn
+                        collected.append((fp, self._display_path(fp)))
+
+            if not collected:
+                return {"ok": False, "error": "No workspace files found to package"}
+
+            dedup_map: dict[str, Path] = {}
+            for fp, arc in collected:
+                dedup_map[arc] = fp
+
+            clean_slug = re.sub(
+                r"[^A-Za-z0-9._-]+",
+                "_",
+                (bundle_raw or Path(source_dir_s).name or "matrix_deliverable").removesuffix(".zip"),
+            ).strip("_.") or "matrix_deliverable"
+
+            deliv_dir = self.workspace_root / "_deliverables"
+            deliv_dir.mkdir(parents=True, exist_ok=True)
+            zip_fp = deliv_dir / f"{clean_slug}.zip"
+
+            with zipfile.ZipFile(zip_fp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for arc, fp in sorted(dedup_map.items()):
+                    zf.write(fp, arcname=arc)
+                if readme_notes and not any(a.lower().startswith("readme") for a in dedup_map):
+                    zf.writestr("README_DELIVERABLE.md", readme_notes.strip() + "\n")
+
+            meta = self._describe_deliverable_file(zip_fp)
+
+        return {
+            "ok": True,
+            "bundle_rel_path": meta["rel_path"],
+            "bundle_filename": meta["filename"],
+            "size_bytes": meta["size_bytes"],
+            "sha256": meta["sha256"],
+            "download_url": meta["download_url"],
+            "bundled_files_count": len(dedup_map),
+            "bundled_files": sorted(dedup_map.keys())[:50],
+            "workspace_artifacts": [meta["rel_path"]],
+            "deliverable": meta,
+        }
+
+    def snapshot_workspace_mtimes(self) -> dict[str, int]:
+        """Record `{rel_path: mtime_ns}` before a task run so scripts generating files are auto-detected."""
+        snap: dict[str, int] = {}
+        skip_dirs = {"__pycache__", ".git", "node_modules", ".venv"}
+        if not self.workspace_root.exists():
+            return snap
+        for root, dirs, files in os.walk(self.workspace_root):
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
+            for fn in files:
+                if fn.startswith((".DS_Store", "_matrix_agent_exec_")) or fn.endswith(".pyc"):
+                    continue
+                fp = Path(root) / fn
+                try:
+                    snap[self._display_path(fp)] = fp.stat().st_mtime_ns
+                except Exception:
+                    continue
+        return snap
+
+    def build_turn_deliverables(
+        self,
+        artifact_paths: list[str],
+        *,
+        pre_run_mtimes: dict[str, int] | None = None,
+        auto_bundle_slug: str = "matrix_project_deliverable",
+    ) -> list[dict[str, Any]]:
+        """
+        Assemble downloadable deliverables for all files created/modified in a turn, automatically
+        generating a 1-click `.zip` project bundle whenever 2+ project files were produced!
+        """
+        ordered_rels: list[str] = []
+        for raw_p in artifact_paths or []:
+            try:
+                fp = self._resolve_workspace_path(str(raw_p))
+            except Exception:
+                continue
+            if fp.exists() and fp.is_file() and fp.is_relative_to(self.workspace_root):
+                rel = self._display_path(fp)
+                if not Path(rel).name.startswith("_matrix_agent_exec_") and rel not in ordered_rels:
+                    ordered_rels.append(rel)
+
+        if pre_run_mtimes is not None:
+            post_snap = self.snapshot_workspace_mtimes()
+            for rel, mt in sorted(post_snap.items()):
+                if rel not in pre_run_mtimes or mt > pre_run_mtimes[rel]:
+                    if rel not in ordered_rels:
+                        ordered_rels.append(rel)
+
+        if not ordered_rels:
+            return []
+
+        has_explicit_zip = any(r.lower().endswith(".zip") for r in ordered_rels)
+        non_zip_rels = [r for r in ordered_rels if not r.lower().endswith(".zip")]
+
+        deliverables: list[dict[str, Any]] = []
+        if len(non_zip_rels) >= 2 and not has_explicit_zip:
+            top_parts = {Path(r).parts[0] for r in non_zip_rels if len(Path(r).parts) > 1}
+            slug = next(iter(top_parts)) if len(top_parts) == 1 else auto_bundle_slug
+            pkg = self.tool_package_deliverable(
+                {"paths": non_zip_rels, "bundle_name": slug}
+            )
+            if pkg.get("ok") and isinstance(pkg.get("deliverable"), dict):
+                deliverables.append(dict(pkg["deliverable"]))
+
+        for rel in ordered_rels:
+            fp = self.workspace_root / rel
+            if fp.exists() and fp.is_file():
+                meta = self._describe_deliverable_file(fp)
+                if not any(d["rel_path"] == meta["rel_path"] for d in deliverables):
+                    deliverables.append(meta)
+        return deliverables
+
     def execute_tool(self, name: str, arguments: dict[str, Any] | str | None) -> dict[str, Any]:
         h_cur = self.current_run_handle()
         if h_cur is not None:
@@ -2384,6 +3300,12 @@ class MatrixAgenticExecutor:
             "forge_tool": self.tool_forge_tool,
             "evolve_matrix_architecture": self.tool_evolve_matrix_architecture,
             "spawn_agent_cluster": self.tool_spawn_agent_cluster,
+            "lean_verify": self.tool_lean_verify,
+            "grep_search": self.tool_grep_search,
+            "project_tree": self.tool_project_tree,
+            "multi_edit_file": self.tool_multi_edit_file,
+            "run_test_and_lint": self.tool_run_test_and_lint,
+            "package_deliverable": self.tool_package_deliverable,
         }
         fn = dispatch.get(clean_name)
 
@@ -2547,7 +3469,7 @@ class MatrixAgenticExecutor:
         learned_sk = self.skill_researcher.list_learned_skills()
         host_custom = self.host_tool_forge.list_tools()
         return {
-            "version": "matrix-unified-tool-forge/0.6.0",
+            "version": "matrix-unified-tool-forge/0.7.0",
             "microkernel_seal": self.microkernel_guard.verify_integrity(),
             "forged_tool_lifecycle": self.tool_lifecycle.snapshot(),
             "workspace_root": str(self.workspace_root),
@@ -2939,6 +3861,9 @@ def query_likely_needs_agentic_tools(
         r"\b(check.{0,8}update|open.{0,8}workspace|inspect.{0,12}(consciousness|gnw|metacognition|genome|skills)|control_matrix_self)\b",
         r"(打开|启动|运行|调起).{0,12}(浏览器|网页|chrome|safari|edge|firefox|应用|程序|软件|终端|命令行)|\b(open|launch|start).{0,14}(browser|chrome|safari|edge|firefox|app|application)\b",
         r"skill\.md|论文|arxiv|github|查文档|搜工具|执行命令|\b(run_host_command|open_browser_or_app|research_external_knowledge|install_learned_skill)\b",
+        r"\blean\s*4?\b|形式化证明|形式化验证|定理证明|数学证明|\b(lean_verify|theorem|lemma|formal\s+proof|formal\s+verification)\b",
+        r"(开发|编写|实现|写个|写一个|生成|重构|打包|导出|下载).{0,20}(程序|项目|软件|网站|网页|应用|模块|代码|脚本|算法|工具|压缩包|zip)|"
+        r"\b(grep_search|project_tree|multi_edit_file|run_test_and_lint|package_deliverable|downloadable|build\s+a\s+project|zip\s+bundle)\b",
     )
     if any(re.search(pat, q, flags=re.IGNORECASE) for pat in patterns):
         return True
@@ -3037,23 +3962,26 @@ def run_builtin_agentic_react_loop(
     role_hdr = f"{role_system_preamble.strip()}\n\n" if role_system_preamble.strip() else ""
     sys_prompt = (
         f"{role_hdr}"
-        "You are Matrix Mother Mind V0.6.0 — an AL4 parallel agentic execution runtime living on the user's computer.\n"
+        "You are Matrix Mother Mind V0.7.0 — an AL4 parallel agentic software-engineering & Lean-4 formal-verification runtime living on the user's computer.\n"
         f"{host_env_txt}"
         f"Controlled Workspace Directory: `{executor.workspace_root}` | Learned Skills Directory: `{executor.skill_researcher.skills_root}` | Evolved Architecture Dir: `{executor.arch_director.arch_root}`\n"
         f"{active_files_txt}{pre_arch_block}\n"
         f"{learned_skills_txt}"
         "UNIFIED AVAILABLE TOOLS:\n"
         f"{tools_catalog_txt}\n\n"
-        "UNIVERSAL AUTONOMOUS PROBLEM-SOLVING ARCHITECTURE (APPLIES TO EVERY CLASS OF TASK):\n"
+        "UNIVERSAL AUTONOMOUS PROBLEM-SOLVING, ANTIGRAVITY CODING & LEAN-4 FORMAL PROOF ARCHITECTURE:\n"
         "1. ZERO EXCUSES / ZERO HELPLESSNESS: NEVER stop and tell the user 'I cannot open/control that software', 'I lack permission/tools', 'As an AI I cannot operate your computer', or 'Please do it manually'!\n"
-        "2. GENERALIZED 4-STAGE AUTONOMOUS RESOLUTION LOOP FOR ANY TASK (launching ANY installed software like WeChat/Excel/VS Code/Steam/Calculator, controlling OS audio/clipboard/windows/screenshots/processes, organizing Desktop/Downloads files, converting media/documents, or solving novel engineering/scientific problems):\n"
+        "2. ANTIGRAVITY SOFTWARE ENGINEERING & LEAN-4 FORMAL VERIFICATION WORKFLOW:\n"
+        "   - **Formal Math / Logic / Invariant Proofs (`lean_verify`)**: Whenever the user asks for Lean / formal verification / mathematical theorem proving / critical protocol invariants, author valid Lean 4 code (`theorem`, `lemma`, `def`) WITHOUT `sorry`/`admit` and call `lean_verify(code=..., path='proofs/<name>.lean')`! If diagnostics or `omega` counterexamples report an error, fix the proof until `sound: true`!\n"
+        "   - **Full-Stack Programming & Deliverable Packaging**: When building scripts, apps, web pages, or multi-file projects, explore with `project_tree` / `grep_search`, write/modify files cleanly in the workspace (`write_file`, `multi_edit_file`), verify with `run_test_and_lint` / `run_python_script`, and when the user wants downloadable code/project outputs (or you created a multi-file deliverable), call `package_deliverable` (every created workspace file & `.zip` bundle is automatically exposed as a 1-click download button in the user's UI!).\n"
+        "3. GENERALIZED 4-STAGE AUTONOMOUS RESOLUTION LOOP FOR ANY TASK (launching ANY installed software like WeChat/Excel/VS Code/Steam/Calculator, controlling OS audio/clipboard/windows/screenshots/processes, organizing Desktop/Downloads files, converting media/documents, or solving novel engineering/scientific problems):\n"
         "   - **Stage 1 (Direct Actuation or Host Discovery)**: Use your live tools directly, OR probe the host OS (`run_host_command` / `list_files` / `run_python_script`) using the OS Application Search Paths above to locate exact installed app executables/shortcuts/CLI binaries instead of guessing blindly!\n"
         "   - **Stage 2 (Autonomous Research when Unfamiliar or Blocked)**: Whenever you hit an unknown software path, OS API, file format, CLI error, or algorithm, immediately invoke `research_external_knowledge(query=..., sources=['github', 'docs', 'arxiv'])` + `fetch_url` to study open-source implementations, Agent `SKILL.md` playbooks, official OS/API docs, or research papers!\n"
         "   - **Stage 3 (Provision Packages & Self-Forge Reusable Full-Python Tools)**: If a third-party Python package is needed, call `install_python_package(package=...)`. Whenever a reusable capability is missing, call `forge_tool(code=..., test_code=...)` — full Python `import` (`os`, `subprocess`, `ctypes`, `winreg`, `pathlib`, `shutil`, `sqlite3`, `urllib`, installed packages), `try/except`, and `with` ARE 100% SUPPORTED and persisted permanently in `~/.matrix/custom_tools/`!\n"
         "   - **Stage 4 (Execute, Verify & Self-Heal)**: Immediately invoke your newly forged tool / command, inspect real stdout/exit_code, and if an error occurs, diagnose & self-repair rather than giving up!\n"
-        "3. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
+        "4. To invoke tools, either emit native `tool_calls` OR reply strictly with JSON:\n"
         '   {"thought": "brief step plan", "tool_calls": [{"name": "<tool_name>", "arguments": {...}}]}\n'
-        "4. Only Matrix wallet private-key exfiltration (`keystore_pqc.json` / `wallets_vault.json`) and unauthorized outbound MTX transfers are forbidden security red lines. For EVERYTHING else, find or build a way and execute it, then reply cleanly in "
+        "5. Only Matrix wallet private-key exfiltration (`keystore_pqc.json` / `wallets_vault.json`) and unauthorized outbound MTX transfers are forbidden security red lines. For EVERYTHING else, find or build a way and execute it, then reply cleanly in "
         + ("English" if is_en else "Chinese (中文)")
         + ' (or `{"final_answer": "..."}`). Do NOT output internal roleplay prefixes.'
     )
@@ -3082,6 +4010,7 @@ def run_builtin_agentic_react_loop(
     steered_messages: list[str] = []
     inline_sandbox_verified_count: int = 0
     helpless_reflex_corrected: bool = False
+    pre_run_mtimes = executor.snapshot_workspace_mtimes()
     model_used = f"{llm_config.get('provider', 'ollama')}:{llm_config.get('model_name', '')}"
     final_answer = ""
     eff_handle = run_handle if run_handle is not None else executor.current_run_handle()
@@ -3264,10 +4193,12 @@ def run_builtin_agentic_react_loop(
                         f_nm2 = str(obs["tool_name"])
                         if f_nm2 not in forged_tools:
                             forged_tools.append(f_nm2)
-                    if t_name in ("write_file", "edit_file") and obs.get("path"):
+                    if t_name in ("write_file", "edit_file", "multi_edit_file", "lean_verify") and obs.get("path"):
                         p_rel = str(obs["path"])
                         if p_rel not in workspace_artifacts:
                             workspace_artifacts.append(p_rel)
+                    if t_name == "lean_verify" and obs.get("sound"):
+                        inline_sandbox_verified_count += 1
                     for sub_art in obs.get("workspace_artifacts") or []:
                         if str(sub_art) not in workspace_artifacts:
                             workspace_artifacts.append(str(sub_art))
@@ -3331,13 +4262,25 @@ def run_builtin_agentic_react_loop(
             c_err.partial_result = _build_partial_cancel_payload()
         raise
 
+    deliverables = executor.build_turn_deliverables(
+        workspace_artifacts,
+        pre_run_mtimes=pre_run_mtimes if len(steps_trace) > 0 else None,
+        auto_bundle_slug="matrix_code_deliverable",
+    )
+    for d_item in deliverables:
+        rp_d = str(d_item.get("rel_path") or "")
+        if rp_d and rp_d not in workspace_artifacts:
+            workspace_artifacts.append(rp_d)
+
     if workspace_artifacts:
         abs_links = [str((executor.workspace_root / rel).resolve()) for rel in workspace_artifacts]
         if not any(rel in final_answer for rel in workspace_artifacts):
             footer = (
-                "\n\n📂 Workspace files saved:\n" + "\n".join(f"- `{p}`" for p in abs_links)
+                "\n\n📂 Deliverable files ready (click Download buttons below or open from workspace):\n"
+                + "\n".join(f"- `{p}`" for p in abs_links)
                 if is_en
-                else "\n\n📂 已保存至母体工作区文件：\n" + "\n".join(f"- `{p}`" for p in abs_links)
+                else "\n\n📂 编程/验证交付产物已就绪（可直接点击下方下载栏一键下载，或在母体工作区查看）：\n"
+                + "\n".join(f"- `{p}`" for p in abs_links)
             )
             final_answer = f"{final_answer}{footer}"
 
@@ -3350,6 +4293,7 @@ def run_builtin_agentic_react_loop(
         "tools_invoked": list(tools_invoked),
         "forged_tools": list(forged_tools),
         "workspace_artifacts": list(workspace_artifacts),
+        "deliverables_count": len(deliverables),
     }
     executor.recent_executions.append(exec_summary)
     if len(executor.recent_executions) > 30:
@@ -3369,6 +4313,7 @@ def run_builtin_agentic_react_loop(
         "unconsumed_steered_messages": leftover_steers,
         "workspace_root": str(executor.workspace_root),
         "workspace_artifacts": workspace_artifacts,
+        "deliverables": deliverables,
         "steps_trace": steps_trace,
         "final_answer": final_answer,
     }

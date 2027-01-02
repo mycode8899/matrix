@@ -1,5 +1,5 @@
 """
-Command-Line Entrypoint for Matrix Core v0.6.0 (`MTX`).
+Command-Line Entrypoint for Matrix Core v0.7.0 (`MTX`).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
 
     parser = argparse.ArgumentParser(
-        description="Matrix Core v0.6.0 — Anthropic-Style AL4 Parallel Multi-Agent Cluster Workbench & Controlled Evolution"
+        description="Matrix Core v0.7.0 — Lean 4 Formal Verification Kernel, Antigravity Coding & AL4 Parallel Agent Cluster"
     )
     parser.add_argument(
         "--version", action="version", version=f"Matrix Core v{__version__}"
@@ -59,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
             "mind-skills",
             "empirical-benchmark",
             "cluster-status",
+            "lean-status",
+            "lean-verify",
             "hire-mind",
             "challenge",
             "submit-poia",
@@ -96,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llm-provider", default="")
     parser.add_argument("--llm-url", default="")
     parser.add_argument("--llm-api-key", default="")
+    parser.add_argument("--lean-code", default="", help="Inline Lean 4 source code for `lean-verify`")
+    parser.add_argument("--lean-file", default="", help="Workspace or file path for `lean-verify`")
     args = parser.parse_args(argv)
 
     seeds = [s.strip() for s in args.seeds.split(",") if s.strip()]
@@ -311,6 +315,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "cluster-status":
         print(json.dumps(eng.get_al4_cluster_state(), ensure_ascii=False, indent=2))
         return 0
+
+    if args.command == "lean-status":
+        print(json.dumps(eng.get_lean_kernel_status(), ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "lean-verify":
+        from pathlib import Path as _P
+        from matrix.lean_kernel import verify_lean_proof
+
+        fp = _P(args.lean_file).expanduser().resolve() if args.lean_file else None
+        out_l = verify_lean_proof(code=args.lean_code, file_path=fp, backend="auto")
+        print(json.dumps(out_l, ensure_ascii=False, indent=2))
+        return 0 if out_l.get("ok") else 1
 
     return 0
 

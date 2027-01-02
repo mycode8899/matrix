@@ -136,6 +136,7 @@ class ConversationTurn:
     tools_invoked: list[str] = field(default_factory=list)
     forged_tools: list[str] = field(default_factory=list)
     artifacts_touched: list[str] = field(default_factory=list)
+    deliverables: list[dict[str, Any]] = field(default_factory=list)
     action_ledger: str = ""
 
 
@@ -188,6 +189,11 @@ class WalletConversationSession:
                     tools_invoked=[str(x) for x in (item.get("tools_invoked") or [])],
                     forged_tools=[str(x) for x in (item.get("forged_tools") or [])],
                     artifacts_touched=[str(x) for x in (item.get("artifacts_touched") or [])],
+                    deliverables=[
+                        dict(d)
+                        for d in (item.get("deliverables") or [])
+                        if isinstance(d, dict)
+                    ],
                     action_ledger=str(item.get("action_ledger") or ""),
                 )
             )
@@ -523,6 +529,12 @@ class WalletConversationMemoryManager:
                 if ft not in sess.cumulative_forged_tools:
                     sess.cumulative_forged_tools.append(ft)
 
+            turn_deliverables = [
+                dict(d)
+                for d in ((agentic_execution or {}).get("deliverables") or [])
+                if isinstance(d, dict)
+            ]
+
             turn_obj = ConversationTurn(
                 turn_index=turn_idx,
                 timestamp_ms=now_ms,
@@ -535,6 +547,7 @@ class WalletConversationMemoryManager:
                 tools_invoked=tools_inv,
                 forged_tools=forged_t,
                 artifacts_touched=arts_touched,
+                deliverables=turn_deliverables,
                 action_ledger=ledger_line,
             )
             sess.turns.append(turn_obj)
@@ -569,10 +582,16 @@ class WalletConversationMemoryManager:
                 "compaction_count": 0,
                 "rolling_summary": "",
                 "active_artifacts": [],
+                "latest_deliverables": [],
                 "turns": [],
             }
         sess = self.get_or_create_session(clean_addr, session_id=session_id)
         with self._lock:
+            latest_delivs: list[dict[str, Any]] = []
+            for t_rev in reversed(sess.turns):
+                if t_rev.deliverables:
+                    latest_delivs = [dict(d) for d in t_rev.deliverables]
+                    break
             return {
                 "logged_in": True,
                 "wallet_address": sess.wallet_address,
@@ -585,6 +604,7 @@ class WalletConversationMemoryManager:
                 "compaction_count": sess.compaction_count,
                 "rolling_summary": sess.rolling_summary,
                 "active_artifacts": list(sess.active_artifacts),
+                "latest_deliverables": latest_delivs,
                 "cumulative_forged_tools": list(sess.cumulative_forged_tools),
                 "turns": [
                     {
@@ -598,6 +618,7 @@ class WalletConversationMemoryManager:
                         "tools_invoked": list(t.tools_invoked),
                         "forged_tools": list(t.forged_tools),
                         "artifacts_touched": list(t.artifacts_touched),
+                        "deliverables": [dict(d) for d in t.deliverables],
                     }
                     for t in sess.turns
                 ],

@@ -1999,6 +1999,97 @@ class MatrixCoreEngine:
             active_addr = self.address
         return self.conversation_memory.reset_active_wallet_session(active_addr)
 
+    def get_lean_kernel_status(self) -> dict[str, Any]:
+        """Inspect Matrix's Dual-Engine Lean 4 Formal Verification Kernel status."""
+        from matrix.lean_kernel import detect_native_lean4_binary
+
+        tc = detect_native_lean4_binary()
+        return {
+            "version": "matrix-lean-formal-kernel/0.7.0",
+            "active_default_engine": (
+                "native_lean4_compiler"
+                if tc["native_lean_available"]
+                else "matrix_builtin_lean_cic_microkernel"
+            ),
+            "zero_cheating_sorry_guard": True,
+            "supported_tactics": [
+                "intro",
+                "intros",
+                "rfl",
+                "exact",
+                "assumption",
+                "apply",
+                "constructor",
+                "left",
+                "right",
+                "cases",
+                "induction",
+                "have",
+                "rw",
+                "simp",
+                "decide",
+                "omega",
+                "contradiction",
+                "exfalso",
+            ],
+            **tc,
+        }
+
+    def read_workspace_deliverable_bytes(
+        self, rel_path: str
+    ) -> tuple[str, str, bytes]:
+        """
+        Safely read a deliverable file strictly inside `agentic_executor.workspace_root`
+        for 1-click user download. Blocks `..` traversal and protected vault files.
+        """
+        clean = str(rel_path or "").strip()
+        if not clean:
+            raise ValueError("Missing deliverable `path`")
+        ws_root = self.agentic_executor.workspace_root.resolve()
+        fp = self.agentic_executor._resolve_workspace_path(clean).resolve()
+        if not fp.is_relative_to(ws_root):
+            raise PermissionError(
+                f"Download path `{rel_path}` must reside strictly inside Matrix Agent Workspace"
+            )
+        if not fp.exists() or not fp.is_file():
+            raise FileNotFoundError(f"Deliverable `{rel_path}` not found in workspace")
+        ext = fp.suffix.lower()
+        mime_map = {
+            ".zip": "application/zip",
+            ".py": "text/x-python; charset=utf-8",
+            ".lean": "text/plain; charset=utf-8",
+            ".md": "text/markdown; charset=utf-8",
+            ".txt": "text/plain; charset=utf-8",
+            ".json": "application/json; charset=utf-8",
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".csv": "text/csv; charset=utf-8",
+            ".pdf": "application/pdf",
+        }
+        mime = mime_map.get(ext, "application/octet-stream")
+        return fp.name, mime, fp.read_bytes()
+
+    def package_workspace_deliverable_zip(
+        self,
+        *,
+        paths: list[str] | None = None,
+        source_dir: str = "",
+        bundle_name: str = "",
+    ) -> tuple[str, bytes, dict[str, Any]]:
+        """Package workspace deliverables into a downloadable `.zip` archive and return `(filename, bytes, meta)`."""
+        res = self.agentic_executor.tool_package_deliverable(
+            {
+                "paths": paths or [],
+                "source_dir": source_dir,
+                "bundle_name": bundle_name or "matrix_deliverable_bundle",
+            }
+        )
+        if not res.get("ok"):
+            raise ValueError(str(res.get("error") or "Unable to package deliverables"))
+        fn, _mime, raw = self.read_workspace_deliverable_bytes(str(res["bundle_rel_path"]))
+        return fn, raw, res
+
     def _settle_wallet_inference_fee(
         self,
         *,
@@ -2601,6 +2692,7 @@ class MatrixCoreEngine:
                             "affective_active_inference": aff_snap_ag,
                             "al4_cluster": cl_rep if is_cluster_run else None,
                             "agentic_execution": ag_out,
+                            "deliverables": list(ag_out.get("deliverables") or []),
                             "ui_effects": ui_effects_ag,
                             "unconsumed_queued_messages": list(
                                 ag_out.get("unconsumed_steered_messages") or []

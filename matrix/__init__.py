@@ -1,9 +1,8 @@
 """
-Matrix Core v0.6.0 — Anthropic-Style AL4 Parallel Multi-Agent Cluster Workbench Edition:
-Lead Architect Non-Overlapping Workstream Decomposition, Concurrent Context-Isolated Sub-Agent
-Workers (`ThreadPoolExecutor`), 70%~90% Sub-Context Compression, Deterministic Artifact Verification,
-Blind Platt-Calibrated HOT, Adversarial Cross-Verification & Post-Quantum `MTX` Wallet.
+Matrix Core v0.7.0 — Dual-Engine Lean 4 Formal Verification Kernel, Antigravity Full-Stack
+Software Engineering Toolkit, 1-Click Deliverable & Project `.ZIP` Downloads, and AL4 Parallel
+Multi-Agent Cluster Workbench Edition (`MTX`).
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 CURRENCY_SYMBOL = "MTX"
