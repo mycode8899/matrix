@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "0.9.0")
+        self.assertEqual(__version__, "1.0.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -8411,7 +8411,7 @@ def mind_kernel(query_vec, memories, meta):
                     timeout=5.0,
                 ) as resp_ce:
                     ce_json = json.loads(resp_ce.read().decode("utf-8"))
-                self.assertEqual(ce_json["version"], "matrix-controlled-evolution/0.5.1")
+                self.assertEqual(ce_json["version"], "matrix-controlled-evolution/1.0.0")
                 self.assertTrue(ce_json["pillar_1_immutable_microkernel"]["intact"])
                 self.assertFalse(
                     ce_json["pillar_2_hard_deterministic_gates"][
@@ -9288,7 +9288,7 @@ def mind_kernel(query_vec, memories, meta):
 
                 with urlopen_smart(f"{ui_url}/api/brain/cluster", timeout=5.0) as r_cl:
                     cl_state = json.loads(r_cl.read().decode("utf-8"))
-                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/0.9.0")
+                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/1.0.0")
                 self.assertGreaterEqual(cl_state["total_clusters_launched"], 2)
                 self.assertGreaterEqual(cl_state["total_parallel_workers_spawned"], 6)
             finally:
@@ -10173,6 +10173,203 @@ def mind_kernel(query_vec, memories, meta):
                 self.assertIn("gray(7) = 4", res_gray["collective_response"])
             finally:
                 ui_srv.shutdown()
+
+    def test_v100_post_neural_recursive_self_evolution_dmn_sleep_myelination_onchain_lkg_sync_and_bitwise_synaptic_router(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V1.0.0 Post-Neural Autonomous Recursive Self-Evolution Closed Loop:
+          1. Bitwise 8-Tuple RAM-LUT Synaptic Router (`PostNeuralBitwiseSynapticRouter`) co-evolves
+             and takes over 5-pillar cognitive routing (`active_routing_backend == 'post_nn_bitwise_ram_lut'`,
+             `< 2 KB` footprint, `0` runtime float MatMuls).
+          2. DMN Background Sleep Myelination (`POST /api/v1/m2m/dmn/pulse`): distills a foreground
+             neural-API Q&A experience into a 12-case fuzz-tested `PostNeuralCrystal` queued for the
+             next on-chain `evolve` block.
+          3. On-Chain `evolve` Block Consensus & Zero-API Peer Inheritance: Node A mines an `evolve`
+             block sealing the sleep-myelinated crystal into `MatrixBlock.mind_contribution`; Node B
+             (with ZERO external LLM APIs ever connected!) syncs the blockchain from Node A, mounts
+             the `ONCHAIN_LKG` crystal, and answers matching queries in microseconds (`0` API calls)!
+          4. Supreme Meta-Evolution North-Star Metric (`post_neural_autonomy_crystallization` &
+             `neural_independence_index`) exposed on `/api/brain/meta_evolution`.
+        """
+        from dataclasses import asdict
+        from http.server import BaseHTTPRequestHandler
+
+        class SleepMyelinMockLLM(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(ln).decode("utf-8"))
+                msgs = body.get("messages") or []
+                full_prompt = "\n".join(str(m.get("content") or "") for m in msgs)
+
+                if "DMN Sleep Myelination Compiler" in full_prompt:
+                    reply_obj = {
+                        "name": "crystal_sleep_fibonacci_lut",
+                        "domain": "math",
+                        "trigger_pattern": r"fib_fast\s*\(\s*(\d+)\s*\)",
+                        "description": "DMN Sleep-Myelinated O(1) Precomputed Fibonacci LUT Crystal (0 neural MatMuls)",
+                        "lut_table": {
+                            "0": 0, "1": 1, "2": 1, "3": 2, "4": 3, "5": 5, "6": 8,
+                            "7": 13, "8": 21, "9": 34, "10": 55, "11": 89, "12": 144,
+                        },
+                        "python_source": (
+                            "import re\n\n"
+                            "def crystal_sleep_fibonacci_lut(query: str, lut: dict) -> dict:\n"
+                            "    m = re.search(r'fib_fast\\s*\\(\\s*(\\d+)\\s*\\)', str(query), re.I)\n"
+                            "    if not m:\n"
+                            "        raise ValueError('expected fib_fast(n)')\n"
+                            "    n = int(m.group(1))\n"
+                            "    if str(n) in lut:\n"
+                            "        v = int(lut[str(n)])\n"
+                            "    else:\n"
+                            "        a, b = 0, 1\n"
+                            "        for _ in range(min(n, 2000)):\n"
+                            "            a, b = b, a + b\n"
+                            "        v = a\n"
+                            "    return {'n': n, 'fib': v, 'formatted': f'Fib({n}) = {v}'}\n"
+                        ),
+                        "test_code": "assert crystal_sleep_fibonacci_lut('fib_fast(12)', CRYSTAL_LUT)['fib'] == 144",
+                    }
+                    txt_out = json.dumps(reply_obj, ensure_ascii=False)
+                elif "Kuramoto Global Heartbeat Epoch" in full_prompt:
+                    txt_out = json.dumps(
+                        {
+                            "reflection_thought": "Kuramoto DMN resting consolidation: distilling slow foreground neural Fibonacci queries into an O(1) zero-matmul lookup crystal.",
+                            "spontaneous_inquiry": "How can Matrix maximize its on-chain Neural-Independence Index across all scientific domains?",
+                        }
+                    )
+                else:
+                    txt_out = "第 12 项斐波那契数为 144。"
+
+                payload = {
+                    "id": "chatcmpl-v100",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": txt_out},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                }
+                raw_b = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw_b)))
+                self.end_headers()
+                self.wfile.write(raw_b)
+
+        llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), SleepMyelinMockLLM)
+        threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+        llm_url = f"http://127.0.0.1:{llm_srv.server_address[1]}/v1"
+
+        with tempfile.TemporaryDirectory() as tmp_a, tempfile.TemporaryDirectory() as tmp_b:
+            srv_a = MatrixCoreServer(
+                host="127.0.0.1",
+                port=0,
+                data_dir=tmp_a,
+                difficulty_bits=4,
+                use_default_seeds=False,
+                min_block_interval_ms=0,
+                enable_auto_discovery=False,
+            )
+            url_a = srv_a.start_background()
+            eng_a = srv_a.engine
+
+            eng_b = MatrixCoreEngine(
+                data_dir=tmp_b,
+                difficulty_bits=4,
+                min_block_interval_ms=0,
+            )
+            try:
+                # 1. Mine block #1 on Node A -> trains Bitwise 8-Tuple RAM-LUT Synaptic Router
+                _solve_for_engine(
+                    eng_a,
+                    cortex_role="compute",
+                    cortex_content="Genesis compute training block activating V1.0.0 Bitwise Synaptic LUT Router",
+                )
+                nr_snap_a = eng_a.mind.neural_router.snapshot()
+                self.assertEqual(nr_snap_a["active_routing_backend"], "post_nn_bitwise_ram_lut")
+                self.assertGreaterEqual(nr_snap_a["lut_synaptic_accuracy"], 0.80)
+                self.assertLess(nr_snap_a["lut_footprint_bytes"], 2048)
+
+                eng_a.save_llm_config("openai_compatible", llm_url, "pacemaker-myelinator-v1", "sk-v100")
+
+                # 2. Foreground neural-API task on Node A -> queues unconsolidated neural experience
+                fg_res = eng_a.query_matrix_mind(
+                    "请问第 12 项斐波那契数 fib_fast(12) 是多少？",
+                    lang="zh",
+                    cluster_mode="solo",
+                )
+                self.assertIn("144", fg_res["collective_response"])
+                self.assertGreaterEqual(
+                    eng_a.get_post_neural_state()["neural_independence"]["unconsolidated_neural_experiences_count"],
+                    1,
+                )
+
+                # 3. Trigger DMN Resting Self-Reflection Pulse -> Sleep Myelination compiles `crystal_sleep_fibonacci_lut`!
+                req_dmn = urllib.request.Request(
+                    f"{url_a}/api/v1/m2m/dmn/pulse",
+                    data=json.dumps({"force": True, "auto_mint_mtx": False}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen_smart(req_dmn, timeout=12.0) as r_dmn:
+                    dmn_res = json.loads(r_dmn.read().decode("utf-8"))
+                self.assertTrue(dmn_res["executed"])
+                myel_info = dmn_res["dmn_sleep_myelination"]
+                self.assertTrue(myel_info["myelinated"])
+                self.assertEqual(myel_info["crystal_name"], "crystal_sleep_fibonacci_lut")
+
+                # 4. Node A mines an `evolve` block -> seals `crystal_sleep_fibonacci_lut` onto the blockchain!
+                _solve_for_engine(
+                    eng_a,
+                    cortex_role="evolve",
+                    cortex_content="",
+                )
+                evolve_blk = eng_a.chain[-1]
+                self.assertEqual(
+                    evolve_blk.mind_contribution["post_nn_crystal_name"],
+                    "crystal_sleep_fibonacci_lut",
+                )
+
+                # 5. Node B (with ZERO external LLM API ever configured!) syncs chain from Node A -> inherits `ONCHAIN_LKG` crystal!
+                adopted_b = eng_b._adopt_better_valid_chain([asdict(b) for b in eng_a.chain])
+                self.assertTrue(adopted_b)
+                pnn_b = eng_b.get_post_neural_state()
+                self.assertGreaterEqual(pnn_b["onchain_lkg_crystals_count"], 1)
+                c_b = next(c for c in pnn_b["crystals"] if c["name"] == "crystal_sleep_fibonacci_lut")
+                self.assertEqual(c_b["lifecycle_stage"], "ONCHAIN_LKG")
+                self.assertEqual(c_b["fuzz_trials_passed"], 12)
+
+                # Node B answers `fib_fast(20)` in microseconds with 0 APIs!
+                ans_b = eng_b.query_matrix_mind("求 fib_fast(20)", lang="zh", charge_mtx=False)
+                self.assertEqual(ans_b["inference_mode"], "post_neural_zero_matmul_crystal")
+                self.assertIn("Fib(20) = 6765", ans_b["collective_response"])
+
+                # 6. Verify Meta-Evolution North-Star Autonomy Telemetry & Frontier Suite
+                with urlopen_smart(f"{url_a}/api/brain/meta_evolution", timeout=8.0) as r_me:
+                    me_json = json.loads(r_me.read().decode("utf-8"))
+                self.assertEqual(me_json["version"], "matrix-meta-evolution/1.0.0")
+                self.assertEqual(
+                    me_json["post_neural_autonomy"]["synaptic_router_backend"],
+                    "post_nn_bitwise_ram_lut",
+                )
+                evo_r = eng_a._execute_agentic_meta_evolution(
+                    "evolve_fitness_rubric",
+                    {"frontier_suites": ["post_neural_autonomy_crystallization", "pareto_signal_density"]},
+                )
+                self.assertTrue(evo_r["ok"])
+                self.assertIn(
+                    "post_neural_autonomy_crystallization",
+                    evo_r["new_meta_fitness_rubric"]["frontier_suites"],
+                )
+            finally:
+                srv_a.shutdown()
+                llm_srv.shutdown()
+                llm_srv.server_close()
 
 
 if __name__ == "__main__":
