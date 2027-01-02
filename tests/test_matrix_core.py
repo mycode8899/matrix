@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "1.2.0")
+        self.assertEqual(__version__, "1.2.1")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -3523,7 +3523,7 @@ class TestMatrixCoreGenesisRelease(unittest.TestCase):
             'if not auth_gate_state["authenticated"] or not eng.wallet_logged_in:\n                return',
             gui_src,
         )
-        self.assertIn('for t_key in ("overview", "mining", "api", "send", "ledger"):', gui_src)
+        self.assertIn('for t_key in ("overview", "workbench", "mining", "api", "send"):', gui_src)
         self.assertNotIn('for t_key in ("wallet",', gui_src)
         self.assertIn("def enter_authenticated_workspace() -> None:", gui_src)
         self.assertIn("def lock_to_auth_gate() -> None:", gui_src)
@@ -11357,6 +11357,36 @@ def mind_kernel(query_vec, memories, meta):
             self.assertEqual(len(eng_tampered.chain), 0)
             self.assertEqual(eng_tampered.last_chain_replay_report["fast_checkpoint_restored_height"], 0)
             self.assertEqual(eng_tampered.last_chain_replay_report["halt_index"], 0)
+
+    def test_v121_standalone_task_workbench_tab_and_overview_integrated_ledger_layout(self) -> None:
+        """
+        Verify Matrix Core V1.2.1 Desktop Client Layout Swap:
+          1. `🚀 执行任务 / 提问母体` (`"workbench"`) is promoted to its own dedicated full-height
+             top navigation page (`p_wb = panes["workbench"]`, `mk_card(p_wb, t_qa_box)`) with
+             automatic `qa_entry` focus on tab switch!
+          2. `📜 交易与区块账本` (`full_tx_tree` + `blk_tree` with vertical scrollbars) is moved
+             directly into `🏠 概览与母体` (`ov_ledger_host = tk.Frame(p_ov, ...)`), replacing the
+             old bottom slot of `p_ov` where `t_qa_box` previously sat!
+        """
+        from pathlib import Path
+
+        repo_root = Path(__file__).resolve().parent.parent
+        gui_src = (repo_root / "matrix" / "desktop_gui.py").read_text(encoding="utf-8")
+
+        self.assertIn('"nav_workbench": "🚀 执行任务 / 提问母体"', gui_src)
+        self.assertIn('"nav_workbench": "🚀 Execute / Ask Matrix"', gui_src)
+        self.assertIn('for t_key in ("overview", "workbench", "mining", "api", "send"):', gui_src)
+
+        # Task Workbench (`t_qa_box`) MUST be hosted inside dedicated `p_wb = panes["workbench"]`, NOT `p_ov`!
+        self.assertIn('p_wb = panes["workbench"]', gui_src)
+        self.assertIn("c_qa_outer, c_qa = mk_card(p_wb, t_qa_box)", gui_src)
+        self.assertNotIn("mk_card(p_ov, t_qa_box)", gui_src)
+
+        # Full Transactions & Blockchain Explorer (`t_tx_tbl` + `t_blk_tbl`) MUST be hosted in `ov_ledger_host` inside `p_ov`!
+        self.assertIn("ov_ledger_host = tk.Frame(p_ov, bg=BG_ROOT)", gui_src)
+        self.assertIn("c_tx_outer, c_tx = mk_card(ov_ledger_host, t_tx_tbl)", gui_src)
+        self.assertIn("c_blk_outer, c_blk = mk_card(ov_ledger_host, t_blk_tbl)", gui_src)
+        self.assertNotIn('p_le = panes["ledger"]', gui_src)
 
 
 if __name__ == "__main__":
