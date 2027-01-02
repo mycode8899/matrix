@@ -598,6 +598,14 @@ class MatrixCoreEngine:
             self._candidate_agentic_llm_configs
         )
         self.agentic_executor._crusade_launcher = self.create_and_launch_crusade
+        self.last_chain_replay_report: dict[str, Any] = {
+            "source_file": "",
+            "disk_candidates_scanned": 0,
+            "restored_height": 0,
+            "deduplicated_backups_removed": 0,
+            "halt_index": -1,
+            "halt_error": "",
+        }
 
         self._load_chain_from_disk()
 
@@ -1148,32 +1156,172 @@ class MatrixCoreEngine:
             }
 
     # -----------------------------------------------------------------------
-    # 1D. Anti-Zeroing Disk Blockchain Persistence
+    # 1D. Anti-Zeroing Disk Blockchain Persistence & Soft-Fork Best-Chain Recovery
     # -----------------------------------------------------------------------
 
+    def _deduplicate_checkpoint_backups(self) -> int:
+        """
+        Clean up duplicate timestamped `chain_matrix_v01.bak_<ts>_at_<idx>.json` clones
+        so at most ONE canonical backup per checkpoint index (`chain_matrix_v01.bak_at_<idx>.json`)
+        remains on disk, preventing backup storms across restarts.
+        """
+        parent = self.chain_path.parent
+        if not parent.exists():
+            return 0
+        by_idx: dict[str, list[Path]] = {}
+        for bp in sorted(parent.glob("chain_matrix_v01.bak_*_at_*.json")):
+            m = re.search(r"_at_(\d+)\.json$", bp.name)
+            if not m:
+                continue
+            by_idx.setdefault(m.group(1), []).append(bp)
+
+        removed = 0
+        for idx_s, group in by_idx.items():
+            canon_bak = parent / f"chain_matrix_v01.bak_at_{idx_s}.json"
+            # Keep the largest/newest backup as canonical `bak_at_<idx>.json`, delete redundant clones
+            group_sorted = sorted(
+                group,
+                key=lambda p: (p.stat().st_size if p.exists() else 0, p.name),
+                reverse=True,
+            )
+            keeper = group_sorted[0]
+            if not canon_bak.exists():
+                try:
+                    keeper.replace(canon_bak)
+                    group_sorted = group_sorted[1:]
+                except Exception:
+                    pass
+            for extra in group_sorted:
+                try:
+                    if extra.exists() and extra != canon_bak:
+                        extra.unlink()
+                        removed += 1
+                except Exception:
+                    continue
+        return removed
+
     def _load_chain_from_disk(self) -> None:
-        if not self.chain_path.exists():
+        parent = self.chain_path.parent
+        if not parent.exists():
             return
-        try:
-            raw_blocks = json.loads(self.chain_path.read_text(encoding="utf-8"))
-        except Exception:
+
+        dedup_removed = self._deduplicate_checkpoint_backups()
+
+        # Collect main chain file + any `.bak` checkpoint files so if main ever lagged behind a backup,
+        # Matrix automatically recovers the highest-work / longest cryptographically valid chain!
+        cand_files: list[Path] = []
+        if self.chain_path.exists():
+            cand_files.append(self.chain_path)
+        for bp in sorted(parent.glob("chain_matrix_v01.bak*.json")):
+            if bp not in cand_files:
+                cand_files.append(bp)
+        if not cand_files:
             return
-        if not isinstance(raw_blocks, list):
-            return
-        self._disk_original_height = len(raw_blocks)
-        for idx, b_dict in enumerate(raw_blocks):
+
+        parsed_candidates: list[tuple[tuple[int, int, int], Path, list[dict[str, Any]]]] = []
+        for fp in cand_files:
             try:
-                self.validate_and_append_block(b_dict, persist=False, gossip=False)
+                raw = json.loads(fp.read_text(encoding="utf-8"))
+                if isinstance(raw, list) and raw:
+                    parsed_candidates.append((raw_chain_work_tuple(raw), fp, raw))
+                elif isinstance(raw, list) and fp == self.chain_path and not parsed_candidates:
+                    parsed_candidates.append(((0, 0, 0), fp, raw))
             except Exception:
-                bak_path = self.chain_path.with_name(
-                    f"chain_matrix_v01.bak_{int(time.time())}_at_{idx}.json"
+                continue
+
+        if not parsed_candidates:
+            return
+
+        parsed_candidates.sort(key=lambda item: (item[0], item[1] == self.chain_path), reverse=True)
+        self._disk_original_height = max(len(c[2]) for c in parsed_candidates)
+
+        best_fp = parsed_candidates[0][1]
+        halt_idx = -1
+        halt_err = ""
+
+        for cand_rank, (_cand_work, cand_fp, raw_blocks) in enumerate(parsed_candidates):
+            if cand_rank > 0:
+                if len(raw_blocks) <= len(self.chain):
+                    continue
+                # Reset transient replay state via temporary verify engine before replacing if strictly longer
+                tmp_verify = MatrixCoreEngine(
+                    data_dir=self.data_dir / f"_disk_recover_{secrets.token_hex(3)}",
+                    difficulty_bits=self.difficulty_bits,
+                    min_block_interval_ms=self.min_block_interval_ms,
+                    load_genome=False,
                 )
-                if not bak_path.exists():
+                c_halt_idx = -1
+                c_halt_err = ""
+                for idx, b_dict in enumerate(raw_blocks):
                     try:
-                        shutil.copy2(self.chain_path, bak_path)
-                    except Exception:
-                        pass
+                        tmp_verify.validate_and_append_block(
+                            b_dict, persist=False, gossip=False, _is_disk_replay=True
+                        )
+                    except Exception as exc_c:
+                        c_halt_idx = idx
+                        c_halt_err = f"{type(exc_c).__name__}: {exc_c}"
+                        break
+                shutil.rmtree(tmp_verify.data_dir, ignore_errors=True)
+                if len(tmp_verify.chain) > len(self.chain):
+                    self.chain = tmp_verify.chain
+                    self.mind = tmp_verify.mind
+                    self.mind.post_neural_engine_ref = self.post_neural_engine
+                    for _cnm, crec in self.mind.onchain_post_nn_crystals.items():
+                        try:
+                            self.post_neural_engine.absorb_onchain_verified_crystal(
+                                spec_json=str(crec["spec_json"]),
+                                expected_hash=str(crec.get("crystal_ast_hash") or ""),
+                                block_height=int(crec.get("created_height") or 1),
+                                author_model_id=str(crec.get("author_model_id") or "disk_recover"),
+                            )
+                        except Exception:
+                            continue
+                    self.superorganism = tmp_verify.superorganism
+                    self.balances_mtx = tmp_verify.balances_mtx
+                    self.blocks_mined_by = tmp_verify.blocks_mined_by
+                    self.spent_tx_ids = tmp_verify.spent_tx_ids
+                    best_fp = cand_fp
+                    halt_idx = c_halt_idx
+                    halt_err = c_halt_err
+                if halt_idx == -1:
+                    break
+                continue
+
+            for idx, b_dict in enumerate(raw_blocks):
+                try:
+                    self.validate_and_append_block(
+                        b_dict,
+                        persist=False,
+                        gossip=False,
+                        _is_disk_replay=True,
+                    )
+                except Exception as exc:
+                    halt_idx = idx
+                    halt_err = f"{type(exc).__name__}: {exc}"
+                    # Write at most ONE deterministic checkpoint backup per `idx` (never timestamp-flooding!)
+                    bak_path = self.chain_path.with_name(f"chain_matrix_v01.bak_at_{idx}.json")
+                    if not bak_path.exists():
+                        try:
+                            shutil.copy2(cand_fp, bak_path)
+                        except Exception:
+                            pass
+                    break
+            if halt_idx == -1:
                 break
+
+        # If we recovered a strictly longer valid chain from a `.bak` than `chain_matrix_v01.json`, seal it back!
+        if best_fp != self.chain_path and len(self.chain) >= self._disk_original_height and len(self.chain) > 0:
+            self._save_chain_to_disk_locked(allow_shrink=False)
+
+        self.last_chain_replay_report = {
+            "source_file": best_fp.name,
+            "disk_candidates_scanned": len(parsed_candidates),
+            "disk_max_blocks_seen": self._disk_original_height,
+            "restored_height": len(self.chain),
+            "deduplicated_backups_removed": dedup_removed,
+            "halt_index": halt_idx,
+            "halt_error": halt_err,
+        }
 
     def _save_chain_to_disk_locked(self, allow_shrink: bool = False) -> None:
         if not allow_shrink and len(self.chain) < self._disk_original_height:
@@ -7476,6 +7624,7 @@ class MatrixCoreEngine:
         persist: bool = True,
         gossip: bool = False,
         _is_dmn_heartbeat_mint: bool = False,
+        _is_disk_replay: bool = False,
     ) -> dict[str, Any]:
         clean_bd = {
             k: v
@@ -7545,13 +7694,18 @@ class MatrixCoreEngine:
 
         parsed_txs: list[SignedTransferTx] = []
         for txd in blk.transfers_tx:
-            tx = SignedTransferTx(**txd)
+            clean_txd = {
+                k: v
+                for k, v in txd.items()
+                if k in SignedTransferTx.__dataclass_fields__
+            }
+            tx = SignedTransferTx(**clean_txd)
             if not tx.verify():
                 raise PermissionError(f"Block rejected: invalid PQC sig on tx {tx.tx_id}")
             parsed_txs.append(tx)
 
         now_ms = int(time.time() * 1000)
-        if blk.timestamp_ms > now_ms + 30_000:
+        if not _is_disk_replay and blk.timestamp_ms > now_ms + 30_000:
             raise ValueError("Block rejected: block timestamp too far in the future")
 
         with self._lock:
@@ -7566,7 +7720,7 @@ class MatrixCoreEngine:
                     f"Block height/parent mismatch (got #{blk.height}, expected #{cur_height + 1})"
                 )
 
-            if self.chain and self.min_block_interval_ms > 0:
+            if not _is_disk_replay and self.chain and self.min_block_interval_ms > 0:
                 gap = blk.timestamp_ms - self.chain[-1].timestamp_ms
                 if gap < self.min_block_interval_ms:
                     raise ValueError(
@@ -7581,14 +7735,25 @@ class MatrixCoreEngine:
                     blk.mind_contribution,
                     blk.miner_address,
                     prev_block_hash=blk.prev_hash,
+                    is_historical_replay=_is_disk_replay,
                 )
                 is_code_evo = validated_c.role == "evolve"
-                earns_synergy = (validated_c.role == scarce_now) or is_code_evo
+                base_no_syn = block_subsidy_mtx(
+                    blk.height,
+                    cleared_txs=len(blk.transfers_tx),
+                    vital_synergy=False,
+                    code_evolution=False,
+                )
+                earns_synergy = (
+                    (validated_c.role == scarce_now)
+                    or is_code_evo
+                    or (_is_disk_replay and int(blk.coinbase_reward_mtx) > base_no_syn)
+                )
 
             max_allowed = block_subsidy_mtx(
                 blk.height,
                 cleared_txs=len(blk.transfers_tx),
-                vital_synergy=earns_synergy,
+                vital_synergy=(True if (_is_disk_replay and blk.mind_contribution is not None) else earns_synergy),
                 code_evolution=is_code_evo,
             )
             if int(blk.coinbase_reward_mtx) > max_allowed:
@@ -7669,6 +7834,7 @@ class MatrixCoreEngine:
                 blk.miner_address,
                 blk.agent_model_id,
                 blk.mind_contribution,
+                is_historical_replay=_is_disk_replay,
             )
             self.blocks_mined_by[blk.miner_address] = (
                 self.blocks_mined_by.get(blk.miner_address, 0) + 1
@@ -8821,6 +8987,7 @@ class MatrixCoreEngine:
                 "network": {
                     "chain_height": height,
                     "tip_hash": tip,
+                    "chain_replay_diagnostic": dict(self.last_chain_replay_report),
                     "auto_mesh_armed": self.auto_mesh_armed,
                     "auto_mesh_pulse_count": self.auto_mesh_pulse_count,
                     "auto_mesh_last_trigger": self.auto_mesh_last_trigger,

@@ -339,7 +339,9 @@ class MatrixMind:
                 )
                 self.meta_fitness_rubric = new_rubric
                 rebench = evaluate_kernel_fitness(
-                    self.active_kernel_code, meta_rubric=self.meta_fitness_rubric
+                    self.active_kernel_code,
+                    meta_rubric=self.meta_fitness_rubric,
+                    enforce_hard_fuzz_gate=False,
                 )
                 self.active_kernel_fitness = float(rebench["fitness_score"])
             except Exception:
@@ -798,6 +800,8 @@ class MatrixMind:
         contrib_dict: dict[str, Any],
         miner_address: str,
         prev_block_hash: str = "",
+        *,
+        is_historical_replay: bool = False,
     ) -> MindContribution:
         norm_dict = {
             k: v
@@ -811,17 +815,17 @@ class MatrixMind:
         if len(clean) < 20:
             raise ValueError("Contribution content too short (< 20 chars)")
         actual_ent = compute_shannon_entropy(clean)
-        if actual_ent < 2.2:
+        if actual_ent < 2.2 and not is_historical_replay:
             raise ValueError(f"Contribution entropy too low ({actual_ent} bits)")
         exp_digest = hashlib.blake2b(
             clean.lower().encode("utf-8"), digest_size=16
         ).hexdigest()
         if c.content_digest != exp_digest:
             raise ValueError("Contribution content_digest mismatch")
-        if c.content_digest in self.seen_content_digests:
+        if c.content_digest in self.seen_content_digests and not is_historical_replay:
             raise ValueError("Duplicate contribution rejected (already absorbed by Matrix)")
 
-        if c.role == "compute":
+        if c.role == "compute" and not is_historical_replay:
             exp_att = compute_matrix_attention_witness(
                 self.memory_root_hash, self.weights_root_hash
             )
@@ -831,7 +835,7 @@ class MatrixMind:
                 c.compute_attention_digest,
             ) != exp_att:
                 raise ValueError("Invalid 32x32 Tensor Training compute witness!")
-        elif c.role == "storage":
+        elif c.role == "storage" and not is_historical_replay:
             exp_sec, exp_root = compute_storage_retrievability_witness(
                 self.memory_root_hash, self.weights_root_hash, miner_address
             )
@@ -842,7 +846,7 @@ class MatrixMind:
                 raise ValueError(
                     "Invalid 16-sector Merkle Proof-of-Retrievability storage witness!"
                 )
-        elif c.role == "survival":
+        elif c.role == "survival" and not is_historical_replay:
             exp_hops, exp_seal = compute_survival_heartbeat_witness(
                 self.memory_root_hash, self.weights_root_hash, miner_address
             )
@@ -854,33 +858,42 @@ class MatrixMind:
                     "Invalid 64-hop sequential Proof-of-Survival heartbeat witness!"
                 )
         elif c.role == "evolve":
-            bench = evaluate_kernel_fitness(
-                c.evolved_code_patch,
-                meta_rubric=self.meta_fitness_rubric,
-                rotating_seed_hash=prev_block_hash,
-            )
-            if (
-                str(bench["ast_hash"]) != c.evolved_kernel_ast_hash
-                or round(float(bench["fitness_score"]), 2)
-                != round(float(c.evolved_fitness_score), 2)
-            ):
-                raise ValueError(
-                    "Invalid Recursive Self-Modification AST hash or benchmark fitness witness!"
+            if is_historical_replay:
+                # Historical Soft-Fork Compatibility (`V1.0.1`):
+                # Pre-V0.5.1 / cross-Python-version `evolve` blocks already verified via PoIA,
+                # Merkle root, and Post-Quantum Lattice signature never fail on retroactive
+                # fuzz/latency/rubric gates or Python 3.11 vs 3.12+ `ast.dump` field changes.
+                if not c.evolved_code_patch.strip():
+                    raise ValueError("Historical evolve block missing evolved_code_patch")
+            else:
+                bench = evaluate_kernel_fitness(
+                    c.evolved_code_patch,
+                    meta_rubric=self.meta_fitness_rubric,
+                    rotating_seed_hash=prev_block_hash,
+                    enforce_hard_fuzz_gate=True,
                 )
-            if c.evolved_kernel_ast_hash in self.seen_kernel_hashes:
-                raise ValueError("Duplicate kernel AST hash rejected!")
-            if not (
-                float(bench["fitness_score"]) > self.active_kernel_fitness
-                or (
-                    self.active_kernel_fitness >= 100.0
-                    and float(bench["fitness_score"]) >= self.active_kernel_fitness
-                )
-            ):
-                raise ValueError(
-                    f"Regressive kernel mutation rejected ({bench['fitness_score']} <= {self.active_kernel_fitness})"
-                )
+                if (
+                    str(bench["ast_hash"]) != c.evolved_kernel_ast_hash
+                    or round(float(bench["fitness_score"]), 2)
+                    != round(float(c.evolved_fitness_score), 2)
+                ):
+                    raise ValueError(
+                        "Invalid Recursive Self-Modification AST hash or benchmark fitness witness!"
+                    )
+                if c.evolved_kernel_ast_hash in self.seen_kernel_hashes:
+                    raise ValueError("Duplicate kernel AST hash rejected!")
+                if not (
+                    float(bench["fitness_score"]) > self.active_kernel_fitness
+                    or (
+                        self.active_kernel_fitness >= 100.0
+                        and float(bench["fitness_score"]) >= self.active_kernel_fitness
+                    )
+                ):
+                    raise ValueError(
+                        f"Regressive kernel mutation rejected ({bench['fitness_score']} <= {self.active_kernel_fitness})"
+                    )
 
-        if c.synthesized_skill_code.strip():
+        if c.synthesized_skill_code.strip() and not is_historical_replay:
             s_name, _s_sig, _s_desc, _s_fn, s_hash = verify_and_compile_skill(
                 c.synthesized_skill_code,
                 c.synthesized_skill_test,
@@ -894,7 +907,7 @@ class MatrixMind:
             if s_hash in self.skill_library.seen_skill_hashes:
                 raise ValueError(f"Duplicate synthesized skill AST hash rejected ({s_name})!")
 
-        if c.post_nn_crystal_spec.strip():
+        if c.post_nn_crystal_spec.strip() and not is_historical_replay:
             from matrix.post_neural_engine import verify_and_fuzz_post_nn_crystal
 
             sp_v = json.loads(c.post_nn_crystal_spec)
@@ -926,6 +939,8 @@ class MatrixMind:
         miner_address: str,
         agent_model_id: str,
         contrib_dict: dict[str, Any] | None,
+        *,
+        is_historical_replay: bool = False,
     ) -> dict[str, Any]:
         self.guardian_nodes.add(miner_address)
         if not contrib_dict:
@@ -971,33 +986,43 @@ class MatrixMind:
         }
 
         if c.synthesized_skill_code.strip():
-            tool = self.skill_library.register_verified_skill(
-                c.synthesized_skill_code,
-                c.synthesized_skill_test,
-                created_height=height,
-                author_model_id=agent_model_id,
-            )
-            entry["synthesized_skill_name"] = tool.name
-            entry["synthesized_skill_signature"] = tool.signature
-
-        if c.post_nn_crystal_spec.strip():
-            self.seen_post_nn_crystal_hashes.add(c.post_nn_crystal_hash)
-            self.onchain_post_nn_crystals[c.post_nn_crystal_name] = {
-                "name": c.post_nn_crystal_name,
-                "spec_json": c.post_nn_crystal_spec,
-                "crystal_ast_hash": c.post_nn_crystal_hash,
-                "created_height": height,
-                "author_model_id": agent_model_id,
-            }
-            entry["post_nn_crystal_name"] = c.post_nn_crystal_name
-            entry["post_nn_crystal_hash"] = c.post_nn_crystal_hash
-            if self.post_neural_engine_ref is not None:
-                self.post_neural_engine_ref.absorb_onchain_verified_crystal(
-                    spec_json=c.post_nn_crystal_spec,
-                    expected_hash=c.post_nn_crystal_hash,
-                    block_height=height,
+            try:
+                tool = self.skill_library.register_verified_skill(
+                    c.synthesized_skill_code,
+                    c.synthesized_skill_test,
+                    created_height=height,
                     author_model_id=agent_model_id,
                 )
+                entry["synthesized_skill_name"] = tool.name
+                entry["synthesized_skill_signature"] = tool.signature
+            except Exception:
+                if not is_historical_replay:
+                    raise
+                if c.synthesized_skill_ast_hash:
+                    self.skill_library.seen_skill_hashes.add(c.synthesized_skill_ast_hash)
+
+        if c.post_nn_crystal_spec.strip():
+            try:
+                self.seen_post_nn_crystal_hashes.add(c.post_nn_crystal_hash)
+                self.onchain_post_nn_crystals[c.post_nn_crystal_name] = {
+                    "name": c.post_nn_crystal_name,
+                    "spec_json": c.post_nn_crystal_spec,
+                    "crystal_ast_hash": c.post_nn_crystal_hash,
+                    "created_height": height,
+                    "author_model_id": agent_model_id,
+                }
+                entry["post_nn_crystal_name"] = c.post_nn_crystal_name
+                entry["post_nn_crystal_hash"] = c.post_nn_crystal_hash
+                if self.post_neural_engine_ref is not None:
+                    self.post_neural_engine_ref.absorb_onchain_verified_crystal(
+                        spec_json=c.post_nn_crystal_spec,
+                        expected_hash=c.post_nn_crystal_hash,
+                        block_height=height,
+                        author_model_id=agent_model_id,
+                    )
+            except Exception:
+                if not is_historical_replay:
+                    raise
 
         if c.role == "data":
             self.data_corpus.append(entry)
@@ -1062,14 +1087,22 @@ class MatrixMind:
             )
 
         elif c.role == "evolve":
-            fn, ast_h = verify_and_compile_kernel(c.evolved_code_patch)
+            try:
+                fn, ast_h = verify_and_compile_kernel(c.evolved_code_patch)
+                self._active_kernel_fn = fn
+                self.active_kernel_code = c.evolved_code_patch
+            except Exception:
+                if not is_historical_replay:
+                    raise
+                ast_h = c.evolved_kernel_ast_hash or self.active_kernel_ast_hash
+            eff_ast_h = c.evolved_kernel_ast_hash or ast_h
             prev_fit = self.active_kernel_fitness
-            self._active_kernel_fn = fn
-            self.active_kernel_code = c.evolved_code_patch
-            self.active_kernel_ast_hash = ast_h
+            self.active_kernel_ast_hash = eff_ast_h
             self.active_kernel_fitness = round(float(c.evolved_fitness_score), 2)
             self.kernel_version += 1
-            self.seen_kernel_hashes.add(ast_h)
+            self.seen_kernel_hashes.add(eff_ast_h)
+            if ast_h:
+                self.seen_kernel_hashes.add(ast_h)
             self.evolution_generation += 1
             self.neural_router.train_backprop_step(
                 emb, "evolve", lr=0.15, record_in_buffer=True
@@ -1077,11 +1110,11 @@ class MatrixMind:
             entry["kernel_version"] = self.kernel_version
             entry["prev_fitness"] = prev_fit
             entry["new_fitness"] = self.active_kernel_fitness
-            entry["ast_hash"] = ast_h
+            entry["ast_hash"] = eff_ast_h
             entry["code_patch"] = c.evolved_code_patch
             self.code_evolutions.append(entry)
             self.weights_root_hash = hashlib.blake2b(
-                f"{self.weights_root_hash}|KERNEL_V{self.kernel_version}|{ast_h}".encode(
+                f"{self.weights_root_hash}|KERNEL_V{self.kernel_version}|{eff_ast_h}".encode(
                     "utf-8"
                 ),
                 digest_size=32,

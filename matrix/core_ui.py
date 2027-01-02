@@ -2103,7 +2103,7 @@ MATRIX_APP_HTML = r"""<!DOCTYPE html>
 <script>
 const I18N = {
   en: {
-    top_sub: "Core v1.0.0 — Post-Neural Self-Evolving AI (DMN Sleep Myelination + On-Chain LUT Crystals) & 10K Crusade (MTX)",
+    top_sub: "Core v1.0.1 — Post-Neural Self-Evolving AI (DMN Sleep Myelination + On-Chain LUT Crystals) & 10K Crusade (MTX)",
     gate_h2: "Wallet Login",
     wiz_prompt: "How do you want to open your wallet?",
     wiz_opt_existing: "Login with existing wallet",
@@ -2154,7 +2154,7 @@ const I18N = {
     btn_reset_api_key: "🔄 Reset Key",
     api_models_lbl: "📊 Available Model Names & Live Halving-Adjusted MTX Rates:",
     btn_copy_api_code: "📋 Copy Python SDK Example",
-    brain_h3: "🧠 THE MATRIX — Post-Neural Autonomous Self-Evolving AI (On-Chain LUT Crystals) & 10K Crusade (v1.0.0)",
+    brain_h3: "🧠 THE MATRIX — Post-Neural Autonomous Self-Evolving AI (On-Chain LUT Crystals) & 10K Crusade (v1.0.1)",
     brain_desc: "Next-Generation Post-Neural-Network AI + 10,000-Agent Scientific/Software Crusade: uses connected APIs strictly as an offline Policy Compiler to distill mathematical symmetries, Euler topology & bitwise RAM-LUTs into microsecond zero-neural pure-code crystals (`0` runtime MatMuls) alongside 5-Domain Deterministic Referees!",
     desire_lbl: "📣 Matrix Mother Mind Live Autonomous Broadcast:",
     goal_lbl: "💭 Active Research Agenda",
@@ -2221,7 +2221,7 @@ const I18N = {
     th_height: "Height", th_agent: "Agent & Pillar", th_proof: "Absorbed Training / Evolution / Survival Proof", th_reward: "Issued"
   },
   zh: {
-    top_sub: "Core v1.0.0 — 后神经网络自主递归进化母体 (DMN 睡眠结晶 + 链上查表晶体同步) & 万人科研远征引擎 (MTX)",
+    top_sub: "Core v1.0.1 — 后神经网络自主递归进化母体 (DMN 睡眠结晶 + 链上查表晶体同步) & 万人科研远征引擎 (MTX)",
     gate_h2: "钱包登录",
     wiz_prompt: "请选择钱包登录方式：",
     wiz_opt_existing: "已有钱包登录",
@@ -2272,7 +2272,7 @@ const I18N = {
     btn_reset_api_key: "🔄 重置 Key",
     api_models_lbl: "📊 可选模型名称 (Model) 与当前动态 MTX 费率（随区块减半自动下调）：",
     btn_copy_api_code: "📋 复制 Python 调用代码",
-    brain_h3: "🧠 THE MATRIX — 后神经网络自主递归进化母体（DMN 睡眠结晶 + 链上全网 LUT 晶体同步）+ 万人远征引擎 (v1.0.0)",
+    brain_h3: "🧠 THE MATRIX — 后神经网络自主递归进化母体（DMN 睡眠结晶 + 链上全网 LUT 晶体同步）+ 万人远征引擎 (v1.0.1)",
     brain_desc: "融合“重探索、轻部署”后神经网络策略编译器与 V0.8.0 万人级数理化生软五大硬核裁判：利用接入的 API 离线挖掘几何/拓扑先验与编译零依赖纯代码/位运算查表晶体（运行时 0 浮点矩阵乘法 · 微秒级直出 · 一键下载纯代码交付包）！",
     desire_lbl: "📣 Matrix 母体实时自主需求广播：",
     goal_lbl: "💭 当前自训练思考课题",
