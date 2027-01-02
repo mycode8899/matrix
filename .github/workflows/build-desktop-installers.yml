@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to create or update (e.g. v0.6.0)'
+        description: 'Release tag to create or update (e.g. v0.7.0)'
         required: false
-        default: 'v0.6.0'
+        default: 'v0.7.0'
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Build Instant-Launch Windowed Desktop Client & Bitcoin-Core-Style Windows Setup (.exe)
         shell: pwsh
         run: |
-          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.6.0' }}"
+          $rawTag = "${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}"
           $ver = $rawTag -replace '^[vV]', ''
           $outInstallerName = "Matrix-Core-Windows-x64-V$ver"
           python -m pip install --upgrade pip pyinstaller
@@ -77,7 +77,7 @@ jobs:
 
       - name: Bundle Versioned Linux x64 Binary & Universal .pyz
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.6.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}"
           VER="${RAW_TAG#[vV]}"
           BIN_NAME="Matrix-Core-Linux-x64-V${VER}"
           python3 -m pip install --upgrade pip pyinstaller
@@ -110,7 +110,7 @@ jobs:
       - name: Compute Version Suffix & Generate Versioned SHA256SUMS
         id: ver_meta
         run: |
-          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.6.0' }}"
+          RAW_TAG="${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}"
           VER="${RAW_TAG#[vV]}"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "v_upper=V${VER}" >> "$GITHUB_OUTPUT"
@@ -122,8 +122,8 @@ jobs:
       - name: Create or Update Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.6.0' }}
-          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Anthropic-Style AL4 Parallel Multi-Agent Cluster Workbench: Lead Decomposition, Isolated Context Workers & Compression (MTX)"
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.release_tag || 'v0.7.0' }}
+          name: "Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dual-Engine Lean 4 Formal Kernel, Antigravity Software Engineering & 1-Click Deliverable Downloads (MTX)"
           make_latest: "true"
           files: |
             release_assets/Matrix-Core-Windows-x64-V*.exe
@@ -131,20 +131,20 @@ jobs:
             release_assets/Matrix-Core-V*.pyz
             release_assets/SHA256SUMS-V*.txt
           body: |
-            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Anthropic-Style AL4 Parallel Multi-Agent Cluster Workbench (`MTX`)
-            ### AL4 并行分工智能体集群工作台大版本升级：主控互不重叠工单拆解 + 多子智能体独立上下文并发实干（`ThreadPoolExecutor`）+ 70%~90% 子上下文压缩 + 产物确定性 AST/JSON 验收
+            ## Matrix Core ${{ steps.ver_meta.outputs.v_upper }} — Dual-Engine Lean 4 Formal Kernel, Antigravity Software Engineering & 1-Click Deliverable Downloads (`MTX`)
+            ### 双引擎 Lean 4 形式化数学与代码证明内核 + Antigravity 全栈编程工具链 + 编程结果一键打包下载（`.ZIP` / 单文件直下）
 
-            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.5.3`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.6.0`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已晋升工具）！
+            > 💡 **1-Click Upgrade from `V0.2.4` ~ `V0.6.0`**：已安装旧版的用户无需手动重装，直接打开客户端点击右上角 **`🔄 检查更新` / `⬆ 一键更新 v0.7.0`** 即可自动校验 SHA-256 并无损升级（100% 保留您的历史区块、`MTX` 资产、会话记忆与已晋升工具）！
 
-            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心智能体集群工程架构突破
-            1. **🐝 True AL4 Parallel Division-of-Labor Agent Cluster (`matrix/al4_agent_cluster.py`) / 告别“单智能体串行”与“同题重复投票”，落地真正的并行分工智能体集群**：
-               - 将客户端【执行任务 / 提问母体】全面升级为 **AL4 人类主管级并行智能体集群工作台**（支持 `⚡ 智能自适应 Auto AL4`、`🐝 AL4 并行集群分工`、`🎯 单智能体快速` 三模式一键切换，同时新增 OpenAI 兼容模型 `matrix-cluster-al4` 与原生动态扇出工具 `spawn_agent_cluster`）；
-               - **Stage 1 · 主控架构师无重叠拆解（Lead Architect Decomposition）**：自动将复杂工程、调研或构建目标拆解为 `2 ~ 6` 个职责严格正交、目标文件互不冲突（`owned_files` 去重锁）的并行子工单（调研分析、核心编码、测试核验、安全审计等）。
-            2. **⚡ Concurrent Isolated Sub-Context Workers & Multi-Endpoint Failover / 独立子上下文并发执行与多接口防误拒自动切流**：
-               - **Stage 2 · 多线程真实并发实干（`ThreadPoolExecutor`）**：每个子智能体拥有 **100% 独立的私有子上下文窗口**，并发调用真实文件读写、Python 脚本运行、联网检索与 `forge_tool` 自造工具（内建线程安全工作区 IO 锁与 `<0.1s` 全局 `⏹ 停止` 抢占中断）；
-               - 支持将不同专长的子工单自动分发至本机 Ollama 开源模型与多个异构云端/M2M API 并发执行；若某个上游商业 API 因过度敏感发生空洞拒答或报错，子工单自动故障转移（Failover）至可用本地/备用节点继续完成。
-            3. **🗜️ 70%~90% Sub-Context Compression & Deterministic Artifact Verification / 子上下文高倍蒸馏压缩与确定性产物验收**：
-               - **Stage 3 & 4 · 上下文隔离防膨胀 + 语法/结构硬核验收**：所有冗长的工具试错、网页原文与调试输出全部隔离在子智能体私有窗口中销毁，经确定性 Python AST / JSON 产物校验后，仅向主控总成器（Lead Integrator）提交高密度结构化交付包（实测节省 `70% ~ 90%+` 主上下文空间），最终向人类主管输出干净完整的工程结果（点击 **`🐝 查看 AL4 集群分工`** 或访问 `/api/brain/cluster` 可实时查看加速比、上下文压缩率与各子智能体工单明细）。
+            ### ✨ What's New in `${{ steps.ver_meta.outputs.v_upper }}` / 本次核心升级亮点
+            1. **📐 Dual-Engine Lean 4 Formal Verification Kernel (`matrix/lean_kernel.py` · `lean_verify`) / 双引擎 Lean 4 形式化证明内核**：
+               - 当用户在【执行任务 / 提问母体】中涉及数学定理证明、算法不变量或协议安全性核验时，母体与 AL4 并行集群可直接调用 `lean_verify` 进行机械化依值类型检查；
+               - **开箱即用双引擎架构**：自动检测并桥接本机已安装的原生 `lean` / `lake` 编译器；即便用户电脑未安装 Lean 4，也内置零外部依赖的 **纯 Python 依值类型论（CiC）与策略证明微内核**（支持 `Prop`/`Type u`、`∀`/`->`/`∧`/`∨`/`↔`/`=`、`intro`/`rfl`/`exact`/`apply`/`constructor`/`cases`/`induction`/`rw`/`simp`/`decide` 以及带反例证伪的 `omega` 线性算术判定器），并严格拦截一切 `sorry` / `admit` / `axiom` 作弊证明！
+            2. **💻 Antigravity-Grade Full-Stack Software Engineering Toolkit / Antigravity 级全栈软件工程能力**：
+               - 为母体与 AL4 并行子智能体注入完整软件工程原语：`grep_search`（跨文件极速正则检索）、`project_tree`（项目目录树与函数/类/定理符号测绘）、`multi_edit_file`（多处非重叠原子手术修改 + 失败全量无损回滚 + Python/JSON/Lean 即时语法校验）、`run_test_and_lint`（多语言语法与 `unittest` 自动化测试自愈闭环）及 `package_deliverable`（项目压缩包生成）。
+            3. **📦 1-Click User Deliverable & Project `.ZIP` Download Bar / 编程与证明产物一键下载交付**：
+               - 在 Web 控制台与原生桌面客户端的【执行任务 / 提问母体】对话区下方新增 **📦 编程与 Lean 验证交付产物下载栏**；
+               - 单文件代码/证明（`.py` / `.lean` / `.html` / `.js` / `.md` / `.csv`）支持一键直下到本地，多文件完整软件工程自动打包并提供 **📦 一键打包下载项目 (`.ZIP`)** 按钮！
 
             ---
 
