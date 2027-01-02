@@ -97,7 +97,7 @@ def _solve_for_engine(
 
 class TestMatrixCoreGenesisRelease(unittest.TestCase):
     def test_clean_genesis_zero_premine_pqc_address_and_no_human_click_mining(self) -> None:
-        self.assertEqual(__version__, "1.0.1")
+        self.assertEqual(__version__, "1.1.0")
         self.assertEqual(CURRENCY_SYMBOL, "MTX")
         self.assertEqual(DEFAULT_BOOTSTRAP_SEEDS, ())
 
@@ -8411,7 +8411,7 @@ def mind_kernel(query_vec, memories, meta):
                     timeout=5.0,
                 ) as resp_ce:
                     ce_json = json.loads(resp_ce.read().decode("utf-8"))
-                self.assertEqual(ce_json["version"], "matrix-controlled-evolution/1.0.0")
+                self.assertEqual(ce_json["version"], "matrix-controlled-evolution/1.1.0")
                 self.assertTrue(ce_json["pillar_1_immutable_microkernel"]["intact"])
                 self.assertFalse(
                     ce_json["pillar_2_hard_deterministic_gates"][
@@ -9288,7 +9288,7 @@ def mind_kernel(query_vec, memories, meta):
 
                 with urlopen_smart(f"{ui_url}/api/brain/cluster", timeout=5.0) as r_cl:
                     cl_state = json.loads(r_cl.read().decode("utf-8"))
-                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/1.0.0")
+                self.assertEqual(cl_state["version"], "matrix-al4-parallel-cluster/1.1.0")
                 self.assertGreaterEqual(cl_state["total_clusters_launched"], 2)
                 self.assertGreaterEqual(cl_state["total_parallel_workers_spawned"], 6)
             finally:
@@ -10352,7 +10352,7 @@ def mind_kernel(query_vec, memories, meta):
                 # 6. Verify Meta-Evolution North-Star Autonomy Telemetry & Frontier Suite
                 with urlopen_smart(f"{url_a}/api/brain/meta_evolution", timeout=8.0) as r_me:
                     me_json = json.loads(r_me.read().decode("utf-8"))
-                self.assertEqual(me_json["version"], "matrix-meta-evolution/1.0.0")
+                self.assertEqual(me_json["version"], "matrix-meta-evolution/1.1.0")
                 self.assertEqual(
                     me_json["post_neural_autonomy"]["synaptic_router_backend"],
                     "post_nn_bitwise_ram_lut",
@@ -10570,6 +10570,558 @@ def mind_kernel(query_vec, memories, meta):
                 eng_bad = MatrixCoreEngine(data_dir=tmp_bad, difficulty_bits=4)
                 self.assertEqual(len(eng_bad.chain), 0)
                 self.assertEqual(eng_bad.last_chain_replay_report["halt_index"], 0)
+
+    def test_v110_obscura_antigravity_autonomous_browser_cdp_websocket_dom_hud_ssrf_and_windows_utf8_launcher(
+        self,
+    ) -> None:
+        """
+        Verify Matrix Core V1.1.0:
+          1. Windows UTF-8 / Emoji Subprocess Crash-Dialog Elimination (`launcher.py --agent-run-py`):
+             - Prints `🧬` (`\\U0001f9ec`) cleanly with exit code 0 even when parent env sets `PYTHONIOENCODING=gbk` & `LC_ALL=C`.
+             - Catches intentional script `RuntimeError` onto `stderr` with exit code 1 (never unhandled crash).
+          2. Antigravity-Style Open-Source `Obscura` (`h4ckf0r0day/obscura`) RFC-6455 WebSocket CDP Driver (`obscura_rust_v8_cdp`):
+             - Connects to mock `obscura serve` (`/json/list` + RFC-6455 WebSocket), executes `goto`, `[OBSCURA_BROWSER_HUD]` `[ref=eN]`, `fill`, `click`, `eval_js`, and `screenshot` `.png` capture!
+          3. Zero-Dependency Stateful `builtin_dom_hud_emulator` + Security Guards:
+             - Navigates multi-page HTML form portal, persists HTTP cookies, fills `[ref=e1]`, selects `[ref=e2]`, clicks `[ref=e3]` POST submit, navigates `back`, blocks SSRF (`169.254.169.254` & `/api/wallet`), and flags CAPTCHA gates (`cf-turnstile`) without bypassing.
+          4. Multi-Turn ReAct Agentic Loop (`POST /api/brain/query`) & `/api/brain/browser` API:
+             - Drives `obscura_browser` across 4 autonomous turns (`goto` -> `fill` -> `click` -> `screenshot`) and surfaces downloadable deliverables!
+        """
+        import base64
+        import hashlib
+        from http.server import BaseHTTPRequestHandler
+        import os
+        from pathlib import Path
+        import socket
+        import struct
+        import subprocess
+        import sys
+        import threading
+        import urllib.parse
+        import urllib.request
+        from matrix.core_ui import FastThreadingHTTPServer
+        from matrix.obscura_browser import ObscuraBrowserEngine
+
+        repo_root = Path(__file__).resolve().parents[1]
+        launcher_py = repo_root / "launcher.py"
+
+        # ------------------------------------------------------------------
+        # Part 1: Verify `launcher.py --agent-run-py` Emoji/GBK & Exception Guard
+        # ------------------------------------------------------------------
+        with tempfile.TemporaryDirectory() as tmp_launch:
+            emoji_script = Path(tmp_launch) / "_emoji_gbk_probe.py"
+            emoji_script.write_text(
+                's = "🧬 Post-Neural Crystal \\U0001f9ec 中文输出正常"\nprint("  *", s[:180])\n',
+                encoding="utf-8",
+            )
+            hostile_env = dict(os.environ)
+            hostile_env["PYTHONIOENCODING"] = "gbk"
+            hostile_env["LC_ALL"] = "C"
+            hostile_env.pop("PYTHONUTF8", None)
+            proc_ok = subprocess.run(
+                [sys.executable, str(launcher_py), "--agent-run-py", str(emoji_script)],
+                capture_output=True,
+                env=hostile_env,
+                timeout=15.0,
+            )
+            self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr.decode("utf-8", errors="replace"))
+            out_utf8 = proc_ok.stdout.decode("utf-8", errors="replace")
+            self.assertIn("🧬", out_utf8)
+            self.assertIn("中文输出正常", out_utf8)
+
+            err_script = Path(tmp_launch) / "_intentional_err_probe.py"
+            err_script.write_text(
+                'raise RuntimeError("Simulated workspace script error 🧬")\n',
+                encoding="utf-8",
+            )
+            proc_err = subprocess.run(
+                [sys.executable, str(launcher_py), "--agent-run-py", str(err_script)],
+                capture_output=True,
+                env=hostile_env,
+                timeout=15.0,
+            )
+            self.assertEqual(proc_err.returncode, 1)
+            err_utf8 = proc_err.stderr.decode("utf-8", errors="replace")
+            self.assertIn("RuntimeError: Simulated workspace script error", err_utf8)
+
+        # ------------------------------------------------------------------
+        # Part 2: Verify `PurePythonCDPClient` + `obscura_rust_v8_cdp` WebSocket Engine
+        # ------------------------------------------------------------------
+        tiny_png_b64 = (
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+        )
+        cdp_state = {"url": "about:blank", "filled": "", "clicked": False}
+
+        def _ws_read_client_frame(conn: socket.socket) -> str | None:
+            hdr = conn.recv(2)
+            if len(hdr) < 2:
+                return None
+            b0, b1 = hdr[0], hdr[1]
+            opcode = b0 & 0x0F
+            if opcode == 0x8:
+                return None
+            masked = (b1 & 0x80) != 0
+            length = b1 & 0x7F
+            if length == 126:
+                length = struct.unpack("!H", conn.recv(2))[0]
+            elif length == 127:
+                length = struct.unpack("!Q", conn.recv(8))[0]
+            mask_key = conn.recv(4) if masked else b""
+            payload = bytearray()
+            while len(payload) < length:
+                chunk = conn.recv(length - len(payload))
+                if not chunk:
+                    break
+                payload.extend(chunk)
+            if masked:
+                for i in range(len(payload)):
+                    payload[i] ^= mask_key[i % 4]
+            return bytes(payload).decode("utf-8", errors="replace")
+
+        def _ws_send_server_frame(conn: socket.socket, text: str) -> None:
+            raw = text.encode("utf-8")
+            n = len(raw)
+            if n < 126:
+                head = bytes([0x81, n])
+            elif n < 65536:
+                head = bytes([0x81, 126]) + struct.pack("!H", n)
+            else:
+                head = bytes([0x81, 127]) + struct.pack("!Q", n)
+            conn.sendall(head + raw)
+
+        mock_cdp_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        mock_cdp_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        mock_cdp_sock.bind(("127.0.0.1", 0))
+        mock_cdp_port = mock_cdp_sock.getsockname()[1]
+        mock_cdp_sock.listen(8)
+        mock_cdp_stop = threading.Event()
+
+        def _handle_mock_obscura_conn(conn: socket.socket) -> None:
+            conn.settimeout(5.0)
+            try:
+                req_buf = b""
+                while b"\r\n\r\n" not in req_buf:
+                    ch = conn.recv(4096)
+                    if not ch:
+                        return
+                    req_buf += ch
+                head_text = req_buf.decode("latin-1", errors="replace")
+                lines = head_text.split("\r\n")
+                req_line = lines[0]
+                headers: dict[str, str] = {}
+                for ln in lines[1:]:
+                    if ":" in ln:
+                        k, v = ln.split(":", 1)
+                        headers[k.strip().lower()] = v.strip()
+                if " /json/list " in req_line or req_line.startswith("GET /json"):
+                    tabs = [
+                        {
+                            "id": "obscura-v8-tab-1",
+                            "type": "page",
+                            "title": "Obscura Rust+V8 Stealth Page",
+                            "url": cdp_state["url"],
+                            "webSocketDebuggerUrl": f"ws://127.0.0.1:{mock_cdp_port}/devtools/page/1",
+                        }
+                    ]
+                    body = json.dumps(tabs).encode("utf-8")
+                    resp = (
+                        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                        + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode("ascii")
+                        + body
+                    )
+                    conn.sendall(resp)
+                    return
+                if headers.get("upgrade", "").lower() == "websocket":
+                    ws_key = headers.get("sec-websocket-key", "")
+                    accept = base64.b64encode(
+                        hashlib.sha1((ws_key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+                    ).decode("ascii")
+                    hs = (
+                        "HTTP/1.1 101 Switching Protocols\r\n"
+                        "Upgrade: websocket\r\n"
+                        "Connection: Upgrade\r\n"
+                        f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
+                    )
+                    conn.sendall(hs.encode("ascii"))
+                    while not mock_cdp_stop.is_set():
+                        msg_txt = _ws_read_client_frame(conn)
+                        if msg_txt is None:
+                            break
+                        cmd = json.loads(msg_txt)
+                        cid = cmd.get("id")
+                        method = cmd.get("method", "")
+                        params = cmd.get("params") or {}
+                        result_obj: dict[str, object] = {}
+                        if method == "Page.navigate":
+                            cdp_state["url"] = str(params.get("url", ""))
+                            result_obj = {"frameId": "obscura-main-frame"}
+                        elif method == "Page.captureScreenshot":
+                            result_obj = {"data": tiny_png_b64}
+                        elif method == "Runtime.evaluate":
+                            expr = str(params.get("expression", ""))
+                            if expr == "1+1":
+                                result_obj = {"result": {"type": "number", "value": 2}}
+                            elif expr == "document.readyState":
+                                result_obj = {"result": {"type": "string", "value": "complete"}}
+                            elif "MAX_REFS" in expr and "data-matrix-ref" in expr:
+                                hud_obj = {
+                                    "title": "Obscura V8 Research Portal",
+                                    "url": cdp_state["url"],
+                                    "has_captcha": False,
+                                    "interactive_count": 2,
+                                    "elements": [
+                                        {
+                                            "ref": "e1",
+                                            "role": "input[text]",
+                                            "tag": "input",
+                                            "label": "Search Query",
+                                            "href": "",
+                                            "value": cdp_state["filled"],
+                                        },
+                                        {
+                                            "ref": "e2",
+                                            "role": "button",
+                                            "tag": "button",
+                                            "label": "Submit Research",
+                                            "href": "",
+                                            "value": "",
+                                        },
+                                    ],
+                                    "text_excerpt": (
+                                        f"Portal Ready | Filled={cdp_state['filled']} | Clicked={cdp_state['clicked']}"
+                                    ),
+                                }
+                                result_obj = {"result": {"type": "object", "value": hud_obj}}
+                            elif "HTMLTextAreaElement" in expr or "setter.call" in expr:
+                                cdp_state["filled"] = "Riemann Hypothesis"
+                                result_obj = {"result": {"type": "object", "value": {"ok": True}}}
+                            elif "el.click()" in expr:
+                                cdp_state["clicked"] = True
+                                result_obj = {"result": {"type": "object", "value": {"ok": True, "tag": "BUTTON"}}}
+                            else:
+                                result_obj = {"result": {"type": "number", "value": 42}}
+                        _ws_send_server_frame(conn, json.dumps({"id": cid, "result": result_obj}))
+            except Exception:
+                pass
+            finally:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+        def _accept_loop() -> None:
+            mock_cdp_sock.settimeout(0.25)
+            while not mock_cdp_stop.is_set():
+                try:
+                    c, _ = mock_cdp_sock.accept()
+                    threading.Thread(target=_handle_mock_obscura_conn, args=(c,), daemon=True).start()
+                except socket.timeout:
+                    continue
+                except Exception:
+                    break
+
+        cdp_thread = threading.Thread(target=_accept_loop, daemon=True)
+        cdp_thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp_cdp_ws, tempfile.TemporaryDirectory() as tmp_cdp_data:
+                eng_cdp = ObscuraBrowserEngine(
+                    data_dir=Path(tmp_cdp_data),
+                    workspace_root_getter=lambda: Path(tmp_cdp_ws),
+                    cdp_port=mock_cdp_port,
+                )
+                try:
+                    r_goto = eng_cdp.execute(action="goto", url="https://example.org/research", wait_sec=0.5)
+                    self.assertTrue(r_goto["ok"], r_goto)
+                    self.assertEqual(r_goto["backend"], "obscura_rust_v8_cdp")
+                    self.assertIn("[OBSCURA_BROWSER_HUD", r_goto["hud_text"])
+                    self.assertIn("[ref=e1]", r_goto["hud_text"])
+                    self.assertIn("[ref=e2]", r_goto["hud_text"])
+
+                    r_fill = eng_cdp.execute(action="fill", element_ref="e1", text="Riemann Hypothesis")
+                    self.assertTrue(r_fill["ok"])
+                    self.assertIn("Filled=Riemann Hypothesis", r_fill["hud_text"])
+
+                    r_click = eng_cdp.execute(action="click", ref="[ref=e2]")
+                    self.assertTrue(r_click["ok"])
+                    self.assertIn("Clicked=True", r_click["hud_text"])
+
+                    r_js = eng_cdp.execute(action="eval_js", script="21 * 2")
+                    self.assertTrue(r_js["ok"])
+                    self.assertEqual(r_js["js_result"], 42)
+
+                    r_shot = eng_cdp.execute(action="screenshot", filename="obscura_v8.png")
+                    self.assertTrue(r_shot["ok"], r_shot)
+                    shot_file = Path(tmp_cdp_ws) / r_shot["screenshot_path"]
+                    self.assertTrue(shot_file.exists())
+                    self.assertTrue(shot_file.read_bytes().startswith(b"\x89PNG"))
+                finally:
+                    eng_cdp.close()
+        finally:
+            mock_cdp_stop.set()
+            mock_cdp_sock.close()
+
+        # ------------------------------------------------------------------
+        # Part 3 & 4: Stateful `builtin_dom_hud_emulator`, SSRF/CAPTCHA Guards & Multi-Turn ReAct Loop
+        # ------------------------------------------------------------------
+        class _PortalHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                if self.path.startswith("/portal"):
+                    html = (
+                        "<html><head><title>Matrix Local Science Portal</title></head><body>"
+                        "<h1>Science Query Submission</h1>"
+                        "<form action='/submit' method='post'>"
+                        "<input type='text' name='topic' placeholder='Enter theorem or molecule' value=''>"
+                        "<select name='depth'><option value='fast'>Fast</option><option value='formal'>Formal</option></select>"
+                        "<button type='submit'>Run Verification</button>"
+                        "</form>"
+                        "<a href='/about'>About Portal</a>"
+                        "</body></html>"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Set-Cookie", "portal_sid=verified_cookie_77; Path=/")
+                    self.send_header("Content-Length", str(len(html)))
+                    self.end_headers()
+                    self.wfile.write(html)
+                elif self.path.startswith("/captcha_wall"):
+                    html = (
+                        "<html><head><title>Protected Gate</title></head><body>"
+                        "<div class='cf-turnstile' data-sitekey='0x4AAA'>Verify you are human</div>"
+                        "</body></html>"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(html)))
+                    self.end_headers()
+                    self.wfile.write(html)
+                else:
+                    html = b"<html><head><title>About</title></head><body>About Matrix Portal</body></html>"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(html)))
+                    self.end_headers()
+                    self.wfile.write(html)
+
+            def do_POST(self) -> None:
+                ln = int(self.headers.get("Content-Length", "0") or 0)
+                raw = self.rfile.read(ln).decode("utf-8", errors="replace")
+                form = urllib.parse.parse_qs(raw)
+                topic = (form.get("topic") or [""])[0]
+                depth = (form.get("depth") or ["fast"])[0]
+                cookie_hdr = self.headers.get("Cookie", "")
+                html = (
+                    f"<html><head><title>Submission Verified</title></head><body>"
+                    f"<h2>Verified Topic: {topic}</h2>"
+                    f"<p>Depth={depth} | Cookie={cookie_hdr}</p>"
+                    f"</body></html>"
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                self.wfile.write(html)
+
+        portal_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _PortalHandler)
+        portal_port = portal_srv.server_address[1]
+        threading.Thread(target=portal_srv.serve_forever, daemon=True).start()
+        portal_url = f"http://127.0.0.1:{portal_port}/portal"
+
+        prev_disable_cdp = os.environ.get("MATRIX_DISABLE_SYSTEM_BROWSER_CDP")
+        os.environ["MATRIX_DISABLE_SYSTEM_BROWSER_CDP"] = "1"
+        try:
+            with tempfile.TemporaryDirectory() as tmp_dom_ws, tempfile.TemporaryDirectory() as tmp_dom_data:
+                eng_dom = ObscuraBrowserEngine(
+                    data_dir=Path(tmp_dom_data),
+                    workspace_root_getter=lambda: Path(tmp_dom_ws),
+                    cdp_port=65499,
+                )
+                # SSRF, default loopback block, & wallet self-API blocks (even when allow_loopback=True!)
+                r_ssrf = eng_dom.execute(action="goto", url="http://169.254.169.254/latest/meta-data/")
+                self.assertFalse(r_ssrf["ok"])
+                r_loop_blocked = eng_dom.execute(action="goto", url=portal_url)
+                self.assertFalse(r_loop_blocked["ok"])
+                r_wallet_block = eng_dom.execute(
+                    action="goto", url="http://127.0.0.1:8765/api/wallet/export", allow_loopback=True
+                )
+                self.assertFalse(r_wallet_block["ok"])
+
+                # CAPTCHA detection (never bypassed)
+                r_cap = eng_dom.execute(
+                    action="goto", url=f"http://127.0.0.1:{portal_port}/captcha_wall", allow_loopback=True
+                )
+                self.assertTrue(r_cap["has_captcha"])
+                self.assertIn("CAPTCHA", r_cap["hud_text"])
+
+                # Multi-step form navigation with cookies
+                g1 = eng_dom.execute(action="goto", url=portal_url, allow_loopback=True)
+                self.assertTrue(g1["ok"])
+                self.assertEqual(g1["backend"], "builtin_dom_hud_emulator")
+                self.assertIn("[ref=e1]", g1["hud_text"])
+                self.assertTrue(
+                    eng_dom.execute(action="fill", ref="e1", text="Euler Quad-LUT", allow_loopback=True)["ok"]
+                )
+                self.assertTrue(
+                    eng_dom.execute(action="select", ref="e2", value="formal", allow_loopback=True)["ok"]
+                )
+                c1 = eng_dom.execute(action="click", ref="e3", allow_loopback=True)
+                self.assertTrue(c1["ok"], c1)
+                self.assertIn("Verified Topic: Euler Quad-LUT", c1["hud_text"])
+                self.assertIn("Depth=formal", c1["hud_text"])
+                self.assertIn("portal_sid=verified_cookie_77", c1["hud_text"])
+                b1 = eng_dom.execute(action="back", allow_loopback=True)
+                self.assertTrue(b1["ok"])
+                self.assertIn("Matrix Local Science Portal", b1["hud_text"])
+
+            # Part 4: Full ReAct Agentic Loop via `POST /api/brain/query` driving `obscura_browser`
+            react_turn = {"n": 0}
+
+            class _BrowserAgentLLMHandler(BaseHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: object) -> None:
+                    return
+
+                def do_POST(self) -> None:
+                    ln = int(self.headers.get("Content-Length", "0") or 0)
+                    _ = self.rfile.read(ln)
+                    react_turn["n"] += 1
+                    step = react_turn["n"]
+                    if step == 1:
+                        msg = {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_obs_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "obscura_browser",
+                                        "arguments": json.dumps({"action": "goto", "url": portal_url}),
+                                    },
+                                }
+                            ],
+                        }
+                    elif step == 2:
+                        msg = {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_obs_2",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "obscura_browser",
+                                        "arguments": json.dumps(
+                                            {"action": "fill", "ref": "e1", "text": "Matrix Obscura V1.1.0"}
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    elif step == 3:
+                        msg = {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_obs_3",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "obscura_browser",
+                                        "arguments": json.dumps({"action": "click", "ref": "e3"}),
+                                    },
+                                }
+                            ],
+                        }
+                    elif step == 4:
+                        msg = {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_obs_4",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "obscura_browser",
+                                        "arguments": json.dumps(
+                                            {"action": "screenshot", "filename": "portal_verified.png"}
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    else:
+                        msg = {
+                            "role": "assistant",
+                            "content": "已通过 Obscura 自主浏览器打开门户网站、填写并提交表单 `Matrix Obscura V1.1.0`，且已保存验证快照供下载。",
+                        }
+                    out = json.dumps({"choices": [{"index": 0, "message": msg, "finish_reason": "stop"}]}).encode(
+                        "utf-8"
+                    )
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(out)))
+                    self.end_headers()
+                    self.wfile.write(out)
+
+            llm_srv = FastThreadingHTTPServer(("127.0.0.1", 0), _BrowserAgentLLMHandler)
+            llm_port = llm_srv.server_address[1]
+            threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+
+            with tempfile.TemporaryDirectory() as tmp_node:
+                ui_srv = MatrixCoreServer(
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=tmp_node,
+                    difficulty_bits=4,
+                    use_default_seeds=False,
+                    min_block_interval_ms=0,
+                    enable_auto_discovery=False,
+                )
+                ui_srv.engine.agentic_executor.allow_loopback_fetch = True
+                ui_url = ui_srv.start_background()
+                try:
+                    _solve_for_engine(ui_srv.engine, cortex_role="data", cortex_content="Seed MTX for Obscura browser agent run")
+                    ui_srv.engine.save_llm_config(
+                        "openai_compatible",
+                        f"http://127.0.0.1:{llm_port}/v1",
+                        "obscura-navigator-agent",
+                        "sk-test",
+                    )
+                    q_req = urllib.request.Request(
+                        f"{ui_url}/api/brain/query",
+                        data=json.dumps(
+                            {
+                                "query": f"请用浏览器打开网页 {portal_url} 填写表单提交并截图",
+                                "lang": "zh",
+                                "cluster_mode": "solo",
+                            }
+                        ).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen_smart(q_req, timeout=20.0) as rq:
+                        dq = json.loads(rq.read().decode("utf-8"))
+                    self.assertIn("Obscura 自主浏览器", dq["collective_response"])
+                    self.assertGreaterEqual(len(dq.get("deliverables", [])), 1)
+
+                    with urlopen_smart(f"{ui_url}/api/brain/browser", timeout=5.0) as rb:
+                        db = json.loads(rb.read().decode("utf-8"))
+                    self.assertEqual(db["version"], "matrix-obscura-browser/1.1.0")
+                    self.assertEqual(db["active_backend"], "builtin_dom_hud_emulator")
+                    self.assertEqual(db["total_actions_executed"], 4)
+                    self.assertIn("Submission Verified", db["last_title"])
+                finally:
+                    ui_srv.shutdown()
+                    llm_srv.shutdown()
+                    llm_srv.server_close()
+        finally:
+            if prev_disable_cdp is None:
+                os.environ.pop("MATRIX_DISABLE_SYSTEM_BROWSER_CDP", None)
+            else:
+                os.environ["MATRIX_DISABLE_SYSTEM_BROWSER_CDP"] = prev_disable_cdp
+            portal_srv.shutdown()
+            portal_srv.server_close()
 
 
 if __name__ == "__main__":
