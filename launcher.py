@@ -1,8 +1,8 @@
 """
-Instant-Launch Standalone Desktop Launcher for Matrix Core (`V1.0.1`):
-  - Windows (`Matrix-Core-Windows-x64-V1.0.1.exe` Bitcoin-Core-style Setup & Native Desktop Client)
-  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V1.0.1.dmg`)
-  - Linux (`Matrix-Core-Linux-x64-V1.0.1`)
+Instant-Launch Standalone Desktop Launcher for Matrix Core (`V1.1.0`):
+  - Windows (`Matrix-Core-Windows-x64-V1.1.0.exe` Bitcoin-Core-style Setup & Native Desktop Client)
+  - macOS (`Matrix Core.app` inside `Matrix-Core-macOS-V1.1.0.dmg`)
+  - Linux (`Matrix-Core-Linux-x64-V1.1.0`)
 
 Eliminates multi-second Windows startup stalls by:
   1. Opening the Bitcoin-Core-style Splash Window IMMEDIATELY (< 0.15s) on the GUI thread.
@@ -147,18 +147,56 @@ def _boot_matrix_server(progress_cb=None):
     return srv
 
 
+def _reconfigure_stdio_utf8_safe() -> None:
+    """Force UTF-8 with replacement fallback on stdout/stderr so Emoji/Unicode never crash on GBK Windows."""
+    for stream_name in ("stdout", "stderr"):
+        st = getattr(sys, stream_name, None)
+        if st is not None and hasattr(st, "reconfigure"):
+            try:
+                st.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def launch() -> int:
     raw_args = sys.argv[1:]
     if len(raw_args) >= 2 and raw_args[0] == "--agent-run-py":
         import runpy
+
+        os.environ["PYTHONUTF8"] = "1"
+        os.environ["PYTHONIOENCODING"] = "utf-8:replace"
+        _reconfigure_stdio_utf8_safe()
+        if sys.stdout is None or sys.stderr is None:
+            _ensure_safe_stdio()
 
         pkg_dir = _get_data_dir() / "py_packages"
         if pkg_dir.exists() and str(pkg_dir) not in sys.path:
             sys.path.insert(0, str(pkg_dir))
         target_script = raw_args[1]
         sys.argv = [target_script, *raw_args[2:]]
-        runpy.run_path(target_script, run_name="__main__")
-        return 0
+        try:
+            runpy.run_path(target_script, run_name="__main__")
+            return 0
+        except SystemExit as se:
+            if se.code is None:
+                return 0
+            if isinstance(se.code, int):
+                return se.code
+            try:
+                print(se.code, file=sys.stderr)
+            except Exception:
+                pass
+            return 1
+        except BaseException:
+            # Always write traceback to stderr pipe and return exit code 1 cleanly so
+            # PyInstaller `--windowed` bootloader NEVER pops a Windows unhandled-exception dialog!
+            try:
+                traceback.print_exc(file=sys.stderr)
+                if sys.stderr is not None:
+                    sys.stderr.flush()
+            except Exception:
+                pass
+            return 1
 
     log_path = _ensure_safe_stdio()
     try:
